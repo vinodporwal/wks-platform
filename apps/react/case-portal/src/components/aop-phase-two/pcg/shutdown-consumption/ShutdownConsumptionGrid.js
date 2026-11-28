@@ -6,12 +6,34 @@ import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { generateHeaderNames } from '../../common/utilities/generateHeaders'
 import ValueFormatterPhaseTwo from '../../common/ValueFormatterPhaseTwo'
 import { ShutdownConsumptionApiService } from 'components/aop-phase-two/services/common/shutdownConsumptionApiService'
+import { validateRowDataWithRemarks } from '../../common/commonUtilityFunctions'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
+
+const MONTH_FIELDS = [
+  'apr',
+  'may',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'oct',
+  'nov',
+  'dec',
+  'jan',
+  'feb',
+  'mar',
+]
+
+const toNullableNumber = (val) => {
+  if (val === null || val === undefined || val === '') return null
+  const num = Number(val)
+  return Number.isNaN(num) ? null : num
+}
 
 const ShutdownConsumptionGrid = () => {
   const keycloak = useSession()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, year } = dataGridStore
+  const { plantObject, siteObject, verticalObject, year } = dataGridStore
 
   const PLANT_ID = plantObject?.id
   const AOP_YEAR = year?.selectedYear
@@ -148,7 +170,7 @@ const ShutdownConsumptionGrid = () => {
       format: valueFormat,
     },
     {
-      field: 'remark',
+      field: 'remarks',
       title: 'Remark',
       widthT: 150,
       minWidth: 120,
@@ -172,28 +194,56 @@ const ShutdownConsumptionGrid = () => {
           PLANT_ID,
           AOP_YEAR,
         )
-      const data = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.data)
-          ? response.data
-          : []
+
+      // Handle both axios-style (response.data.data) and already-unwrapped responses
+      const payload = response?.data?.mcuNormsValueDTOList
+        ? response.data
+        : response?.mcuNormsValueDTOList
+          ? response
+          : response?.data?.data ?? {}
+
+      const list = Array.isArray(payload?.mcuNormsValueDTOList)
+        ? payload.mcuNormsValueDTOList
+        : []
+
+      const data = list.map((item, index) => ({
+        ...item,
+        idFromApi: item.id ?? null,
+        id: item.id ?? index,
+        particulars:
+          item.productName ??
+          item.particulars ??
+          item.materialName ??
+          item.displayName ??
+          '',
+        uom: item.UOM ?? item.uom ?? '',
+        apr: item.april,
+        may: item.may,
+        jun: item.june,
+        jul: item.july,
+        aug: item.august,
+        sep: item.september,
+        oct: item.october,
+        nov: item.november,
+        dec: item.december,
+        jan: item.january,
+        feb: item.february,
+        mar: item.march,
+        remarks: item.remarks ?? item.remark ?? '',
+      }))
+
       setRows(data)
       setOriginalRows(data)
     } catch (error) {
       console.error('Error fetching shutdown consumption data:', error)
       setSnackbarOpen(true)
-      setSnackbarData({
-        message: 'Error fetching data',
-        severity: 'error',
-      })
+      setSnackbarData({ message: 'Error fetching data', severity: 'error' })
     } finally {
       setLoading(false)
     }
   }
 
   const saveChanges = async () => {
-    setLoading(true)
-
     const modifiedData = Object.values(modifiedCells)
     if (modifiedData.length === 0) {
       setSnackbarOpen(true)
@@ -201,16 +251,77 @@ const ShutdownConsumptionGrid = () => {
         message: 'No Records to Save!',
         severity: 'info',
       })
-      setLoading(false)
       return
     }
 
+    const validationError = validateRowDataWithRemarks(
+      modifiedData,
+      originalRows,
+      MONTH_FIELDS,
+      'particulars',
+      'remarks',
+    )
+    if (validationError) {
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: validationError,
+        severity: 'error',
+      })
+      return
+    }
+
+    const dataToSave = modifiedData.map((r) => ({
+      id: r.idFromApi ?? null,
+      siteFkId: r.siteFkId ?? siteObject?.id ?? null,
+      plantFkId: r.plantFkId ?? PLANT_ID ?? null,
+      verticalFkId: r.verticalFkId ?? verticalObject?.id ?? null,
+      materialFkId: r.materialFkId ?? null,
+      normParameterTypeFkId: r.normParameterTypeFkId ?? null,
+      normParameterTypeId: r.normParameterTypeId ?? null,
+      normParameterTypeName: r.normParameterTypeName ?? null,
+      normParameterTypeDisplayName: r.normParameterTypeDisplayName ?? null,
+      april: toNullableNumber(r.apr),
+      may: toNullableNumber(r.may),
+      june: toNullableNumber(r.jun),
+      july: toNullableNumber(r.jul),
+      august: toNullableNumber(r.aug),
+      september: toNullableNumber(r.sep),
+      october: toNullableNumber(r.oct),
+      november: toNullableNumber(r.nov),
+      december: toNullableNumber(r.dec),
+      january: toNullableNumber(r.jan),
+      february: toNullableNumber(r.feb),
+      march: toNullableNumber(r.mar),
+      financialYear: r.financialYear ?? AOP_YEAR,
+      remarks: r.remarks ?? null,
+      mcuVersion: r.mcuVersion ?? null,
+      UOM: r.uom ?? r.UOM ?? null,
+      productName: r.productName ?? r.particulars ?? null,
+      gradeFkId: r.gradeFkId ?? null,
+      isEditable: r.isEditable,
+    }))
+
+    setLoading(true)
     try {
-      await ShutdownConsumptionApiService.saveShutdownConsumption(
-        keycloak,
-        AOP_YEAR,
-        modifiedData,
-      )
+      const response =
+        await ShutdownConsumptionApiService.saveShutdownConsumption(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          dataToSave,
+        )
+
+      const failedRows = response?.data?.data
+      if (Array.isArray(failedRows) && failedRows.length > 0) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message:
+            failedRows[0]?.errDescription ||
+            'Some records failed to save. Please check values and remarks.',
+          severity: 'error',
+        })
+        return
+      }
 
       setSnackbarOpen(true)
       setSnackbarData({
@@ -218,7 +329,7 @@ const ShutdownConsumptionGrid = () => {
         severity: 'success',
       })
       setModifiedCells({})
-      setOriginalRows(rows)
+      await fetchData()
     } catch (error) {
       console.error('Error saving shutdown consumption data:', error)
       setSnackbarOpen(true)
@@ -268,7 +379,7 @@ const ShutdownConsumptionGrid = () => {
   }
 
   const handleRemarkCellClick = (row) => {
-    setCurrentRemark(row.remark || '')
+    setCurrentRemark(row.remarks || '')
     setCurrentRowId(row.id)
     setRemarkDialogOpen(true)
   }
