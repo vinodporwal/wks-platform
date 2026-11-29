@@ -58,15 +58,11 @@ const MonthlyProductionNormsPCG = () => {
         ...item,
         id: item.id !== undefined && item.id !== null ? item.id : index,
         idFromApi: item.idFromApi !== undefined ? item.idFromApi : item.id,
-        uom: 'MMSCMD',
-        UOM: 'MMSCMD',
+        uom: item?.uom,
+        UOM: item?.uom,
         displayName: item.displayName || '',
         Particulars: item.Particulars || item.displayName || '',
-        normParametersFKId: (
-          item.normParametersFKId ||
-          item.materialFKId ||
-          ''
-        )
+        normParametersFKId: (item.normParametersFKId || item.materialFKId || '')
           ?.toString()
           ?.toLowerCase(),
         aopRemarks: item.aopRemarks || item.remarks || '',
@@ -83,40 +79,8 @@ const MonthlyProductionNormsPCG = () => {
         }
       })
 
-      const total = monthFields.reduce(
-        (sum, { key }) => sum + (parseFloat(transformed[key]) || 0),
-        0,
-      )
-      transformed.averageTPH = total
-
       return transformed
     })
-
-    // Add Total Row
-    if (formattedData.length > 0) {
-      const totalsRow = {
-        id: 'total',
-        displayName: 'Total',
-        Particulars: 'Total',
-        uom: 'MMSCMD',
-        UOM: 'MMSCMD',
-        isEditable: false,
-      }
-
-      monthFields.forEach(({ key }) => {
-        totalsRow[key] = formattedData.reduce(
-          (sum, row) => sum + (parseFloat(row[key]) || 0),
-          0,
-        )
-      })
-
-      totalsRow.averageTPH = monthFields.reduce(
-        (sum, { key }) => sum + (parseFloat(totalsRow[key]) || 0),
-        0,
-      )
-
-      return [...formattedData, totalsRow]
-    }
 
     return formattedData
   }, [])
@@ -165,12 +129,17 @@ const MonthlyProductionNormsPCG = () => {
         jan: product?.jan != null ? Number(product.jan) : 0,
         feb: product?.feb != null ? Number(product.feb) : 0,
         march: product?.march != null ? Number(product.march) : 0,
-        displayName: product.displayName || product.normParameterDisplayName || '',
-        Particulars: product.displayName || product.Particulars || product.normParameterDisplayName || '',
+        displayName:
+          product.displayName || product.normParameterDisplayName || '',
+        Particulars:
+          product.displayName ||
+          product.Particulars ||
+          product.normParameterDisplayName ||
+          '',
         aopRemarks: product.aopRemarks || '',
         remarks: product.aopRemarks || '',
-        uom: 'MMSCMD',
-        UOM: 'MMSCMD',
+        uom: product?.uom,
+        UOM: product?.uom,
       }))
 
       setRows(transformRows(raw))
@@ -248,15 +217,6 @@ const MonthlyProductionNormsPCG = () => {
         editable: false,
         format: valueFormat,
       })),
-      {
-        field: 'averageTPH',
-        title: 'Total',
-        widthT: 120,
-        minWidth: 110,
-        type: 'number1',
-        editable: false,
-        format: valueFormat,
-      },
     ],
     [headerMap, valueFormat],
   )

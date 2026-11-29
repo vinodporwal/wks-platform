@@ -40,6 +40,19 @@ public interface AOPRepository extends JpaRepository<AOP, UUID>{
  	        """, nativeQuery = true)
  	    List<Object[]> findByAOPYearAndPlantFkId(@Param("AOPYear") String AOPYear, @Param("Plant_FK_Id") UUID Plant_FK_Id,@Param("NormParameterName") String NormParameterName);
 
+    @Query(value = """
+ 	       SELECT Id, NormParameterName, NormParameterDisplayName, NormParameterType_FK_Id, 
+		       Material_FK_Id, DisplayName, April, May, June, 
+		       July, Aug, Sep, Oct, Nov, Dec, Jan, Feb, March, AvgTPH, AOPRemarks, DisplayOrder, 
+		       IsEditable, IsVisible, UOM
+		FROM vwScrnAOP
+		WHERE AOPYear = :AOPYear 
+		AND Plant_FK_Id = :Plant_FK_Id 
+		AND NormParameterName = :NormParameterName AND IsVisible = 1
+		ORDER BY DisplayOrder;
+ 	        """, nativeQuery = true)
+ 	    List<Object[]> findByAOPYearAndPlantFkIdWithUom(@Param("AOPYear") String AOPYear, @Param("Plant_FK_Id") UUID Plant_FK_Id,@Param("NormParameterName") String NormParameterName);
+
     
  @Query(value="SELECT *" + 
           "  FROM PlantMaintenanceTransaction pmt " + 
