@@ -141,6 +141,7 @@ public class AOPServiceImpl implements AOPService {
 			boolean staple= vertical.getName().equalsIgnoreCase("Staple");
 			boolean filament= vertical.getName().equalsIgnoreCase("Filament");
 			boolean aromaticsDtaPlatformer = vertical.getName().equalsIgnoreCase("AROMATICS") && site.getName().equalsIgnoreCase("DTA") && plant.getName().equalsIgnoreCase("PLAT");
+			boolean pcg = vertical.getName().equalsIgnoreCase("PCG");
 
 			if(vertical.getName().equalsIgnoreCase("AROMATICS")) {
 				String procedureName=vertical.getName()+"_"+site.getName()+"_"+"GetAOP";
@@ -151,6 +152,8 @@ public class AOPServiceImpl implements AOPService {
 			}else if(vertical.getName().equalsIgnoreCase("Chemical") || (vertical.getName().equalsIgnoreCase("Elastomer") && site.getName().equalsIgnoreCase("JMD"))){
 				String procedureName=vertical.getName()+"_"+site.getName()+"_"+"GetMonthWiseProductionPlan";
 				obj = getDataElastomer(year,plant.getId(),procedureName);
+			}else if(pcg) {
+				obj = aopRepository.findByAOPYearAndPlantFkIdWithUom(year, UUID.fromString(plantId), type);
 			}else {
 				 obj = aopRepository.findByAOPYearAndPlantFkId(year, UUID.fromString(plantId), type);
 			}
@@ -185,6 +188,8 @@ public class AOPServiceImpl implements AOPService {
 
 				if(aromaticsDtaPlatformer) { 
 					aopDTO.setUom(row[25] != null ? row[25].toString() : null);
+				}else if(pcg) {
+					aopDTO.setUom(row[23] != null ? row[23].toString() : null);
 				}
 
 				aOPDTOList.add(aopDTO);
