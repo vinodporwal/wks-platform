@@ -44,6 +44,10 @@ const ProposedAOP = () => {
     verticalObject?.name?.toLowerCase() === 'pp'
   const isPET = verticalObject?.name?.toLowerCase() === 'pet'
 
+  const isPE_HMD =
+  verticalObject?.name?.toLowerCase() === 'pe' &&
+  siteObject?.name?.toLowerCase() === 'hmd'
+
   const isOldYear = false
   const IS_OLD_YEAR = oldYear?.oldYear
 
@@ -300,9 +304,10 @@ const ProposedAOP = () => {
   useEffect(() => {
     fetchGradeDropdowns()
   }, [PLANT_ID, AOP_YEAR, oldYear, yearChanged, keycloak])
+  const effectiveValueFormat = isPE_HMD ? '{0:0.00000000}' : valueFormat
 
   const productionColumns = getEnhancedColDefsProposedAOP({
-    valueFormat,
+    valueFormat: effectiveValueFormat,
   })
 
   const handleCalculate = async () => {
