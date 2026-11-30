@@ -242,9 +242,16 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 						.orElseThrow(() -> new RuntimeException("Vertical not found")).getName();
 				String siteName = siteRepository.findById(plants.getSiteFkId())
 						.orElseThrow(() -> new RuntimeException("Site not found")).getName();
+
+				boolean pe = verticalName.equals("PE");
 				String procedureName = verticalName + "_" + siteName + "_GetProposedAOP";
 
-				List<Map<String, Object>> gradeList = getExportGradeList(aopYear, plantId);
+				List<Map<String, Object>> gradeList = null;
+				if (pe) {
+					gradeList = getExportGradeListNOFallBack(aopYear, plantId);
+				} else {
+					gradeList = getExportGradeList(aopYear, plantId);
+				}
 				for (Map<String, Object> grade : gradeList) {
 					UUID gradeId = UUID.fromString(requiredGradeValue(grade, "gradeId").toString());
 					String displayName = requiredGradeValue(grade, "displayName", "DisplayName").toString();
@@ -279,6 +286,11 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 
 		// Preserve the existing consumption-grade source for working exports, but
 		// fall back to the screen-specific grade source when that view has no rows.
+		return extractGradeList(aopConsumptionNormService.getProposedAOPGrades(aopYear, plantId.toString()));
+	}
+
+	private List<Map<String, Object>> getExportGradeListNOFallBack(String aopYear, UUID plantId) {
+	
 		return extractGradeList(aopConsumptionNormService.getProposedAOPGrades(aopYear, plantId.toString()));
 	}
 
