@@ -47,6 +47,11 @@ export const ProductionNormsApiService = {
   // Gasifier Target Actual DAF Throughput APIs
   getTargetActualDafThroughtFilter,
   saveTargetActualDafThroughtFilter,
+
+  // Configuration Execution & Norms Historian APIs
+  getConfigurationExecutionDetails,
+  getProductionVolDataBasisPe,
+
   //
   getTcgOnlineofflineData,
   saveTcgOnlineoffline,
@@ -825,7 +830,7 @@ async function getTcgOnlineofflineData(keycloak, plantId, aopYear) {
     return Promise.reject(e)
   }
 }
-async function saveTcgOnlineoffline(keycloak, year,plantId, payload) {
+async function saveTcgOnlineoffline(keycloak, year, plantId, payload) {
   const url = `${Config.CaseEngineUrl}/task/tgc-on-transaction?aopYear=${year}&plantId=${plantId}`
   const headers = {
     Accept: 'application/json',
@@ -862,6 +867,70 @@ async function getTcgOnlineofflineDropdownData(keycloak, plantId, aopYear) {
     return json(keycloak, resp)
   } catch (e) {
     console.error('Error in getTcgOnlineofflineData:', e)
+    return Promise.reject(e)
+  }
+}
+
+/**
+ * Get Configuration Execution Details (StartDate, EndDate)
+ * GET /task/configuration-execution?plantId=&year=
+ */
+async function getConfigurationExecutionDetails(keycloak, plantId, aopYear) {
+  const url = `${Config.CaseEngineUrl}/task/configuration-execution?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(aopYear)}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.error('Error in getConfigurationExecutionDetails:', e)
+    return Promise.reject(e)
+  }
+}
+
+/**
+ * Get Production Volume / Norms Historian Basis Data
+ * GET /task/data-set-norms-historian?plantId=&year=&type=&periodFrom=&periodTo=
+ */
+async function getProductionVolDataBasisPe(
+  keycloak,
+  reportType,
+  periodFrom,
+  periodTo,
+  mode,
+  plantId,
+  aopYear,
+) {
+  let url = `${Config.CaseEngineUrl}/task/data-set-norms-historian?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(aopYear)}&type=${encodeURIComponent(reportType)}`
+  if (periodFrom !== undefined && periodFrom !== null) {
+    url += `&periodFrom=${encodeURIComponent(periodFrom)}`
+  }
+  if (periodTo !== undefined && periodTo !== null) {
+    url += `&periodTo=${encodeURIComponent(periodTo)}`
+  }
+  if (mode !== undefined && mode !== null) {
+    url += `&mode=${encodeURIComponent(mode)}`
+  }
+
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.error('Error in getProductionVolDataBasisPe:', e)
     return Promise.reject(e)
   }
 }
