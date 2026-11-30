@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Box, Backdrop, CircularProgress } from '@mui/material'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
@@ -9,22 +9,20 @@ import { ShutdownConsumptionApiService } from 'components/aop-phase-two/services
 import { validateRowDataWithRemarks } from '../../common/commonUtilityFunctions'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 
-const MONTH_COLUMNS = [
-  { field: 'apr', key: 4 },
-  { field: 'may', key: 5 },
-  { field: 'jun', key: 6 },
-  { field: 'jul', key: 7 },
-  { field: 'aug', key: 8 },
-  { field: 'sep', key: 9 },
-  { field: 'oct', key: 10 },
-  { field: 'nov', key: 11 },
-  { field: 'dec', key: 12 },
-  { field: 'jan', key: 1 },
-  { field: 'feb', key: 2 },
-  { field: 'mar', key: 3 },
+const MONTH_FIELDS = [
+  'apr',
+  'may',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'oct',
+  'nov',
+  'dec',
+  'jan',
+  'feb',
+  'mar',
 ]
-
-const MONTH_FIELDS = MONTH_COLUMNS.map((m) => m.field)
 
 const toNullableNumber = (val) => {
   if (val === null || val === undefined || val === '') return null
@@ -43,7 +41,6 @@ const ShutdownConsumptionGrid = () => {
   const [loading, setLoading] = useState(false)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
-  const [shutdownMonths, setShutdownMonths] = useState([])
   const [modifiedCells, setModifiedCells] = useState({})
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
@@ -58,67 +55,135 @@ const ShutdownConsumptionGrid = () => {
   const headerMap = generateHeaderNames(AOP_YEAR)
 
   const MONTH_MIN_WIDTH = 100
-  const columns = useMemo(
-    () => [
-      {
-        field: 'particulars',
-        title: 'Particulars',
-        widthT: 250,
-        minWidth: 200,
-        type: 'text',
-        editable: false,
-        locked: true,
-      },
-      {
-        field: 'uom',
-        title: 'UOM',
-        widthT: 100,
-        minWidth: 80,
-        type: 'text',
-        editable: false,
-      },
-      ...MONTH_COLUMNS.map((m) => ({
-        field: m.field,
-        title: headerMap[m.key],
-        minWidth: MONTH_MIN_WIDTH,
-        type: 'number1',
-        editable: shutdownMonths.some((month) => Number(month) === m.key),
-        format: valueFormat,
-      })),
-      {
-        field: 'remarks',
-        title: 'Remark',
-        widthT: 150,
-        minWidth: 120,
-        type: 'textarea',
-        editable: true,
-      },
-    ],
-    [headerMap, shutdownMonths, valueFormat],
-  )
+  const columns = [
+    {
+      field: 'particulars',
+      title: 'Particulars',
+      widthT: 250,
+      minWidth: 200,
+      type: 'text',
+      editable: false,
+      locked: true,
+    },
+    {
+      field: 'uom',
+      title: 'UOM',
+      widthT: 100,
+      minWidth: 80,
+      type: 'text',
+      editable: false,
+    },
+    {
+      field: 'apr',
+      title: headerMap[4],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'may',
+      title: headerMap[5],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'jun',
+      title: headerMap[6],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'jul',
+      title: headerMap[7],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'aug',
+      title: headerMap[8],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'sep',
+      title: headerMap[9],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'oct',
+      title: headerMap[10],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'nov',
+      title: headerMap[11],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'dec',
+      title: headerMap[12],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'jan',
+      title: headerMap[1],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'feb',
+      title: headerMap[2],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'mar',
+      title: headerMap[3],
+      minWidth: MONTH_MIN_WIDTH,
+      type: 'number1',
+      editable: true,
+      format: valueFormat,
+    },
+    {
+      field: 'remarks',
+      title: 'Remark',
+      widthT: 150,
+      minWidth: 120,
+      type: 'textarea',
+      editable: true,
+    },
+  ]
 
   useEffect(() => {
     if (PLANT_ID && AOP_YEAR) {
-      setShutdownMonths([])
       fetchData()
-      fetchShutdownMonths()
     }
   }, [PLANT_ID, AOP_YEAR])
-
-  const fetchShutdownMonths = async () => {
-    try {
-      const months = await ShutdownConsumptionApiService.getShutdownMonths(
-        keycloak,
-        PLANT_ID,
-        AOP_YEAR,
-      )
-      const monthsList = Array.isArray(months) ? months : months?.data || []
-      setShutdownMonths(monthsList)
-    } catch (error) {
-      console.error('Error fetching shutdown months:', error)
-      setShutdownMonths([])
-    }
-  }
 
   const fetchData = async () => {
     setLoading(true)

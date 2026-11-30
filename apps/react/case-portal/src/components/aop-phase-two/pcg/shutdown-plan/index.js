@@ -8,7 +8,6 @@ import { PCGShutdownTaApiService } from '../../services/pcg/pcgShutdownTaApiServ
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { generateExcelName } from '../../common/utilities/excelNameUtil'
 import { downloadBase64Excel } from '../../common/utilities/downloadBase64Excel'
-import { callNormsHistorianAfterChange } from '../../common/utilities/normsHistorianUtil'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
 import ShutdownPlanSNG from '../shutdown-plan-sng/index'
 
@@ -295,17 +294,6 @@ const ShutdownPlanGasifier = () => {
     }
   }, [PLANT_ID, AOP_YEAR, keycloak])
 
-  const refreshAfterChange = useCallback(async () => {
-    await callNormsHistorianAfterChange({
-      keycloak,
-      plantId: PLANT_ID,
-      aopYear: AOP_YEAR,
-      verticalName: VERTICAL_NAME,
-      plantName: PLANT_NAME,
-    })
-    await fetchData()
-  }, [keycloak, PLANT_ID, AOP_YEAR, VERTICAL_NAME, PLANT_NAME, fetchData])
-
   // ─── Initial load ────────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -465,7 +453,7 @@ const ShutdownPlanGasifier = () => {
       )
       setSnackbarOpen(true)
       setSnackbarData({ message: 'Saved Successfully!', severity: 'success' })
-      await refreshAfterChange()
+      await fetchData()
     } catch (error) {
       console.error('Error saving shutdown plan:', error)
       setSnackbarOpen(true)
@@ -476,7 +464,7 @@ const ShutdownPlanGasifier = () => {
     } finally {
       setLoading(false)
     }
-  }, [modifiedCells, AOP_YEAR, PLANT_ID, keycloak, refreshAfterChange, originalRows])
+  }, [modifiedCells, AOP_YEAR, PLANT_ID, keycloak, fetchData, originalRows])
 
   // ─── Delete ───────────────────────────────────────────────────────────────────
 
@@ -506,7 +494,7 @@ const ShutdownPlanGasifier = () => {
           message: 'Record Deleted Successfully!',
           severity: 'success',
         })
-        await refreshAfterChange()
+        await fetchData()
       } catch (error) {
         console.error('Error deleting shutdown activity:', error)
         setSnackbarOpen(true)
@@ -518,7 +506,7 @@ const ShutdownPlanGasifier = () => {
         setLoading(false)
       }
     },
-    [keycloak, PLANT_ID, refreshAfterChange],
+    [keycloak, PLANT_ID, fetchData],
   )
 
   // ─── Import ───────────────────────────────────────────────────────────────────
@@ -542,7 +530,7 @@ const ShutdownPlanGasifier = () => {
             severity: 'success',
           })
           setModifiedCells({})
-          await refreshAfterChange()
+          await fetchData()
         } else if (response?.code === 400 && response?.data) {
           downloadBase64Excel(
             response.data,
@@ -554,7 +542,7 @@ const ShutdownPlanGasifier = () => {
               response?.message || 'Partial data saved. Error file downloaded.',
             severity: 'warning',
           })
-          await refreshAfterChange()
+          await fetchData()
         } else {
           setSnackbarOpen(true)
           setSnackbarData({
@@ -573,7 +561,7 @@ const ShutdownPlanGasifier = () => {
         setLoading(false)
       }
     },
-    [keycloak, PLANT_ID, AOP_YEAR, refreshAfterChange],
+    [keycloak, PLANT_ID, AOP_YEAR, fetchData],
   )
 
   // ─── Delete Selected ──────────────────────────────────────────────────────────
@@ -593,7 +581,7 @@ const ShutdownPlanGasifier = () => {
         message: 'Record Deleted Successfully!',
         severity: 'success',
       })
-      await refreshAfterChange()
+      await fetchData()
     } catch (error) {
       console.error('Error deleting shutdown activity:', error)
       setSnackbarOpen(true)

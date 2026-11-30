@@ -210,7 +210,7 @@ const ProductionNormsBasisPCG = () => {
     return tab ? tab.displayName : null
   }
 
-
+  
   // Dynamic tab list from API (filtered to exclude 'Report Manual Entry')
   const filteredTabs = tabs
     .map((tabId) => {
@@ -270,11 +270,9 @@ const ProductionNormsBasisPCG = () => {
 
       case 'TGC Online Offline':
       case 'TGC Configuration':
-      case 'TCG Online Offline':
-      case 'TCG Configuration':
       case 'R Configuration':
       case 'Additional Constraints':
-        return <TcgOnlineOffline />
+        return <TcgOnlineOffline/>
       default:
         return null
     }

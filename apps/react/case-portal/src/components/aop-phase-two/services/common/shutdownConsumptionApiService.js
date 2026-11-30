@@ -9,7 +9,6 @@ export const ShutdownConsumptionApiService = {
   getGradesForShutdownNorms,
   shutdownNormsExportAllGrade,
   saveShutdownNormsExcel,
-  getShutdownMonths,
 }
 
 // ========================|| Shutdown Consumption APIs ||=====================================//
@@ -244,33 +243,6 @@ async function saveShutdownNormsExcel(
       headers,
       body: formData,
     })
-    return json(keycloak, resp)
-  } catch (e) {
-    console.log(e)
-    return await Promise.reject(e)
-  }
-}
-
-/**
- * Get Active Shutdown Months
- * GET /task/shutdown-months?plantId=&maintenanceName=Shutdown&year=
- * @param {Object} keycloak - Keycloak session object
- * @param {string} plantId - Plant ID
- * @param {string} year - AOP Year
- * @returns {Promise<number[]>} List of active shutdown month numbers
- */
-async function getShutdownMonths(keycloak, plantId, year) {
-  const url = `${Config.CaseEngineUrl}/task/shutdown-months?plantId=${encodeURIComponent(plantId)}&maintenanceName=Shutdown&year=${encodeURIComponent(year)}`
-  const headers = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${keycloak.token}`,
-  }
-  try {
-    const resp = await fetch(url, { method: 'GET', headers })
-    if (!resp.ok) {
-      throw new Error(`HTTP error! Status: ${resp.status}`)
-    }
     return json(keycloak, resp)
   } catch (e) {
     console.log(e)
