@@ -31,6 +31,12 @@ public class CPPAssetPriorityResponseDto {
     // Asset details
     private String assetName;
     private String assetType;
+
+    // Utility details
+    private String utilityDistributed;
+    private String distributedSapCode;
+    private String utilityGenerated;
+    private String generatedUtilityCode;
     
     // Plant details
     private String plantName;

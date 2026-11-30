@@ -65,6 +65,42 @@ const SteamAssetAvailability = ({ apiData, dataLoading, onRefresh }) => {
       locked: true,
       minWidth: 150,
     },
+    {
+      field: 'utilityDistributed',
+      title: 'Utility Distributed',
+      widthT: 180,
+      minWidth: 180,
+      type: 'text',
+      editable: false,
+      locked: true,
+    },
+    {
+      field: 'distributedSapCode',
+      title: 'Distributed SAP Code',
+      widthT: 200,
+      minWidth: 200,
+      type: 'text',
+      editable: false,
+      locked: false,
+    },
+    {
+      field: 'utilityGenerated',
+      title: 'Utility Generated',
+      widthT: 180,
+      minWidth: 180,
+      type: 'text',
+      editable: false,
+      locked: true,
+    },
+    {
+      field: 'generatedUtilityCode',
+      title: 'Generated SAP Code',
+      widthT: 200,
+      minWidth: 200,
+      type: 'text',
+      editable: false,
+      locked: false,
+    },
 
     // Apr
     {

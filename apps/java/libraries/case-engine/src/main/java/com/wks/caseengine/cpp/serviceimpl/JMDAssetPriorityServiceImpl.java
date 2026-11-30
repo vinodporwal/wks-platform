@@ -281,6 +281,11 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
         dto.setPlantName(projection.getPlantName());
         dto.setAssetType(projection.getAssetType());
 
+        dto.setUtilityDistributed(projection.getUtilityDistributed());
+        dto.setDistributedSapCode(projection.getDistributedSapCode());
+        dto.setUtilityGenerated(projection.getUtilityGenerated());
+        dto.setGeneratedUtilityCode(projection.getGeneratedUtilityCode());
+
         return dto;
     }
 
@@ -581,7 +586,11 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
         createCell(headerRow, col++, "Asset Name", headerStyle);
         createCell(headerRow, col++, "Asset Type", headerStyle);
         createCell(headerRow, col++, "Plant Name", headerStyle);
-        
+        createCell(headerRow, col++, "Utility Distributed", headerStyle);
+        createCell(headerRow, col++, "Distributed SAP Code", headerStyle);
+        createCell(headerRow, col++, "Utility Generated", headerStyle);
+        createCell(headerRow, col++, "Generated SAP Code", headerStyle);
+
         // Month headers
         String[] months = {"Apr-" + startYearSuffix, "May-" + startYearSuffix, "Jun-" + startYearSuffix, "Jul-" + startYearSuffix,
                 "Aug-" + startYearSuffix, "Sep-" + startYearSuffix, "Oct-" + startYearSuffix, "Nov-" + startYearSuffix,
@@ -613,7 +622,11 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
             createCell(row, col++, dto.getAssetName(), dataStyle);
             createCell(row, col++, dto.getAssetType(), dataStyle);
             createCell(row, col++, dto.getPlantName(), dataStyle);
-            
+            createCell(row, col++, dto.getUtilityDistributed(), dataStyle);
+            createCell(row, col++, dto.getDistributedSapCode(), dataStyle);
+            createCell(row, col++, dto.getUtilityGenerated(), dataStyle);
+            createCell(row, col++, dto.getGeneratedUtilityCode(), dataStyle);
+
             // Monthly priority values
             setNumericCell(row, col++, dto.getApr() != null ? dto.getApr().doubleValue() : null, dataStyle);
             setNumericCell(row, col++, dto.getMay() != null ? dto.getMay().doubleValue() : null, dataStyle);
@@ -895,22 +908,26 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
             // col 0  = Asset Name
             // col 1  = Asset Type
             // col 2  = Plant Name
-            // col 3  = Apr
-            // col 4  = May
-            // col 5  = Jun
-            // col 6  = Jul
-            // col 7  = Aug
-            // col 8  = Sep
-            // col 9  = Oct
-            // col 10 = Nov
-            // col 11 = Dec
-            // col 12 = Jan
-            // col 13 = Feb
-            // col 14 = Mar
-            // col 15 = Remarks
-            // col 16 = id        (hidden)
-            // col 17 = assetFkId (hidden)
-            // col 18 = assetCategory (hidden)
+            // col 3  = Utility Distributed
+            // col 4  = Distributed SAP Code
+            // col 5  = Utility Generated
+            // col 6  = Generated SAP Code
+            // col 7  = Apr
+            // col 8  = May
+            // col 9  = Jun
+            // col 10 = Jul
+            // col 11 = Aug
+            // col 12 = Sep
+            // col 13 = Oct
+            // col 14 = Nov
+            // col 15 = Dec
+            // col 16 = Jan
+            // col 17 = Feb
+            // col 18 = Mar
+            // col 19 = Remarks
+            // col 20 = id        (hidden)
+            // col 21 = assetFkId (hidden)
+            // col 22 = assetCategory (hidden)
             
             for (int i = 1; i <= sheet.getLastRowNum(); i++) {
                 Row row = sheet.getRow(i);
@@ -936,26 +953,32 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
                 dto.setAssetType(getCellValue(row, 1));
                 dto.setPlantName(getCellValue(row, 2));
                 // col 1 = Asset Type, col 2 = Plant Name (read-only display fields, not mapped to DTO)
-                
-                // Parse monthly priority values (Apr to Mar) - columns 3-14
-                dto.setApr(getCellIntValue(row, 3));
-                dto.setMay(getCellIntValue(row, 4));
-                dto.setJun(getCellIntValue(row, 5));
-                dto.setJul(getCellIntValue(row, 6));
-                dto.setAug(getCellIntValue(row, 7));
-                dto.setSep(getCellIntValue(row, 8));
-                dto.setOct(getCellIntValue(row, 9));
-                dto.setNov(getCellIntValue(row, 10));
-                dto.setDec(getCellIntValue(row, 11));
-                dto.setJan(getCellIntValue(row, 12));
-                dto.setFeb(getCellIntValue(row, 13));
-                dto.setMar(getCellIntValue(row, 14));
-                
-                // Parse remarks - column 15
-                dto.setRemarks(getCellValue(row, 15));
-                
-                // Parse ID (column 16) and assetFkId (column 17) - both hidden in exported Excel
-                String idStr = getCellValue(row, 16);
+
+                // Utility columns (read-only display fields, cols 3-6)
+                dto.setUtilityDistributed(getCellValue(row, 3));
+                dto.setDistributedSapCode(getCellValue(row, 4));
+                dto.setUtilityGenerated(getCellValue(row, 5));
+                dto.setGeneratedUtilityCode(getCellValue(row, 6));
+
+                // Parse monthly priority values (Apr to Mar) - columns 7-18
+                dto.setApr(getCellIntValue(row, 7));
+                dto.setMay(getCellIntValue(row, 8));
+                dto.setJun(getCellIntValue(row, 9));
+                dto.setJul(getCellIntValue(row, 10));
+                dto.setAug(getCellIntValue(row, 11));
+                dto.setSep(getCellIntValue(row, 12));
+                dto.setOct(getCellIntValue(row, 13));
+                dto.setNov(getCellIntValue(row, 14));
+                dto.setDec(getCellIntValue(row, 15));
+                dto.setJan(getCellIntValue(row, 16));
+                dto.setFeb(getCellIntValue(row, 17));
+                dto.setMar(getCellIntValue(row, 18));
+
+                // Parse remarks - column 19
+                dto.setRemarks(getCellValue(row, 19));
+
+                // Parse ID (column 20) and assetFkId (column 21) - both hidden in exported Excel
+                String idStr = getCellValue(row, 20);
                 if (idStr != null && !idStr.trim().isEmpty()) {
                     try {
                         dto.setId(UUID.fromString(idStr));
@@ -964,7 +987,7 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
                     }
                 }
                 
-                String assetFkIdStr = getCellValue(row, 17);
+                String assetFkIdStr = getCellValue(row, 21);
                 if (assetFkIdStr != null && !assetFkIdStr.trim().isEmpty()) {
                     try {
                         dto.setAssetFkId(UUID.fromString(assetFkIdStr));
@@ -973,8 +996,8 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
                     }
                 }
                 
-                // Parse assetCategory from column 18 (hidden)
-                String assetCategory = getCellValue(row, 18);
+                // Parse assetCategory from column 22 (hidden)
+                String assetCategory = getCellValue(row, 22);
                 if (assetCategory != null && !assetCategory.trim().isEmpty()) {
                     dto.setAssetCategory(assetCategory);
                 }
@@ -1088,7 +1111,7 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
             CellStyle errorStyle = createErrorCellStyle(workbook);
 
             Row headerRow = sheet.createRow(0);
-            String[] headers = {"Asset Name", "Asset Type", "Plant Name", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Remarks", "id", "assetFkId", "assetCategory", "Status", "Comment"};
+            String[] headers = {"Asset Name", "Asset Type", "Plant Name", "Utility Distributed", "Distributed SAP Code", "Utility Generated", "Generated SAP Code", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Remarks", "id", "assetFkId", "assetCategory", "Status", "Comment"};
             
             for (int i = 0; i < headers.length; i++) {
                 Cell cell = headerRow.createCell(i);
@@ -1105,32 +1128,36 @@ public class JMDAssetPriorityServiceImpl implements JMDAssetPriorityService {
                 createCell(row, 0, dto.getAssetName(), dataStyle);
                 createCell(row, 1, dto.getAssetType(), dataStyle);
                 createCell(row, 2, dto.getPlantName(), dataStyle);
-                setNumericCell(row, 3, dto.getApr() != null ? dto.getApr().doubleValue() : null, dataStyle);
-                setNumericCell(row, 4, dto.getMay() != null ? dto.getMay().doubleValue() : null, dataStyle);
-                setNumericCell(row, 5, dto.getJun() != null ? dto.getJun().doubleValue() : null, dataStyle);
-                setNumericCell(row, 6, dto.getJul() != null ? dto.getJul().doubleValue() : null, dataStyle);
-                setNumericCell(row, 7, dto.getAug() != null ? dto.getAug().doubleValue() : null, dataStyle);
-                setNumericCell(row, 8, dto.getSep() != null ? dto.getSep().doubleValue() : null, dataStyle);
-                setNumericCell(row, 9, dto.getOct() != null ? dto.getOct().doubleValue() : null, dataStyle);
-                setNumericCell(row, 10, dto.getNov() != null ? dto.getNov().doubleValue() : null, dataStyle);
-                setNumericCell(row, 11, dto.getDec() != null ? dto.getDec().doubleValue() : null, dataStyle);
-                setNumericCell(row, 12, dto.getJan() != null ? dto.getJan().doubleValue() : null, dataStyle);
-                setNumericCell(row, 13, dto.getFeb() != null ? dto.getFeb().doubleValue() : null, dataStyle);
-                setNumericCell(row, 14, dto.getMar() != null ? dto.getMar().doubleValue() : null, dataStyle);
-                createCell(row, 15, dto.getRemarks(), remarksStyle);
-                createCell(row, 16, dto.getId() != null ? dto.getId().toString() : "", dataStyle);
-                createCell(row, 17, dto.getAssetFkId() != null ? dto.getAssetFkId().toString() : "", dataStyle);
-                createCell(row, 18, dto.getAssetCategory(), dataStyle);
-                createCell(row, 19, "Failed", errorStyle);
-                createCell(row, 20, failureReason, errorStyle);
+                createCell(row, 3, dto.getUtilityDistributed(), dataStyle);
+                createCell(row, 4, dto.getDistributedSapCode(), dataStyle);
+                createCell(row, 5, dto.getUtilityGenerated(), dataStyle);
+                createCell(row, 6, dto.getGeneratedUtilityCode(), dataStyle);
+                setNumericCell(row, 7, dto.getApr() != null ? dto.getApr().doubleValue() : null, dataStyle);
+                setNumericCell(row, 8, dto.getMay() != null ? dto.getMay().doubleValue() : null, dataStyle);
+                setNumericCell(row, 9, dto.getJun() != null ? dto.getJun().doubleValue() : null, dataStyle);
+                setNumericCell(row, 10, dto.getJul() != null ? dto.getJul().doubleValue() : null, dataStyle);
+                setNumericCell(row, 11, dto.getAug() != null ? dto.getAug().doubleValue() : null, dataStyle);
+                setNumericCell(row, 12, dto.getSep() != null ? dto.getSep().doubleValue() : null, dataStyle);
+                setNumericCell(row, 13, dto.getOct() != null ? dto.getOct().doubleValue() : null, dataStyle);
+                setNumericCell(row, 14, dto.getNov() != null ? dto.getNov().doubleValue() : null, dataStyle);
+                setNumericCell(row, 15, dto.getDec() != null ? dto.getDec().doubleValue() : null, dataStyle);
+                setNumericCell(row, 16, dto.getJan() != null ? dto.getJan().doubleValue() : null, dataStyle);
+                setNumericCell(row, 17, dto.getFeb() != null ? dto.getFeb().doubleValue() : null, dataStyle);
+                setNumericCell(row, 18, dto.getMar() != null ? dto.getMar().doubleValue() : null, dataStyle);
+                createCell(row, 19, dto.getRemarks(), remarksStyle);
+                createCell(row, 20, dto.getId() != null ? dto.getId().toString() : "", dataStyle);
+                createCell(row, 21, dto.getAssetFkId() != null ? dto.getAssetFkId().toString() : "", dataStyle);
+                createCell(row, 22, dto.getAssetCategory(), dataStyle);
+                createCell(row, 23, "Failed", errorStyle);
+                createCell(row, 24, failureReason, errorStyle);
             }
 
-            sheet.setColumnHidden(16, true);
-            sheet.setColumnHidden(17, true);
-            sheet.setColumnHidden(18, true);
+            sheet.setColumnHidden(20, true);
+            sheet.setColumnHidden(21, true);
+            sheet.setColumnHidden(22, true);
 
             for (int i = 0; i < headers.length; i++) {
-                if (i == 15 || i == 20) {
+                if (i == 19 || i == 24) {
                     sheet.setColumnWidth(i, 8000);
                     continue;
                 }
