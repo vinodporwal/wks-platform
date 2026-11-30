@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { Box, Backdrop, CircularProgress } from '@mui/material'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
@@ -6,12 +6,36 @@ import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { generateHeaderNames } from '../../common/utilities/generateHeaders'
 import ValueFormatterPhaseTwo from '../../common/ValueFormatterPhaseTwo'
 import { ShutdownConsumptionApiService } from 'components/aop-phase-two/services/common/shutdownConsumptionApiService'
+import { validateRowDataWithRemarks } from '../../common/commonUtilityFunctions'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
+
+const MONTH_COLUMNS = [
+  { field: 'apr', key: 4 },
+  { field: 'may', key: 5 },
+  { field: 'jun', key: 6 },
+  { field: 'jul', key: 7 },
+  { field: 'aug', key: 8 },
+  { field: 'sep', key: 9 },
+  { field: 'oct', key: 10 },
+  { field: 'nov', key: 11 },
+  { field: 'dec', key: 12 },
+  { field: 'jan', key: 1 },
+  { field: 'feb', key: 2 },
+  { field: 'mar', key: 3 },
+]
+
+const MONTH_FIELDS = MONTH_COLUMNS.map((m) => m.field)
+
+const toNullableNumber = (val) => {
+  if (val === null || val === undefined || val === '') return null
+  const num = Number(val)
+  return Number.isNaN(num) ? null : num
+}
 
 const ShutdownConsumptionGrid = () => {
   const keycloak = useSession()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, year } = dataGridStore
+  const { plantObject, siteObject, verticalObject, year } = dataGridStore
 
   const PLANT_ID = plantObject?.id
   const AOP_YEAR = year?.selectedYear
@@ -19,6 +43,7 @@ const ShutdownConsumptionGrid = () => {
   const [loading, setLoading] = useState(false)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
+  const [shutdownMonths, setShutdownMonths] = useState([])
   const [modifiedCells, setModifiedCells] = useState({})
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
@@ -33,215 +58,205 @@ const ShutdownConsumptionGrid = () => {
   const headerMap = generateHeaderNames(AOP_YEAR)
 
   const MONTH_MIN_WIDTH = 100
-  const columns = [
-    {
-      field: 'particulars',
-      title: 'Particulars',
-      widthT: 250,
-      minWidth: 200,
-      type: 'text',
-      editable: false,
-      locked: true,
-    },
-    {
-      field: 'uom',
-      title: 'UOM',
-      widthT: 100,
-      minWidth: 80,
-      type: 'text',
-      editable: false,
-    },
-    {
-      field: 'apr',
-      title: headerMap[4],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'may',
-      title: headerMap[5],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'jun',
-      title: headerMap[6],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'jul',
-      title: headerMap[7],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'aug',
-      title: headerMap[8],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'sep',
-      title: headerMap[9],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'oct',
-      title: headerMap[10],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'nov',
-      title: headerMap[11],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'dec',
-      title: headerMap[12],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'jan',
-      title: headerMap[1],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'feb',
-      title: headerMap[2],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'mar',
-      title: headerMap[3],
-      minWidth: MONTH_MIN_WIDTH,
-      type: 'number1',
-      editable: true,
-      format: valueFormat,
-    },
-    {
-      field: 'remark',
-      title: 'Remark',
-      widthT: 150,
-      minWidth: 120,
-      type: 'textarea',
-      editable: true,
-    },
-  ]
+  const columns = useMemo(
+    () => [
+      {
+        field: 'particulars',
+        title: 'Particulars',
+        widthT: 250,
+        minWidth: 200,
+        type: 'text',
+        editable: false,
+        locked: true,
+      },
+      {
+        field: 'uom',
+        title: 'UOM',
+        widthT: 100,
+        minWidth: 80,
+        type: 'text',
+        editable: false,
+      },
+      ...MONTH_COLUMNS.map((m) => ({
+        field: m.field,
+        title: headerMap[m.key],
+        minWidth: MONTH_MIN_WIDTH,
+        type: 'number1',
+        editable: shutdownMonths.some((month) => Number(month) === m.key),
+        format: valueFormat,
+      })),
+      {
+        field: 'remarks',
+        title: 'Remark',
+        widthT: 150,
+        minWidth: 120,
+        type: 'textarea',
+        editable: true,
+      },
+    ],
+    [headerMap, shutdownMonths, valueFormat],
+  )
 
   useEffect(() => {
     if (PLANT_ID && AOP_YEAR) {
+      setShutdownMonths([])
       fetchData()
+      fetchShutdownMonths()
     }
   }, [PLANT_ID, AOP_YEAR])
 
-  const fetchData = async () => {
-  setLoading(true)
-  try {
-    const response =
-      await ShutdownConsumptionApiService.getShutdownConsumption(
+  const fetchShutdownMonths = async () => {
+    try {
+      const months = await ShutdownConsumptionApiService.getShutdownMonths(
         keycloak,
         PLANT_ID,
         AOP_YEAR,
       )
-
-    // Handle both axios-style (response.data.data) and already-unwrapped responses
-    const payload = response?.data?.mcuNormsValueDTOList
-      ? response.data
-      : response?.mcuNormsValueDTOList
-        ? response
-        : response?.data?.data ?? {}
-
-    const list = Array.isArray(payload?.mcuNormsValueDTOList)
-      ? payload.mcuNormsValueDTOList
-      : []
-
-    const data = list.map((item, index) => ({
-      ...item,
-      id: item.id ?? item.materialFkId ?? index,
-      particulars: item.particulars ?? item.materialName ?? item.displayName ?? '',
-      uom: item.UOM ?? item.uom ?? '',
-      apr: item.april,
-      may: item.may,
-      jun: item.june,
-      jul: item.july,
-      aug: item.august,
-      sep: item.september,
-      oct: item.october,
-      nov: item.november,
-      dec: item.december,
-      jan: item.january,
-      feb: item.february,
-      mar: item.march,
-      remark: item.remark ?? item.remarks ?? '',
-    }))
-
-    setRows(data)
-    setOriginalRows(data)
-  } catch (error) {
-    console.error('Error fetching shutdown consumption data:', error)
-    setSnackbarOpen(true)
-    setSnackbarData({ message: 'Error fetching data', severity: 'error' })
-  } finally {
-    setLoading(false)
+      const monthsList = Array.isArray(months) ? months : months?.data || []
+      setShutdownMonths(monthsList)
+    } catch (error) {
+      console.error('Error fetching shutdown months:', error)
+      setShutdownMonths([])
+    }
   }
-}
+
+  const fetchData = async () => {
+    setLoading(true)
+    try {
+      const response =
+        await ShutdownConsumptionApiService.getShutdownConsumption(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+        )
+
+      // Handle both axios-style (response.data.data) and already-unwrapped responses
+      const payload = response?.data?.mcuNormsValueDTOList
+        ? response.data
+        : response?.mcuNormsValueDTOList
+          ? response
+          : response?.data?.data ?? {}
+
+      const list = Array.isArray(payload?.mcuNormsValueDTOList)
+        ? payload.mcuNormsValueDTOList
+        : []
+
+      const data = list.map((item, index) => ({
+        ...item,
+        idFromApi: item.id ?? null,
+        id: item.id ?? index,
+        particulars:
+          item.productName ??
+          item.particulars ??
+          item.materialName ??
+          item.displayName ??
+          '',
+        uom: item.UOM ?? item.uom ?? '',
+        apr: item.april,
+        may: item.may,
+        jun: item.june,
+        jul: item.july,
+        aug: item.august,
+        sep: item.september,
+        oct: item.october,
+        nov: item.november,
+        dec: item.december,
+        jan: item.january,
+        feb: item.february,
+        mar: item.march,
+        remarks: item.remarks ?? item.remark ?? '',
+      }))
+
+      setRows(data)
+      setOriginalRows(data)
+    } catch (error) {
+      console.error('Error fetching shutdown consumption data:', error)
+      setSnackbarOpen(true)
+      setSnackbarData({ message: 'Error fetching data', severity: 'error' })
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const saveChanges = async () => {
-    setLoading(true)
-
-    const modifiedData = Object.values(modifiedCells).map((r) => ({
-  ...r,
-  UOM: r.uom,
-  april: r.apr, may: r.may, june: r.jun, july: r.jul,
-  august: r.aug, september: r.sep, october: r.oct,
-  november: r.nov, december: r.dec,
-  january: r.jan, february: r.feb, march: r.mar,
-}))
+    const modifiedData = Object.values(modifiedCells)
     if (modifiedData.length === 0) {
       setSnackbarOpen(true)
       setSnackbarData({
         message: 'No Records to Save!',
         severity: 'info',
       })
-      setLoading(false)
       return
     }
 
+    const validationError = validateRowDataWithRemarks(
+      modifiedData,
+      originalRows,
+      MONTH_FIELDS,
+      'particulars',
+      'remarks',
+    )
+    if (validationError) {
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: validationError,
+        severity: 'error',
+      })
+      return
+    }
+
+    const dataToSave = modifiedData.map((r) => ({
+      id: r.idFromApi ?? null,
+      siteFkId: r.siteFkId ?? siteObject?.id ?? null,
+      plantFkId: r.plantFkId ?? PLANT_ID ?? null,
+      verticalFkId: r.verticalFkId ?? verticalObject?.id ?? null,
+      materialFkId: r.materialFkId ?? null,
+      normParameterTypeFkId: r.normParameterTypeFkId ?? null,
+      normParameterTypeId: r.normParameterTypeId ?? null,
+      normParameterTypeName: r.normParameterTypeName ?? null,
+      normParameterTypeDisplayName: r.normParameterTypeDisplayName ?? null,
+      april: toNullableNumber(r.apr),
+      may: toNullableNumber(r.may),
+      june: toNullableNumber(r.jun),
+      july: toNullableNumber(r.jul),
+      august: toNullableNumber(r.aug),
+      september: toNullableNumber(r.sep),
+      october: toNullableNumber(r.oct),
+      november: toNullableNumber(r.nov),
+      december: toNullableNumber(r.dec),
+      january: toNullableNumber(r.jan),
+      february: toNullableNumber(r.feb),
+      march: toNullableNumber(r.mar),
+      financialYear: r.financialYear ?? AOP_YEAR,
+      remarks: r.remarks ?? null,
+      mcuVersion: r.mcuVersion ?? null,
+      UOM: r.uom ?? r.UOM ?? null,
+      productName: r.productName ?? r.particulars ?? null,
+      gradeFkId: r.gradeFkId ?? null,
+      isEditable: r.isEditable,
+    }))
+
+    setLoading(true)
     try {
-      await ShutdownConsumptionApiService.saveShutdownConsumption(
-        keycloak,
-        AOP_YEAR,
-        modifiedData,
-      )
+      const response =
+        await ShutdownConsumptionApiService.saveShutdownConsumption(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          dataToSave,
+        )
+
+      const failedRows = response?.data?.data
+      if (Array.isArray(failedRows) && failedRows.length > 0) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message:
+            failedRows[0]?.errDescription ||
+            'Some records failed to save. Please check values and remarks.',
+          severity: 'error',
+        })
+        return
+      }
 
       setSnackbarOpen(true)
       setSnackbarData({
@@ -249,7 +264,7 @@ const ShutdownConsumptionGrid = () => {
         severity: 'success',
       })
       setModifiedCells({})
-      setOriginalRows(rows)
+      await fetchData()
     } catch (error) {
       console.error('Error saving shutdown consumption data:', error)
       setSnackbarOpen(true)
@@ -299,7 +314,7 @@ const ShutdownConsumptionGrid = () => {
   }
 
   const handleRemarkCellClick = (row) => {
-    setCurrentRemark(row.remark || '')
+    setCurrentRemark(row.remarks || '')
     setCurrentRowId(row.id)
     setRemarkDialogOpen(true)
   }
