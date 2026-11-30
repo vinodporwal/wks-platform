@@ -15,7 +15,10 @@ import com.wks.caseengine.cpp.repository.CPPSteamAssetsOperationalHoursRepositor
 import com.wks.caseengine.cpp.repository.CppSteamGenerationAssetRepository;
 import com.wks.caseengine.cpp.service.JMDAssetsService;
 import com.wks.caseengine.cpp.utility.ExcelStyles;
+import com.wks.caseengine.entity.Plants;
 import com.wks.caseengine.message.vm.AOPMessageVM;
+import com.wks.caseengine.repository.PlantsRepository;
+import com.wks.caseengine.repository.SiteRepository;
 import org.springframework.web.multipart.MultipartFile;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
@@ -64,6 +67,12 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
 
     @Autowired
     private CppSteamGenerationAssetRepository cppSteamGenerationAssetRepository;
+
+    @Autowired
+    private SiteRepository siteRepository;
+
+    @Autowired
+    private PlantsRepository plantsRepository;
 
 
     @Override
@@ -477,6 +486,42 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
         logger.info("[GET Service] Saved {} carry-forward import records for plantId: {}", importClones.size(), plantId);
     }
 
+    /**
+     * Returns true when the given site is HMD. On HMD, HRSG operational hours are
+     * maintained independently of their linked GT (no GT→HRSG sync, HRSG rows are
+     * editable). All other sites keep the one-way GT→HRSG synchronization.
+     */
+    private boolean isHmdSite(UUID siteFkId) {
+        if (siteFkId == null) {
+            return false;
+        }
+        try {
+            return siteRepository.findById(siteFkId)
+                    .map(site -> "HMD".equalsIgnoreCase(site.getName()))
+                    .orElse(false);
+        } catch (Exception e) {
+            logger.warn("[HMD Check] Could not resolve site {}: {}", siteFkId, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Same as {@link #isHmdSite(UUID)} but falls back to resolving the site via
+     * the plant when siteFkId is not populated on the row.
+     */
+    private boolean isHmdSiteOrPlant(UUID siteFkId, UUID plantFkId) {
+        if (siteFkId == null && plantFkId != null) {
+            try {
+                siteFkId = plantsRepository.findById(plantFkId)
+                        .map(Plants::getSiteFkId)
+                        .orElse(null);
+            } catch (Exception e) {
+                logger.warn("[HMD Check] Could not resolve plant {}: {}", plantFkId, e.getMessage());
+            }
+        }
+        return isHmdSite(siteFkId);
+    }
+
     private CPPAssetOperationalHoursResponseDto mapToDto(CPPAssetOperationalHoursProjection projection) {
         CPPAssetOperationalHoursResponseDto dto = new CPPAssetOperationalHoursResponseDto();
 
@@ -828,10 +873,17 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
                 var linkedAsset = cppSteamGenerationAssetRepository.findById(steamAssetId);
                 if (linkedAsset.isPresent()) {
                     CppSteamGenerationAsset steamAsset = linkedAsset.get();
-                    if (steamAsset.getLinkedPowerAssetFkId() != null) {
+                    // HMD exception: HRSGs keep independent operational hours —
+                    // they are editable and NOT overwritten by GT sync.
+                    boolean hmdSite = isHmdSiteOrPlant(entity.getSiteFkId(), entity.getPlantFkId());
+                    if (steamAsset.getLinkedPowerAssetFkId() != null && !hmdSite) {
                         logger.info("[POST Service - Steam] Skipping HRSG {} (linked to GT {}) — values controlled by GT sync",
                                 steamAssetId, steamAsset.getLinkedPowerAssetFkId());
                         return true; // return true so it's not counted as skipped/failed
+                    }
+                    if (hmdSite && steamAsset.getLinkedPowerAssetFkId() != null) {
+                        logger.info("[POST Service - Steam] Saving HRSG {} independently (HMD site) — linked to GT {}",
+                                steamAssetId, steamAsset.getLinkedPowerAssetFkId());
                     }
                     if (steamAsset.getLinkedSteamAssetFkId() != null) {
                         logger.info("[POST Service - Steam] Skipping steam asset {} (linked to steam asset {}) — values controlled by steam sync",
@@ -942,6 +994,12 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
                             steamRepository.findBySteamAssetFkIdAndPlantFkIdAndAopYear(hrsgId, plantId, financialYear);
                     if (hrsgOpt.isPresent()) {
                         CPPSteamAssetsOperationalHours hrsg = hrsgOpt.get();
+                        // HMD exception: HRSG operational hours are independent of GT
+                        if (isHmdSiteOrPlant(hrsg.getSiteFkId(), hrsg.getPlantFkId())) {
+                            logger.info("[Sync] Skipping HRSG {} — HMD site keeps operational hours independent of GT {}",
+                                    hrsgId, gtAssetId);
+                            continue;
+                        }
                         hrsg.setApr(sourceApr); hrsg.setMay(sourceMay); hrsg.setJun(sourceJun);
                         hrsg.setJul(sourceJul); hrsg.setAug(sourceAug); hrsg.setSep(sourceSep);
                         hrsg.setOct(sourceOct); hrsg.setNov(sourceNov); hrsg.setDec(sourceDec);
@@ -1285,6 +1343,9 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
         CellStyle unlockedStyle = createUnlockedCellStyle(workbook);
         CellStyle editableRemarksStyle = createEditableRemarksStyle(workbook);
         
+        // Cache site→HMD resolution for the whole export ("siteFkId|plantFkId" → isHmd)
+        Map<String, Boolean> siteHmdCache = new HashMap<>();
+
         // Data rows
         int rowCount = 0;
         for (CPPAssetOperationalHoursResponseDto dto : dataList) {
@@ -1296,10 +1357,13 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
 
             // Only editable cells stay white/unlocked — everything else is
             // greyed/locked so users can see at a glance what can be changed.
-            // Linked (dependent) assets — HRSG→GT or steam→steam — have NO
-            // editable cells at all, so their entire row is greyed.
-            boolean isLinkedRow = dto.getLinkedPowerAssetFkId() != null
-                    || dto.getLinkedSteamAssetFkId() != null;
+            // Linked (dependent) assets have NO editable cells, so their entire
+            // row is greyed — except HMD HRSGs, which keep independent hours.
+            String hmdCacheKey = dto.getSiteFkId() + "|" + dto.getPlantFkId();
+            boolean isHmd = siteHmdCache.computeIfAbsent(hmdCacheKey,
+                    k -> isHmdSiteOrPlant(dto.getSiteFkId(), dto.getPlantFkId()));
+            boolean isLinkedRow = dto.getLinkedSteamAssetFkId() != null
+                    || (dto.getLinkedPowerAssetFkId() != null && !isHmd);
             CellStyle rowDataStyle = lockedStyle;
             CellStyle shutdownCellStyle = isLinkedRow ? lockedStyle : unlockedStyle;
 
@@ -1366,6 +1430,11 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
         // Apply sheet protection while enabling AutoFilter on sub-header row (row 1),
         // sorting, selecting locked/unlocked cells (for copy-paste), and column/row resizing
         ExcelStyles.applySheetProtectionWithAutoFilter(sheet, 1, totalColumns);
+
+        // POI writes formula cells without cached results — force Excel to
+        // recalculate on open so Operational Hrs shows values immediately
+        // and updates when Shutdown Hrs cells are edited.
+        ((XSSFWorkbook) workbook).setForceFormulaRecalculation(true);
 
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);
@@ -1555,6 +1624,9 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
         // Protect sheet – allow filtering, sorting, selecting/copying, and column resizing
         ExcelStyles.applySheetProtectionWithAutoFilter(sheet, 1, totalColumns);
 
+        // Force recalculation on open so formula cells (Operational Hrs) show values
+        ((XSSFWorkbook) workbook).setForceFormulaRecalculation(true);
+
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);
         workbook.close();
@@ -1691,7 +1763,9 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
         if (shutdownHours != null) {
             shutdownCell.setCellValue(shutdownHours);
         } else {
-            shutdownCell.setCellValue("");
+            // Leave truly blank (not "") so the Operational Hrs formula
+            // (total - shutdownCell) evaluates numerically instead of #VALUE!
+            shutdownCell.setBlank();
         }
         shutdownCell.setCellStyle(unlockedStyle);
         

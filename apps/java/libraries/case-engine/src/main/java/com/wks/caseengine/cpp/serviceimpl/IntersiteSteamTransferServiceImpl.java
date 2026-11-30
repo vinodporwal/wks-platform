@@ -330,12 +330,8 @@ public class IntersiteSteamTransferServiceImpl implements IntersiteSteamTransfer
         headers.add("UOM");
         headers.add("Sender Plant Name");
         headers.add("Sender Plant Code");
-        headers.add("Sender Cost Center Name");
-        headers.add("Sender Cost Center Code");
         headers.add("Receiver Plant Name");
         headers.add("Receiver Plant Code");
-        headers.add("Receiver Cost Center Name");
-        headers.add("Receiver Cost Center Code");
         // 12 months × 2 (Min, Max)
         for (String mh : monthHeaders) {
             headers.add("Min " + mh);
@@ -364,12 +360,8 @@ public class IntersiteSteamTransferServiceImpl implements IntersiteSteamTransfer
             ExcelCells.setString(row.createCell(col++), dto.getUom(), dataStyle);
             ExcelCells.setString(row.createCell(col++), dto.getSenderPlantName(), dataStyle);
             ExcelCells.setString(row.createCell(col++), dto.getSenderPlantCode(), dataStyle);
-            ExcelCells.setString(row.createCell(col++), dto.getSenderCostCenterName(), dataStyle);
-            ExcelCells.setString(row.createCell(col++), dto.getSenderCostCenterCode(), dataStyle);
             ExcelCells.setString(row.createCell(col++), dto.getReceiverPlantName(), dataStyle);
             ExcelCells.setString(row.createCell(col++), dto.getReceiverPlantCode(), dataStyle);
-            ExcelCells.setString(row.createCell(col++), dto.getReceiverCostCenterName(), dataStyle);
-            ExcelCells.setString(row.createCell(col++), dto.getReceiverCostCenterCode(), dataStyle);
 
             // Min/Max for each month (Apr → Mar)
             ExcelCells.setDouble(row.createCell(col++), dto.getMinApr(), dataStyle);
@@ -551,7 +543,7 @@ public class IntersiteSteamTransferServiceImpl implements IntersiteSteamTransfer
                 IntersiteSteamTransferDto dto = new IntersiteSteamTransferDto();
                 int col = 0;
 
-                // Static columns (0-12)
+                // Static columns (0-8)
                 dto.setCppPlantName(ExcelCells.toStringValue(row.getCell(col++)));
                 dto.setCppPlantCode(ExcelCells.toStringValue(row.getCell(col++)));
                 dto.setNormParameterName(ExcelCells.toStringValue(row.getCell(col++)));
@@ -559,14 +551,10 @@ public class IntersiteSteamTransferServiceImpl implements IntersiteSteamTransfer
                 dto.setUom(ExcelCells.toStringValue(row.getCell(col++)));
                 dto.setSenderPlantName(ExcelCells.toStringValue(row.getCell(col++)));
                 dto.setSenderPlantCode(ExcelCells.toStringValue(row.getCell(col++)));
-                dto.setSenderCostCenterName(ExcelCells.toStringValue(row.getCell(col++)));
-                dto.setSenderCostCenterCode(ExcelCells.toStringValue(row.getCell(col++)));
                 dto.setReceiverPlantName(ExcelCells.toStringValue(row.getCell(col++)));
                 dto.setReceiverPlantCode(ExcelCells.toStringValue(row.getCell(col++)));
-                dto.setReceiverCostCenterName(ExcelCells.toStringValue(row.getCell(col++)));
-                dto.setReceiverCostCenterCode(ExcelCells.toStringValue(row.getCell(col++)));
 
-                // Min/Max for each month (13-36)
+                // Min/Max for each month (9-32)
                 dto.setMinApr(ExcelCells.toDouble(row.getCell(col++)));
                 dto.setMaxApr(ExcelCells.toDouble(row.getCell(col++)));
                 dto.setMinMay(ExcelCells.toDouble(row.getCell(col++)));
@@ -592,10 +580,10 @@ public class IntersiteSteamTransferServiceImpl implements IntersiteSteamTransfer
                 dto.setMinMar(ExcelCells.toDouble(row.getCell(col++)));
                 dto.setMaxMar(ExcelCells.toDouble(row.getCell(col++)));
 
-                // Remarks (37)
+                // Remarks (33)
                 dto.setRemarks(ExcelCells.toStringValue(row.getCell(col++)));
 
-                // Hidden: id (38)
+                // Hidden: id (34)
                 String idStr = ExcelCells.toStringValue(row.getCell(col++));
                 if (idStr != null && !idStr.trim().isEmpty()) {
                     try {
@@ -605,7 +593,7 @@ public class IntersiteSteamTransferServiceImpl implements IntersiteSteamTransfer
                     }
                 }
 
-                // Hidden: row hash (39)
+                // Hidden: row hash (35)
                 dto.setRowHash(ExcelCells.toStringValue(row.getCell(col++)));
 
                 records.add(dto);
@@ -701,12 +689,8 @@ public class IntersiteSteamTransferServiceImpl implements IntersiteSteamTransfer
         headers.add("UOM");
         headers.add("Sender Plant Name");
         headers.add("Sender Plant Code");
-        headers.add("Sender Cost Center Name");
-        headers.add("Sender Cost Center Code");
         headers.add("Receiver Plant Name");
         headers.add("Receiver Plant Code");
-        headers.add("Receiver Cost Center Name");
-        headers.add("Receiver Cost Center Code");
         for (String mh : monthHeaders) {
             headers.add("Min " + mh);
             headers.add("Max " + mh);
@@ -732,12 +716,8 @@ public class IntersiteSteamTransferServiceImpl implements IntersiteSteamTransfer
             ExcelCells.setString(row.createCell(col++), dto.getUom(), dataStyle);
             ExcelCells.setString(row.createCell(col++), dto.getSenderPlantName(), dataStyle);
             ExcelCells.setString(row.createCell(col++), dto.getSenderPlantCode(), dataStyle);
-            ExcelCells.setString(row.createCell(col++), dto.getSenderCostCenterName(), dataStyle);
-            ExcelCells.setString(row.createCell(col++), dto.getSenderCostCenterCode(), dataStyle);
             ExcelCells.setString(row.createCell(col++), dto.getReceiverPlantName(), dataStyle);
             ExcelCells.setString(row.createCell(col++), dto.getReceiverPlantCode(), dataStyle);
-            ExcelCells.setString(row.createCell(col++), dto.getReceiverCostCenterName(), dataStyle);
-            ExcelCells.setString(row.createCell(col++), dto.getReceiverCostCenterCode(), dataStyle);
 
             ExcelCells.setDouble(row.createCell(col++), dto.getMinApr(), dataStyle);
             ExcelCells.setDouble(row.createCell(col++), dto.getMaxApr(), dataStyle);
