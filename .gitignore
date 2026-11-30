@@ -11,7 +11,6 @@ dist
 
 # Environment properties
 env.properties
-.env
 
 ### Eclipse ###
 .metadata
@@ -30,7 +29,6 @@ local.properties
 .loadpath
 .recommenders
 
-.vscode
 
 ### IntelliJ ###
 out/
@@ -152,3 +150,5 @@ script1createandinsert.sql
 scripts/linux/build-specific-services.sh
 formulaDocument.md
 
+config.bat
+node_modules
