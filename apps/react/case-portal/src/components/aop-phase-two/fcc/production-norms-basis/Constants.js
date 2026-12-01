@@ -7,6 +7,8 @@ import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/comm
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
+import FilterCriteria from './FilterCriteria'
+import { isFcc1PlantName } from './fccGridUtils'
 
 const Constants = ({ startDate, endDate }) => {
   const keycloak = useSession()
@@ -23,6 +25,9 @@ const Constants = ({ startDate, endDate }) => {
   const PLANT_ID = plantObject?.id
   const SITE_ID = siteObject?.id
   const AOP_YEAR = year?.selectedYear
+  const isFcc1Plant = isFcc1PlantName(
+    plantObject?.name ?? plantObject?.plantName,
+  )
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
@@ -389,6 +394,11 @@ const Constants = ({ startDate, endDate }) => {
           defaultPageSize: 100,
         }}
       />
+      {isFcc1Plant && (
+        <Box sx={{ mt: 3 }}>
+          <FilterCriteria startDate={startDate} endDate={endDate} />
+        </Box>
+      )}
     </Box>
   )
 }

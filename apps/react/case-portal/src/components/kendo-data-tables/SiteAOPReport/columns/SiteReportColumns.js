@@ -20,6 +20,7 @@ const getSiteAOPReportColumns = ({ AOP_YEAR, valueFormat, prev, next }) => ({
       minWidth: 160,
       widthT: 150,
       locked: true,
+      hidden: true
     },
     {
       field: 'jobRole',

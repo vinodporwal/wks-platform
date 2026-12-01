@@ -9,35 +9,47 @@ export const ProposedNumericEditor = ({
 }) => {
   const initialValue = dataItem[field] ?? ''
   const [localValue, setLocalValue] = useState(initialValue)
-  const isFirstRender = useRef(true)
+  const inputRef = useRef(null)
+
+  // Focus on mount and put the caret at the end
+  useEffect(() => {
+    const el = inputRef.current
+    if (el) {
+      el.focus()
+      const len = el.value.length
+      el.setSelectionRange(len, len)
+    }
+  }, [])
 
   const handleChange = (e) => {
     const val = e.target.value
-    // Allow positive numbers, negative numbers, decimals, and leading sign (+/-)
+    // Allow positive/negative numbers, decimals, and a leading sign (+/-)
     if (val === '' || /^[-+]?\d*(\.\d*)?$/.test(val)) {
       setLocalValue(val)
     }
   }
 
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false
-      return
+  const commit = () => {
+    if (String(localValue) !== String(initialValue)) {
+      onChange({ dataItem, field, value: localValue })
     }
-    const handler = setTimeout(() => {
-      if (localValue !== initialValue) {
-        onChange({ dataItem, field, value: localValue })
-      }
-    }, 300)
-    return () => clearTimeout(handler)
-  }, [localValue, dataItem, field, onChange, initialValue])
+  }
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      commit()
+    }
+  }
 
   return (
     <InputBase
       value={localValue}
       onChange={handleChange}
+      onBlur={commit}
+      onKeyDown={handleKeyDown}
+      inputRef={inputRef}
       autoComplete='off'
-      maxLength={maxLength}
+      inputProps={{ maxLength, inputMode: 'decimal' }}
       className='input-editor'
     />
   )

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState , useMemo} from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
 import { setIsBlocked } from 'store/reducers/dataGridStore'
@@ -302,9 +302,10 @@ const ProposedAOP = () => {
     fetchGradeDropdowns()
   }, [PLANT_ID, AOP_YEAR, oldYear, yearChanged, keycloak])
 
-  const productionColumns = getEnhancedColDefsProposedAOP({
-    valueFormat
-  })
+  const productionColumns = useMemo(
+  () => getEnhancedColDefsProposedAOP({ valueFormat }),
+  [valueFormat],
+)
 
   const handleCalculate = async () => {
     setLoading(true)
