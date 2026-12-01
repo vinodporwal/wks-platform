@@ -1,4 +1,4 @@
-const getSiteAOPReportColumns = ({ AOP_YEAR, valueFormat, prev, next, isHideFunctions = false }) => ({
+const getSiteAOPReportColumns = ({ AOP_YEAR, valueFormat, prev, next }) => ({
   siteTeam: [
     { field: 'id', title: 'ID', editable: false, hidden: true },
     { field: 'masterId', title: 'Master ID', editable: false, hidden: true },
@@ -20,7 +20,7 @@ const getSiteAOPReportColumns = ({ AOP_YEAR, valueFormat, prev, next, isHideFunc
       minWidth: 160,
       widthT: 150,
       locked: true,
-      hidden: isHideFunctions
+      hidden: true
     },
     {
       field: 'jobRole',
