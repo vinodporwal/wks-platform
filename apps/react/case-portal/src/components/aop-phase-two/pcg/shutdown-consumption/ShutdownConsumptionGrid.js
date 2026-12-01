@@ -177,6 +177,7 @@ const ShutdownConsumptionGrid = () => {
       setLoading(false)
     }
   }
+}
 
   const saveChanges = async () => {
     const modifiedData = Object.values(modifiedCells)
