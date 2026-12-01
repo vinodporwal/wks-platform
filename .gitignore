@@ -11,6 +11,7 @@ dist
 
 # Environment properties
 env.properties
+.env
 
 ### Eclipse ###
 .metadata
@@ -25,6 +26,7 @@ local.properties
 .loadpath
 .recommenders
 
+.vscode
 
 ### IntelliJ ###
 out/
@@ -123,5 +125,3 @@ override.tf.json
 terraform.rc
 
 .history
-config.bat
-node_modules
