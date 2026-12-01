@@ -112,7 +112,7 @@ const AverageAssetLoadingDetailed = () => {
           },
           {
             field: `${mon}Loading`,
-            title: 'Park Loading',
+            title: 'Part Loading',
             subtitle: '(MW/TPH)',
             widthT: 120,
             minWidth: 120,

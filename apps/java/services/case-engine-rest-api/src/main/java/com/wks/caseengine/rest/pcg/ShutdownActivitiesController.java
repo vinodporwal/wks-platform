@@ -162,4 +162,45 @@ public class ShutdownActivitiesController {
         aopMessageVM.setData(result);
         return ResponseEntity.ok(aopMessageVM);
     }
+
+    @GetMapping("/shutdown-transactions-export-sng")
+    public ResponseEntity<byte[]> exportShutdownSNGTransactions(
+            @RequestParam String plantId,
+            @RequestParam String aopYear) {
+        try {
+            byte[] excelBytes = shutdownActivitiesService.exportShutdownSNGTransactions(UUID.fromString(plantId), aopYear, false, null);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDisposition(ContentDisposition.builder("attachment")
+                    .filename("shutdown-sng-transactions.xlsx")
+                    .build());
+            headers.setContentLength(excelBytes.length);
+
+            return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PostMapping(value = "/shutdown-transactions-import-sng", consumes = "multipart/form-data")
+    public AOPMessageVM importShutdownSNGTransactions(
+            @RequestParam("plantId") String plantId,
+            @RequestParam("aopYear") String aopYear,
+            @RequestParam("file") MultipartFile file) {
+        try {
+            if (plantId == null || plantId.isEmpty() || aopYear == null || aopYear.isEmpty()) {
+                throw new IllegalArgumentException("Plant ID and AOP Year are required");
+            }
+
+            return shutdownActivitiesService.importShutdownSNGTransactions(UUID.fromString(plantId), aopYear, file);
+        } catch (Exception e) {
+            AOPMessageVM aopMessageVM = new AOPMessageVM();
+            aopMessageVM.setCode(500);
+            aopMessageVM.setMessage("Failed to import shutdown SNG transactions");
+            return aopMessageVM;
+        }
+    }
+
 }

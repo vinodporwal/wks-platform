@@ -270,7 +270,7 @@ public class AverageAssetLoadingServiceImpl implements AverageAssetLoadingServic
         };
 
         // Sub-column labels for each month
-        String[] subCols = {"Gen.Qty", "Op. Hours", "Park Loading", "Avg. Loading", "Heat Rate"};
+        String[] subCols = {"Gen.Qty", "Op. Hours", "Part Loading", "Avg. Loading", "Heat Rate"};
 
         String[] baseHeaders = {
             "CPP Plant", "Asset Name", "Asset Type", "Gen. Utility", "UOM"

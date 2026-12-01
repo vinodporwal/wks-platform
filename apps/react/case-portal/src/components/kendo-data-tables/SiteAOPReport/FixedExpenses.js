@@ -123,8 +123,8 @@ export default function FixedExpenses({ permissions, tabDisplayName }) {
         headerAlign: 'right',
       },
       {
-        field: 'percentageChange',
-        title: '% Change',
+        field: 'variance',
+        title: 'Variance',
         editable: true,
         type: 'number',
         format: '{0:0.00}',
@@ -133,8 +133,8 @@ export default function FixedExpenses({ permissions, tabDisplayName }) {
         headerAlign: 'right',
       },
       {
-        field: 'variance',
-        title: 'Variance',
+        field: 'percentageChange',
+        title: '% Change',
         editable: true,
         type: 'number',
         format: '{0:0.00}',
@@ -453,4 +453,3 @@ export default function FixedExpenses({ permissions, tabDisplayName }) {
     </Box>
   )
 }
-

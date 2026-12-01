@@ -26,8 +26,10 @@ const STGGrid = ({
 }) => {
   const keycloak = useSession()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, year, screenTitle, jmdSelectedPlants } = dataGridStore
+  const { plantObject, year, screenTitle, jmdSelectedPlants, siteObject } =
+    dataGridStore
   const PLANT_ID = plantObject?.id
+  const IS_HMD_SITE = siteObject?.name?.toLowerCase() === 'hmd'
   const AOP_YEAR = year?.selectedYear
   const EXCEL_NAME = generateExcelName(dataGridStore, 'Steam_Operational_HRS')
   const PLANT_ID_LIST = plantObject?.id
@@ -235,8 +237,13 @@ const STGGrid = ({
       remarks: row.remarks || '',
       // Linked (dependent) assets are read-only: linkedPowerAssetFkId → HRSG
       // follows its GT; linkedSteamAssetFkId → e.g. LP STEAM follows HP/SHP STEAM.
+      // Exception: on the HMD site, HRSGs keep their own operational hours and
+      // stay editable (backend skips GT→HRSG sync for HMD).
       isEditable:
-        row.linkedPowerAssetFkId || row.linkedSteamAssetFkId ? false : true,
+        row.linkedSteamAssetFkId ||
+        (row.linkedPowerAssetFkId && !IS_HMD_SITE)
+          ? false
+          : true,
     }))
     setRows(rowsWithIds)
     setOriginalRows(rowsWithIds)
@@ -255,7 +262,9 @@ const STGGrid = ({
     ExcelName: EXCEL_NAME,
     showTitleNameBusiness: true,
     showTitle: false,
-    note: " Linked assets are synchronized with their respective assets' operational hours.",
+    note: IS_HMD_SITE
+      ? 'On HMD, HRSG operational hours are maintained independently of the GT. Steam-linked assets still follow their parent steam asset.'
+      : " Linked assets are synchronized with their respective assets' operational hours.",
   }
 
   const saveChanges = async () => {

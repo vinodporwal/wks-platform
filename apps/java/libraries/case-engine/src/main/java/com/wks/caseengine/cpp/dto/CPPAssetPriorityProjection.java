@@ -28,6 +28,12 @@ public interface CPPAssetPriorityProjection {
     // Asset details
     String getAssetName();
     String getAssetType();
+
+    // Utility details
+    String getUtilityDistributed();
+    String getDistributedSapCode();
+    String getUtilityGenerated();
+    String getGeneratedUtilityCode();
     
     // Plant details
     String getPlantName();

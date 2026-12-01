@@ -56,6 +56,8 @@ public class ShutdownActivitiesServiceImpl implements ShutdownActivitiesService 
     private static final String SHUTDOWN_TA_DATE_PATTERN = "dd-MM-yyyy HH:mm";
     private static final int SHUTDOWN_TA_ID_COL = 6;
     private static final int SHUTDOWN_TA_NORM_PARAMETER_COL = 7;
+    private static final int SHUTDOWN_SNG_ID_COL = 5;
+    private static final int SHUTDOWN_SNG_NORM_PARAMETER_COL = 6;
 
     @Autowired
     private PlantsRepository plantsRepository;
@@ -781,4 +783,201 @@ public class ShutdownActivitiesServiceImpl implements ShutdownActivitiesService 
     // At least one field changed: the remark must be different from the stored one
     return !Objects.equals(newRemarks, existingRemarks);
 }
+
+@Override
+public byte[] exportShutdownSNGTransactions(UUID plantId, String aopYear, boolean isAfterSave,
+        List<ShutdownSNGTransactionDTO> dtoList) {
+    try {
+        if (!isAfterSave) {
+            dtoList = getShutdownSNGTransactions(plantId, aopYear);
+        }
+        SimpleDateFormat formatter = new SimpleDateFormat(SHUTDOWN_TA_DATE_PATTERN);
+        Workbook workbook = new XSSFWorkbook();
+        CellStyle borderedStyle = Utility.createBorderedStyle(workbook);
+        CellStyle headerStyle = Utility.createBoldBorderedStyle(workbook);
+        Sheet sheet = workbook.createSheet("Sheet1");
+        int currentRow = 0;
+
+        List<List<Object>> rows = new ArrayList<>();
+        for (ShutdownSNGTransactionDTO dto : dtoList) {
+            List<Object> list = new ArrayList<>();
+            try {
+                Double durationObject = dto.getDurationInHrs();
+                double durationDouble = (durationObject != null) ? durationObject.doubleValue() : 0.0;
+                int hours = (int) durationDouble;
+                int minutes = (int) Math.round((durationDouble - hours) * 100);
+                String formattedDuration = String.format("%02d:%02d", hours, minutes);
+
+                Date startDate = dto.getMaintStartDateTime();
+                Date endDate = dto.getMaintEndDateTime();
+
+                list.add(dto.getDescription());
+                list.add(startDate != null ? formatter.format(startDate) : null);
+                list.add(endDate != null ? formatter.format(endDate) : null);
+                list.add(formattedDuration);
+                list.add(dto.getRemarks());
+                list.add(dto.getId());
+                list.add(dto.getNormParameterFKId());
+
+                if (isAfterSave) {
+                    list.add(dto.getSaveStatus());
+                    list.add(dto.getErrDescription());
+                }
+            } catch (Exception e) {
+                list.clear();
+                list.add(dto.getDescription());
+                list.add(null);
+                list.add(null);
+                list.add("00:00");
+                list.add(dto.getRemarks());
+                list.add(dto.getId());
+                list.add(dto.getNormParameterFKId());
+
+                if (isAfterSave) {
+                    list.add("Failed");
+                    list.add("Processing Error: " + e.getMessage());
+                }
+            }
+            rows.add(list);
+        }
+
+        List<String> headers = new ArrayList<>();
+        headers.add("Description");
+        headers.add("SD - From");
+        headers.add("SD - To");
+        headers.add("Duration (Hrs)");
+        headers.add("Remarks");
+        headers.add("Id");
+        headers.add("NormParameterFKId");
+        if (isAfterSave) {
+            headers.add("Status");
+            headers.add("Error Description");
+        }
+
+        Row headerRow = sheet.createRow(currentRow++);
+        for (int col = 0; col < headers.size(); col++) {
+            Cell cell = headerRow.createCell(col);
+            cell.setCellValue(headers.get(col));
+            cell.setCellStyle(headerStyle);
+        }
+
+        for (List<Object> rowData : rows) {
+            Row row = sheet.createRow(currentRow++);
+            for (int col = 0; col < rowData.size(); col++) {
+                Cell cell = row.createCell(col);
+                cell.setCellStyle(borderedStyle);
+                Object value = rowData.get(col);
+                if (value instanceof Number) {
+                    cell.setCellValue(((Number) value).doubleValue());
+                } else if (value != null) {
+                    cell.setCellValue(value.toString());
+                } else {
+                    cell.setCellValue("");
+                }
+            }
+        }
+
+        for (int col = 0; col < headers.size(); col++) {
+            sheet.autoSizeColumn(col);
+        }
+        sheet.setColumnHidden(SHUTDOWN_SNG_ID_COL, true);
+        sheet.setColumnHidden(SHUTDOWN_SNG_NORM_PARAMETER_COL, true);
+
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        workbook.write(outputStream);
+        workbook.close();
+        return outputStream.toByteArray();
+    } catch (Exception e) {
+        e.printStackTrace();
+    }
+    return null;
+}
+
+@Override
+public AOPMessageVM importShutdownSNGTransactions(UUID plantId, String aopYear, MultipartFile file) {
+    AOPMessageVM aopMessageVM = new AOPMessageVM();
+    try {
+        List<ShutdownSNGTransactionDTO> data = readShutdownSNGTransactions(file.getInputStream(), aopYear);
+        List<ShutdownSNGTransactionDTO> failedList = saveShutdownSNGTransactions(plantId, aopYear, data);
+        if (failedList != null && !failedList.isEmpty()) {
+            byte[] fileByteArray = exportShutdownSNGTransactions(plantId, aopYear, true, failedList);
+            aopMessageVM.setData(Base64.getEncoder().encodeToString(fileByteArray));
+            aopMessageVM.setCode(400);
+            aopMessageVM.setMessage("Partial data has been saved");
+        } else {
+            aopMessageVM.setCode(200);
+            aopMessageVM.setMessage("All data has been saved");
+        }
+        return aopMessageVM;
+    } catch (Exception e) {
+        e.printStackTrace();
+        throw new RuntimeException("Failed to import shutdown SNG transactions", e);
+    }
+}
+
+private List<ShutdownSNGTransactionDTO> readShutdownSNGTransactions(InputStream inputStream, String aopYear) {
+    List<ShutdownSNGTransactionDTO> dtoList = new ArrayList<>();
+    try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+        Sheet sheet = workbook.getSheetAt(0);
+        Iterator<Row> rowIterator = sheet.iterator();
+        DataFormatter formatter = new DataFormatter();
+
+        if (rowIterator.hasNext()) {
+            rowIterator.next();
+        }
+
+        while (rowIterator.hasNext()) {
+            Row row = rowIterator.next();
+            if (isCompletelyBlankRow(row, SHUTDOWN_SNG_NORM_PARAMETER_COL + 1, formatter)) {
+                continue;
+            }
+            ShutdownSNGTransactionDTO dto = new ShutdownSNGTransactionDTO();
+            dto.setAuditYear(aopYear);
+            dto.setDescription(readAsString(row.getCell(0), formatter));
+            dto.setRemarks(readAsString(row.getCell(4), formatter));
+
+            String id = readAsString(row.getCell(SHUTDOWN_SNG_ID_COL), formatter);
+            dto.setId(id != null && !id.isBlank() ? id : null);
+            String normParameterFKId = readAsString(row.getCell(SHUTDOWN_SNG_NORM_PARAMETER_COL), formatter);
+            dto.setNormParameterFKId(
+                    normParameterFKId != null && !normParameterFKId.isBlank() ? normParameterFKId : null);
+
+            String startText = readAsString(row.getCell(1), formatter);
+            String endText = readAsString(row.getCell(2), formatter);
+            String durationText = readAsString(row.getCell(3), formatter);
+            dto.setMaintStartDateTime(readAsDateTime(row.getCell(1), startText));
+            dto.setMaintEndDateTime(readAsDateTime(row.getCell(2), endText));
+           // Double durationHrs = parseDurationHours(durationText);
+           Double durationHrs = null;
+
+           if (startText != null && !startText.isEmpty() && dto.getMaintStartDateTime() == null) {
+                dto.setSaveStatus("Failed");
+                dto.setErrDescription("Invalid SD - From format. Expected " + SHUTDOWN_TA_DATE_PATTERN + ".");
+            } else if (endText != null && !endText.isEmpty() && dto.getMaintEndDateTime() == null) {
+                dto.setSaveStatus("Failed");
+                dto.setErrDescription("Invalid SD - To format. Expected " + SHUTDOWN_TA_DATE_PATTERN + ".");
+            } else if (dto.getMaintStartDateTime() != null && dto.getMaintEndDateTime() != null
+                    && dto.getMaintEndDateTime().before(dto.getMaintStartDateTime())) {
+                dto.setSaveStatus("Failed");
+                dto.setErrDescription("SD - To cannot be before SD - From.");
+            } 
+
+            if (durationHrs == null && dto.getMaintStartDateTime() != null && dto.getMaintEndDateTime() != null) {
+                long totalMinutes = Duration.between(dto.getMaintStartDateTime().toInstant(),
+                        dto.getMaintEndDateTime().toInstant()).toMinutes();
+                if (totalMinutes >= 0) {
+                    durationHrs = (totalMinutes / 60) + ((totalMinutes % 60) / 100.0);
+                }
+            }
+            dto.setDurationInHrs(durationHrs);
+
+            dtoList.add(dto);
+        }
+    } catch (Exception e) {
+        throw new RuntimeException("Failed to read shutdown SNG transactions excel", e);
+    }
+    return dtoList;
+}
+
+
 }

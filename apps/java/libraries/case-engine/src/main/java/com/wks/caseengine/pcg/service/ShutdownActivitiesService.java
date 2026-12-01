@@ -28,4 +28,8 @@ public interface ShutdownActivitiesService {
     List<ShutdownSNGTransactionDTO> getShutdownSNGTransactions(UUID plantId, String aopYear);
 
     List<ShutdownSNGTransactionDTO> saveShutdownSNGTransactions(UUID plantId, String aopYear, List<ShutdownSNGTransactionDTO> shutdownSNGTransactionDTOList);
+
+    byte[] exportShutdownSNGTransactions(UUID plantId, String aopYear, boolean isAfterSave, List<ShutdownSNGTransactionDTO> dtoList);
+
+    AOPMessageVM importShutdownSNGTransactions(UUID plantId, String aopYear, MultipartFile file);
 }
