@@ -28,6 +28,14 @@ export const ProductionNormsApiService = {
   saveReportManualEntryData,
   importReportManualEntryExcel,
   exportReportManualEntryExcel,
+
+  // Filter Criteria APIs
+  getFilterCriteriaData,
+  saveFilterCriteriaData,
+
+  // Thermocycling Norms APIs
+  getThermocyclingNormsData,
+  saveThermocyclingNormsData,
 }
 
 // ========================|| Configuration APIs ||=====================================//
@@ -488,4 +496,82 @@ async function exportReportManualEntryExcel(keycloak, plantId, year) {
     { year: year, plantFKId: plantId },
     `FCC_Production_Norms_Report_Manual_Entry_${year}.xlsx`,
   )
+}
+
+async function requestJson(keycloak, url, options = {}) {
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+    ...options.headers,
+  }
+  try {
+    const resp = await fetch(url, { ...options, headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    const result = await json(keycloak, resp)
+    return result || { success: true }
+  } catch (e) {
+    console.error(`Error calling ${url}:`, e)
+    return Promise.reject(e)
+  }
+}
+
+// ========================|| Filter Criteria APIs ||=====================================//
+/**
+ * Get FCC Filter Criteria data
+ * @param {Object} keycloak - Keycloak session
+ * @param {string} plantId - Plant ID
+ * @param {string} aopYear - AOP Year
+ * @returns {Promise} Filter Criteria data
+ */
+async function getFilterCriteriaData(keycloak, plantId, aopYear) {
+  const url = `${Config.CaseEngineUrl}/task/filter-criteria?plantId=${encodeURIComponent(plantId)}&aopYear=${encodeURIComponent(aopYear)}`
+  return requestJson(keycloak, url, { method: 'GET' })
+}
+
+/**
+ * Save FCC Filter Criteria data
+ * @param {Object} keycloak - Keycloak session
+ * @param {string} plantId - Plant ID
+ * @param {string} aopYear - AOP Year
+ * @param {Array} payload - Modified rows payload
+ * @returns {Promise} Save response
+ */
+async function saveFilterCriteriaData(keycloak, plantId, aopYear, payload) {
+  const url = `${Config.CaseEngineUrl}/task/filter-criteria?plantId=${encodeURIComponent(plantId)}&aopYear=${encodeURIComponent(aopYear)}`
+  return requestJson(keycloak, url, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+// ========================|| Thermocycling Norms APIs ||=====================================//
+/**
+ * Get FCC Thermocycling Norms data
+ * @param {Object} keycloak - Keycloak session
+ * @param {string} plantId - Plant ID
+ * @param {string} aopYear - AOP Year
+ * @returns {Promise} Thermocycling Norms data
+ */
+async function getThermocyclingNormsData(keycloak, plantId, aopYear) {
+  const url = `${Config.CaseEngineUrl}/task/thermocycling?plantId=${encodeURIComponent(plantId)}&aopYear=${encodeURIComponent(aopYear)}`
+  return requestJson(keycloak, url, { method: 'GET' })
+}
+
+/**
+ * Save FCC Thermocycling Norms data
+ * @param {Object} keycloak - Keycloak session
+ * @param {string} plantId - Plant ID
+ * @param {string} aopYear - AOP Year
+ * @param {Array} payload - Modified rows payload
+ * @returns {Promise} Save response
+ */
+async function saveThermocyclingNormsData(keycloak, plantId, aopYear, payload) {
+  const url = `${Config.CaseEngineUrl}/task/thermocycling?plantId=${encodeURIComponent(plantId)}&aopYear=${encodeURIComponent(aopYear)}`
+  return requestJson(keycloak, url, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
 }

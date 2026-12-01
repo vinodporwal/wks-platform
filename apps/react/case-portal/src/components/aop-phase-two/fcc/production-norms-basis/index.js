@@ -15,6 +15,7 @@ import { ProductionNormsApiService } from 'components/aop-phase-two/services/fcc
 import Notification from 'components/aop-phase-two/common/utilities/Notification'
 import ReportManualEntry from './ReportManualEntry'
 import ManualExclusionDates from './ManualExclusionDates'
+import ThermocyclingNorms from './ThermocyclingNorms'
 
 const ProductionNormsBasisFCC = () => {
   const keycloak = useSession()
@@ -257,6 +258,9 @@ const ProductionNormsBasisFCC = () => {
         return <ReportManualEntry startDate={startDate} endDate={endDate} />
       case 'Manual Exclusion Dates':
         return <ManualExclusionDates startDate={startDate} endDate={endDate} />
+      case 'Thermocycling Norms':
+      case 'Thermocyclic Norms':
+        return <ThermocyclingNorms startDate={startDate} endDate={endDate} />
 
       default:
         return null
