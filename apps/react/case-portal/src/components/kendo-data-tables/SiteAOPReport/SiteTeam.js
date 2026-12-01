@@ -40,6 +40,7 @@ const SiteTeam = ({ permissions, tabDisplayName }) => {
   const IS_OLD_YEAR = oldYear?.oldYear
   const IS_RELEASED = isReleased
   const vertName = verticalChange?.selectedVertical
+  const VERTICAL_NAME = verticalObject?.name?.toLowerCase()
   const SITE_NAME =
     siteObject?.name || siteObject?.siteName || siteObject?.displayName || ''
   const EXCEL_EXPORT_TITLE = `${SITE_NAME ? `${SITE_NAME}_` : ''}${tabDisplayName || 'Site Team'}_${AOP_YEAR}`
@@ -61,7 +62,8 @@ const SiteTeam = ({ permissions, tabDisplayName }) => {
 
   const { prev, next } = getAopShortYears(AOP_YEAR)
   const valueFormat = ValueFormatterConsumption()
-  const columns = getSiteAOPReportColumns({ AOP_YEAR, valueFormat, prev, next })
+  const isHideFunctions = VERTICAL_NAME === 'meg' && SITE_NAME?.toLowerCase() === 'nmd'
+  const columns = getSiteAOPReportColumns({ AOP_YEAR, valueFormat, prev, next, isHideFunctions })
 
   const fetchData = useCallback(async () => {
     if (!SITE_ID || !AOP_YEAR) return
