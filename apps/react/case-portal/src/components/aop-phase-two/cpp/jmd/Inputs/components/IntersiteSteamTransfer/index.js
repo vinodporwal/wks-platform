@@ -218,7 +218,7 @@ const IntersiteSteamTransfer = () => {
         widthT: 160,
         type: 'text',
         editable: false,
-        locked: false,
+        // locked: false,
         minWidth: 160,
         locked: true,
       },
