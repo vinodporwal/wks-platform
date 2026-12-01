@@ -8,11 +8,13 @@ import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/comm
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
+import { generateExcelNameWithoutExt } from 'components/aop-phase-two/common/utilities/excelNameUtil'
 import {
   extractRowsList,
   isFlagEnabled,
   isSaveSuccess,
   toNullableNumber,
+  toZeroOrNumberString,
 } from './fccGridUtils'
 
 const ThermocyclingNorms = () => {
@@ -110,13 +112,17 @@ const ThermocyclingNorms = () => {
       saveBtn: !READ_ONLY,
       allAction: true,
       showExport: false,
-      ExcelName: `Production_Norms_Thermocycling_Norms_${AOP_YEAR || ''}`,
+      downloadExcelBtnFromUI: true,
+      ExcelName: generateExcelNameWithoutExt(
+        dataGridStore,
+        'Thermocycling_Norms',
+      ),
       showImport: false,
       showTitleNameBusiness: true,
       showTitle: true,
       titleName: 'Thermocycling Norms',
     }),
-    [AOP_YEAR, READ_ONLY],
+    [dataGridStore, READ_ONLY],
   )
 
   const fetchThermocyclingNormsData = useCallback(async () => {
@@ -221,21 +227,17 @@ const ThermocyclingNorms = () => {
       return
     }
 
-    const payload = modifiedData.map((r) => {
-      const historianVal = toNullableNumber(r.historianValue)
-      const val = toNullableNumber(r.value)
-      return {
-        normParameterFKId: r.normParameterFKId ?? null,
-        description: r.displayName ?? '',
-        uom: r.uom ?? '',
-        historianValue: historianVal !== null ? String(historianVal) : null,
-        value: val !== null ? String(val) : null,
-        normParameterTypeDisplayName: r.normParameterTypeDisplayName || null,
-        remarks: r.remarks ?? '',
-        isEditable: r.isEditable,
-        isVisible: true,
-      }
-    })
+    const payload = modifiedData.map((r) => ({
+      normParameterFKId: r.normParameterFKId ?? null,
+      description: r.displayName ?? '',
+      uom: r.uom ?? '',
+      historianValue: toZeroOrNumberString(r.historianValue),
+      value: toZeroOrNumberString(r.value),
+      normParameterTypeDisplayName: r.normParameterTypeDisplayName || null,
+      remarks: r.remarks ?? '',
+      isEditable: r.isEditable,
+      isVisible: true,
+    }))
 
     setLoading(true)
     try {

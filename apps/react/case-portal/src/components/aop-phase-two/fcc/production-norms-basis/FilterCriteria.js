@@ -11,12 +11,15 @@ import {
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
+import { generateExcelNameWithoutExt } from 'components/aop-phase-two/common/utilities/excelNameUtil'
 import {
   extractRowsList,
   formatGridNumber,
+  isFcc1PlantName,
   isFlagEnabled,
   isSaveSuccess,
   toNullableNumber,
+  toZeroOrNumberString,
 } from './fccGridUtils'
 
 const FilterCriteria = () => {
@@ -28,6 +31,9 @@ const FilterCriteria = () => {
   const AOP_YEAR = year?.selectedYear
   const IS_OLD_YEAR = oldYear?.oldYear
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, isReleased)
+  const isFcc1Plant = isFcc1PlantName(
+    plantObject?.name ?? plantObject?.plantName,
+  )
 
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
@@ -157,13 +163,14 @@ const FilterCriteria = () => {
       saveBtn: !READ_ONLY,
       allAction: true,
       showExport: false,
-      ExcelName: `Production_Norms_Filter_Criteria_${AOP_YEAR || ''}`,
+      downloadExcelBtnFromUI: true,
+      ExcelName: generateExcelNameWithoutExt(dataGridStore, 'Filter_Criteria'),
       showImport: false,
       showTitleNameBusiness: true,
       showTitle: true,
       titleName: 'Filter Criteria',
     }),
-    [AOP_YEAR, READ_ONLY],
+    [dataGridStore, READ_ONLY],
   )
 
   const fetchFilterCriteriaData = useCallback(async () => {
@@ -257,10 +264,14 @@ const FilterCriteria = () => {
   }, [keycloak, PLANT_ID, AOP_YEAR, READ_ONLY])
 
   useEffect(() => {
-    if (PLANT_ID && AOP_YEAR) {
+    if (PLANT_ID && AOP_YEAR && isFcc1Plant) {
       fetchFilterCriteriaData()
+    } else {
+      setRows([])
+      setOriginalRows([])
+      setModifiedCells({})
     }
-  }, [PLANT_ID, AOP_YEAR, fetchFilterCriteriaData])
+  }, [PLANT_ID, AOP_YEAR, isFcc1Plant, fetchFilterCriteriaData])
 
   const saveChanges = async () => {
     const modifiedData = Object.values(modifiedCells).filter(
@@ -291,23 +302,19 @@ const FilterCriteria = () => {
       return
     }
 
-    const payload = modifiedData.map((r) => {
-      const upset = toNullableNumber(r.upsetValue)
-      const thermal = toNullableNumber(r.thermalCyclicValue)
-      return {
-        normParameterFKId: r.normParameterFKId ?? null,
-        description: r.displayName ?? '',
-        uom: r.uom ?? '',
-        upsetValue: upset !== null ? String(upset) : null,
-        thermalCyclicValue: thermal !== null ? String(thermal) : null,
-        isUpsetEditable: r.isUpsetEditable,
-        isThermalCyclicEditable: r.isThermalCyclicEditable,
-        remarks: r.remarks ?? '',
-        normParameterTypeDisplayName: r.normParameterTypeDisplayName || null,
-        isEditable: r.isEditable,
-        isVisible: true,
-      }
-    })
+    const payload = modifiedData.map((r) => ({
+      normParameterFKId: r.normParameterFKId ?? null,
+      description: r.displayName ?? '',
+      uom: r.uom ?? '',
+      upsetValue: toZeroOrNumberString(r.upsetValue),
+      thermalCyclicValue: toZeroOrNumberString(r.thermalCyclicValue),
+      isUpsetEditable: r.isUpsetEditable,
+      isThermalCyclicEditable: r.isThermalCyclicEditable,
+      remarks: r.remarks ?? '',
+      normParameterTypeDisplayName: r.normParameterTypeDisplayName || null,
+      isEditable: r.isEditable,
+      isVisible: true,
+    }))
 
     setLoading(true)
     try {
@@ -352,6 +359,10 @@ const FilterCriteria = () => {
     setCurrentRemark(row?.remarks || '')
     setCurrentRowId(row?.id ?? null)
     setRemarkDialogOpen(true)
+  }
+
+  if (!isFcc1Plant) {
+    return null
   }
 
   return (

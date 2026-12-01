@@ -21,9 +21,38 @@ export function extractRowsList(response) {
  * @returns {number|null} Parsed number or null
  */
 export function toNullableNumber(val) {
-  if (val === null || val === undefined || val === '') return null
+  if (val === null || val === undefined || String(val).trim() === '') {
+    return null
+  }
   const num = Number(val)
-  return Number.isNaN(num) ? null : num
+  return Number.isFinite(num) ? num : null
+}
+
+/**
+ * Convert a numeric cell value to a string for non-nullable DB columns,
+ * falling back to '0' for null, undefined, empty string, or non-finite values.
+ *
+ * @param {*} val - Raw cell or API value
+ * @returns {string} Numeric string (defaults to '0')
+ */
+export function toZeroOrNumberString(val) {
+  const num = toNullableNumber(val)
+  return num !== null ? String(num) : '0'
+}
+
+/**
+ * Match FCC-1 plant names across case, whitespace, and separator variations
+ * (e.g. 'fcc-1', 'FCC-1', 'FCC 1', 'fcc1', 'fcc_1').
+ *
+ * @param {string} plantName - Selected plant name
+ * @returns {boolean} True when plant corresponds to FCC-1
+ */
+export function isFcc1PlantName(plantName) {
+  const normalized = String(plantName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_\-\u2013\u2014]+/g, '')
+  return normalized === 'fcc1'
 }
 
 /**
