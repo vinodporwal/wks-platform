@@ -7,6 +7,7 @@ import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/comm
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
+import FilterCriteria from './FilterCriteria'
 
 const Constants = ({ startDate, endDate }) => {
   const keycloak = useSession()
@@ -389,6 +390,9 @@ const Constants = ({ startDate, endDate }) => {
           defaultPageSize: 100,
         }}
       />
+      <Box sx={{ mt: 3 }}>
+        <FilterCriteria startDate={startDate} endDate={endDate} />
+      </Box>
     </Box>
   )
 }
