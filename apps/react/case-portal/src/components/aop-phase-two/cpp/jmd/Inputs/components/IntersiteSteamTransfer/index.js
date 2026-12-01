@@ -207,7 +207,7 @@ const IntersiteSteamTransfer = () => {
         widthT: 180,
         type: 'text',
         editable: false,
-        locked: false,
+        // locked: false,
         minWidth: 180,
         locked: true,
       },
@@ -555,7 +555,7 @@ const IntersiteSteamTransfer = () => {
           currentRemark={currentRemark}
           setCurrentRemark={setCurrentRemark}
           currentRowId={currentRowId}
-          setCurrentRowId={() => {}}
+          setCurrentRowId={() => { }}
           saveChanges={saveChanges}
           handleExcelUpload={handleExcelUpload}
           handleExport={handleExport}
