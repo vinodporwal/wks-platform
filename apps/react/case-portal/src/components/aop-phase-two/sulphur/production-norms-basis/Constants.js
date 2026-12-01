@@ -14,9 +14,9 @@ const isNormsBasisCheckbox = (item) => {
   const uomStr = String(item?.UOM || item?.uom || '').trim().toLowerCase()
   const isTypeMatch = typeStr === 'norms basis selection'
   const isUomMatch =
-    uomStr === '1 = selected' ||
+    uomStr === '1 = selected' || uomStr === '1 = yes, 1 = no' || uomStr === '1=yes, 1=no' ||
     uomStr.replace(/\s+/g, '') === '1=selected'
-  return Boolean(isTypeMatch && isUomMatch)
+  return Boolean(isTypeMatch || isUomMatch)
 }
 
 const Constants = ({ startDate, endDate }) => {

@@ -44,11 +44,7 @@ const IntersiteSteamTransfer = () => {
     [PLANT_ID, jmdSelectedPlants],
   )
 
-  const EXCEL_NAME = generateExcelName(
-    dataGridStore,
-    'Intersite_Steam_Transfer',
-  )
-
+  const EXCEL_NAME = `Intersite_Steam_Transfer_${AOP_YEAR}.xlsx`
   const headerMap = useMemo(() => generateHeaderNames(AOP_YEAR), [AOP_YEAR])
   const valueFormat = ValueFormatterPhaseTwo()
   const valueFormatTwo = customValueFormatterPhaseTwo(2)
@@ -138,6 +134,7 @@ const IntersiteSteamTransfer = () => {
         type: 'text',
         editable: false,
         minWidth: 180,
+        locked: true,
       },
       // Sender Plant Code
       {
@@ -174,6 +171,7 @@ const IntersiteSteamTransfer = () => {
         type: 'text',
         editable: false,
         minWidth: 180,
+        locked: true,
       },
       // Receiver Plant Code
       {
@@ -211,6 +209,7 @@ const IntersiteSteamTransfer = () => {
         editable: false,
         locked: false,
         minWidth: 180,
+        locked: true,
       },
       // SAP Code
       {
@@ -221,6 +220,7 @@ const IntersiteSteamTransfer = () => {
         editable: false,
         locked: false,
         minWidth: 160,
+        locked: true,
       },
       // UOM
       {
@@ -564,7 +564,7 @@ const IntersiteSteamTransfer = () => {
           setSnackbarOpen={setSnackbarOpen}
           setSnackbarData={setSnackbarData}
           customHeight={50}
-          groupBy={['senderPlantName']}
+          groupBy={['normParameterName']}
         />
       </Box>
     </Box>

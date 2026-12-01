@@ -44,6 +44,7 @@ const ProposedAOP = () => {
     verticalObject?.name?.toLowerCase() === 'pp'
   const isPET = verticalObject?.name?.toLowerCase() === 'pet'
 
+
   const isOldYear = false
   const IS_OLD_YEAR = oldYear?.oldYear
 
@@ -302,7 +303,7 @@ const ProposedAOP = () => {
   }, [PLANT_ID, AOP_YEAR, oldYear, yearChanged, keycloak])
 
   const productionColumns = getEnhancedColDefsProposedAOP({
-    valueFormat,
+    valueFormat
   })
 
   const handleCalculate = async () => {

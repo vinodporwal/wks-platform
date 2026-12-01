@@ -43,7 +43,8 @@ const ThreeDecimalUomM3 = [
   'm3/m3',
   'MT/m3',
   'Nm3/m3',
-  'MW/m3'
+  'MW/m3', 
+  'nm3/m3'
 ]
 const normalizeKey = (s) =>
   String(s ?? '')
@@ -100,7 +101,16 @@ const SteadyStateConsumption = () => {
       plantName.toLowerCase() === 'refinery fire water system (z713)' ||
       plantName.toLowerCase() === 'cpu (z722)' ||
       plantName.toLowerCase() === 'dm unit (z721)' ||
-      plantName.toLowerCase() === 'med_units (z711)'
+      plantName.toLowerCase() === 'med_units (z711)'||
+      plantName.toLowerCase() === 'ct9 px4 (z739)' ||
+      plantName.toLowerCase() === 'ct7 (z737)' ||
+      plantName.toLowerCase() === 'ct1 (z731)' ||
+      plantName.toLowerCase() === 'ct5 (z735)' ||
+      plantName.toLowerCase() === 'ct4 (z734)' ||
+      plantName.toLowerCase() === 'ct8 (z761)' ||
+      plantName.toLowerCase() === 'ct3 (z733)' ||
+      plantName.toLowerCase() === 'ct6 (z736)' ||
+      plantName.toLowerCase() === 'ct2 (z732)'
     )
   const isC2UnitPlants = siteName.toLowerCase() === 'c2' &&
     (

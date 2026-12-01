@@ -37,6 +37,10 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
                 a.AssetName AS assetName,
                 a.AssetType AS assetType,
                 pl.DisplayName AS plantName,
+                npd.Name AS utilityDistributed,
+                npd.SAPMaterialCode AS distributedSapCode,
+                npg.Name AS utilityGenerated,
+                npg.SAPMaterialCode AS generatedUtilityCode,
                 'Power' AS assetCategory,
                 pl.Site_FK_Id AS siteFkId,
                 pl.Vertical_FK_Id AS verticalFkId,
@@ -55,6 +59,8 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
             FROM [dbo].[CPPPowerAssetPriority] p WITH(NOLOCK)
             LEFT JOIN PowerGenerationAssets a WITH(NOLOCK) ON p.Asset_FK_Id = a.AssetId
             LEFT JOIN Plants pl WITH(NOLOCK) ON p.Plant_FK_Id = pl.Id
+            LEFT JOIN NormParameters npg WITH(NOLOCK) ON npg.Id = a.UtilityGeneration_FK_Id
+            LEFT JOIN NormParameters npd WITH(NOLOCK) ON npd.Id = a.UtilityDistributed_FK_Id
             WHERE p.Plant_FK_Id IN :plantIds
               AND p.AOPYear = :aopYear
 
@@ -82,6 +88,10 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
                 sa.AssetName AS assetName,
                 sa.AssetType AS assetType,
                 pl2.DisplayName AS plantName,
+                npd2.Name AS utilityDistributed,
+                npd2.SAPMaterialCode AS distributedSapCode,
+                npg2.Name AS utilityGenerated,
+                npg2.SAPMaterialCode AS generatedUtilityCode,
                 'Steam' AS assetCategory,
                 pl2.Site_FK_Id AS siteFkId,
                 pl2.Vertical_FK_Id AS verticalFkId,
@@ -100,6 +110,8 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
             FROM [dbo].[CPPSteamAssetsPriority] s WITH(NOLOCK)
             LEFT JOIN [dbo].[CPPSteamGenerationAsset] sa WITH(NOLOCK) ON s.Asset_FK_Id = sa.AssetId
             LEFT JOIN Plants pl2 WITH(NOLOCK) ON s.Plant_FK_Id = pl2.Id
+            LEFT JOIN NormParameters npg2 WITH(NOLOCK) ON npg2.Id = sa.UtilityGeneration_FK_Id
+            LEFT JOIN NormParameters npd2 WITH(NOLOCK) ON npd2.Id = sa.UtilityDistributed_FK_Id
             WHERE s.Plant_FK_Id IN :plantIds
               AND s.AOPYear = :aopYear
         )
@@ -107,7 +119,9 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
             id, assetFkId, plantFkId,
             apr, may, jun, jul, aug, sep, oct, nov, dec, jan, feb, mar,
             remarks, createdDate, modifiedDate,
-            assetName, assetType, plantName, assetCategory, siteFkId, verticalFkId
+            assetName, assetType, plantName,
+            utilityDistributed, distributedSapCode, utilityGenerated, generatedUtilityCode,
+            assetCategory, siteFkId, verticalFkId
         FROM Combined
         ORDER BY categoryOrder, plantName, namePrefix, nameNumber, sortDisplayName
         """, nativeQuery = true)
@@ -146,6 +160,10 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
                 pga.AssetName                  AS assetName,
                 pga.AssetType                  AS assetType,
                 pl.DisplayName                 AS plantName,
+                npd.Name                       AS utilityDistributed,
+                npd.SAPMaterialCode            AS distributedSapCode,
+                npg.Name                       AS utilityGenerated,
+                npg.SAPMaterialCode            AS generatedUtilityCode,
                 'Power'                        AS assetCategory,
                 pl.Site_FK_Id                  AS siteFkId,
                 pl.Vertical_FK_Id              AS verticalFkId,
@@ -164,6 +182,8 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
                 END AS nameNumber
             FROM PowerGenerationAssets pga WITH(NOLOCK)
             LEFT JOIN Plants pl WITH(NOLOCK) ON pl.Id = pga.CPPPLANT_FK_Id
+            LEFT JOIN NormParameters npg WITH(NOLOCK) ON npg.Id = pga.UtilityGeneration_FK_Id
+            LEFT JOIN NormParameters npd WITH(NOLOCK) ON npd.Id = pga.UtilityDistributed_FK_Id
             WHERE pga.CPPPLANT_FK_Id IN :plantIds
 
             UNION ALL
@@ -190,6 +210,10 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
                 sga.AssetName                  AS assetName,
                 sga.AssetType                  AS assetType,
                 pl2.DisplayName                AS plantName,
+                npd2.Name                      AS utilityDistributed,
+                npd2.SAPMaterialCode           AS distributedSapCode,
+                npg2.Name                      AS utilityGenerated,
+                npg2.SAPMaterialCode           AS generatedUtilityCode,
                 'Steam'                        AS assetCategory,
                 pl2.Site_FK_Id                 AS siteFkId,
                 pl2.Vertical_FK_Id             AS verticalFkId,
@@ -208,13 +232,17 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
                 END AS nameNumber
             FROM [dbo].[CPPSteamGenerationAsset] sga WITH(NOLOCK)
             LEFT JOIN Plants pl2 WITH(NOLOCK) ON pl2.Id = sga.CPPPLANT_FK_Id
+            LEFT JOIN NormParameters npg2 WITH(NOLOCK) ON npg2.Id = sga.UtilityGeneration_FK_Id
+            LEFT JOIN NormParameters npd2 WITH(NOLOCK) ON npd2.Id = sga.UtilityDistributed_FK_Id
             WHERE sga.CPPPLANT_FK_Id IN :plantIds
         )
         SELECT
             id, assetFkId, plantFkId,
             apr, may, jun, jul, aug, sep, oct, nov, dec, jan, feb, mar,
             remarks, createdDate, modifiedDate,
-            assetName, assetType, plantName, assetCategory, siteFkId, verticalFkId
+            assetName, assetType, plantName,
+            utilityDistributed, distributedSapCode, utilityGenerated, generatedUtilityCode,
+            assetCategory, siteFkId, verticalFkId
         FROM AssetBase
         ORDER BY categoryOrder, plantName, namePrefix, nameNumber, sortDisplayName
         """, nativeQuery = true)

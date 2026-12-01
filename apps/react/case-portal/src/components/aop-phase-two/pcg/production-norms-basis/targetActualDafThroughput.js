@@ -7,15 +7,25 @@ import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { generateExcelName } from '../../common/utilities/excelNameUtil'
 import { downloadBase64Excel } from '../../common/utilities/downloadBase64Excel'
+import { callNormsHistorianAfterChange } from '../../common/utilities/normsHistorianUtil'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/pcg/productionNormsApiService'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
 
 const TargetActualDafThroughput = ({ onSaveSuccess }) => {
   const keycloak = useSession()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, year, oldYear, isReleased, screenTitle } = dataGridStore
+  const {
+    plantObject,
+    verticalObject,
+    year,
+    oldYear,
+    isReleased,
+    screenTitle,
+  } = dataGridStore
   const PLANT_ID = plantObject?.id || plantObject?.plantId
+  const PLANT_NAME = plantObject?.name
   const AOP_YEAR = year?.selectedYear || year
+  const VERTICAL_NAME = verticalObject?.name
   const IS_OLD_YEAR = oldYear?.oldYear
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, isReleased)
 
@@ -127,9 +137,7 @@ const TargetActualDafThroughput = ({ onSaveSuccess }) => {
               ? item.targetValue
               : 0
           const rangeVal =
-            item?.range !== null && item?.range !== undefined
-              ? item.range
-              : 0
+            item?.range !== null && item?.range !== undefined ? item.range : 0
           const remarksVal = item?.remarks || item?.remark || ''
 
           return {
@@ -230,14 +238,14 @@ const TargetActualDafThroughput = ({ onSaveSuccess }) => {
             'DAF Throughput',
           targetValue:
             modifiedRow.targetValue !== '' &&
-              modifiedRow.targetValue !== null &&
-              modifiedRow.targetValue !== undefined
+            modifiedRow.targetValue !== null &&
+            modifiedRow.targetValue !== undefined
               ? Number(modifiedRow.targetValue)
               : 0,
           range:
             modifiedRow.range !== '' &&
-              modifiedRow.range !== null &&
-              modifiedRow.range !== undefined
+            modifiedRow.range !== null &&
+            modifiedRow.range !== undefined
               ? Number(modifiedRow.range)
               : 0,
           remarks: modifiedRow.remarks || modifiedRow.remark || '',
@@ -265,10 +273,21 @@ const TargetActualDafThroughput = ({ onSaveSuccess }) => {
         })
         setSnackbarOpen(true)
         setModifiedCells({})
+
+        await callNormsHistorianAfterChange({
+          keycloak,
+          plantId: PLANT_ID,
+          aopYear: AOP_YEAR,
+          verticalName: VERTICAL_NAME,
+          plantName: PLANT_NAME,
+        })
+
         await Promise.all([
-    fetchData(),
-    typeof onSaveSuccess === 'function' ? onSaveSuccess() : Promise.resolve(),
-  ])
+          fetchData(),
+          typeof onSaveSuccess === 'function'
+            ? onSaveSuccess()
+            : Promise.resolve(),
+        ])
       } else {
         setSnackbarData({
           message:
@@ -287,7 +306,18 @@ const TargetActualDafThroughput = ({ onSaveSuccess }) => {
     } finally {
       setLoading(false)
     }
-  }, [modifiedCells, rows, originalRows, keycloak, AOP_YEAR, PLANT_ID, fetchData])
+  }, [
+    modifiedCells,
+    rows,
+    originalRows,
+    keycloak,
+    AOP_YEAR,
+    PLANT_ID,
+    PLANT_NAME,
+    VERTICAL_NAME,
+    fetchData,
+    onSaveSuccess,
+  ])
 
   const handleRemarkCellClick = useCallback(
     (param1, param2) => {
@@ -355,4 +385,3 @@ const TargetActualDafThroughput = ({ onSaveSuccess }) => {
 }
 
 export default TargetActualDafThroughput
-
