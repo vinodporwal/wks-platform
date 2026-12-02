@@ -71,6 +71,7 @@ const OverallAopConsumption = () => {
 
   const siteName = (siteObject?.name || '').trim().toUpperCase()
   const plantName = (plantObject?.name || '').trim()
+  const [calculationObject, setCalculationObject] = useState([])
   const isDtaUnitPlants=siteName.toLowerCase() === 'dta' &&
 (
     plantName.toLowerCase() === 'spent_caustic (palpro)' ||
@@ -443,6 +444,7 @@ const ISETP_Plants=(siteName === 'DTA' &&
           PLANT_ID,
           AOP_YEAR,
         )
+      setCalculationObject(response?.data?.aopCalculation || [])
       const data =
         response?.data?.aopConsumptionNormDTOList?.map((item, index) => {
           const monthValues = MONTH_COLUMNS.map(({ field }) => {
@@ -515,6 +517,8 @@ const ISETP_Plants=(siteName === 'DTA' &&
     ExcelName: EXCEL_NAME,
     showImport: false,
     showTitleNameBusiness: true,
+    calculateDisabled:
+      !calculationObject || Object.keys(calculationObject).length === 0,
     showTitle: true,
     titleName: 'Overall AOP Consumption (Norm/Quantity)',
     showDropdown: false,

@@ -80,7 +80,8 @@ const SteadyStateConsumption = () => {
 
   const PLANT_ID = plantObject?.id
   const AOP_YEAR = year?.selectedYear
-
+  // calculationObject for conditional calculateDisabled
+  const [calculationObject, setCalculationObject] = useState([])
   const siteName = (siteObject?.name || '').trim().toUpperCase()
   const plantName = (plantObject?.name || '').trim()
   const isDtaUnitPlants = siteName.toLowerCase() === 'dta' &&
@@ -545,6 +546,7 @@ const SteadyStateConsumption = () => {
           PLANT_ID,
           AOP_YEAR,
         )
+      setCalculationObject(response?.data?.aopCalculation || [])
       const data = response?.data?.mcuNormsValueDTOList || []
       const formattedData = data?.map((item, index) => ({
         ...item,
@@ -784,6 +786,8 @@ const SteadyStateConsumption = () => {
     showExport: true,
     showImport: true,
     showCalculate: true,
+    calculateDisabled:
+      !calculationObject || Object.keys(calculationObject).length === 0,
     ExcelName: `Steady_State_Consumption_${AOP_YEAR}`,
     showTitleNameBusiness: true,
     showTitle: true,
