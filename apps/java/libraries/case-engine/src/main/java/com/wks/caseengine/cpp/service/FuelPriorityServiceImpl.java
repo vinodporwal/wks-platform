@@ -663,16 +663,15 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         }
         String fuelAvailablePlantFkId = mappingResults.get(0);
 
-        // Query Plants where SourceName matches FuelAvailablePlantFKId and BusinessCategoryName = 'Import'
-        String plantSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.Plants " +
+        // Query Plants where SourceName matches FuelAvailablePlantFKId and BusinessCategoryName = 'Import'.
+        // When multiple Import plants share the same SourceName, pick the one with the lowest DisplayOrder.
+        String plantSql = "SELECT TOP 1 CAST(Id AS varchar(36)) FROM dbo.Plants " +
                           "WHERE (SourceName = ? OR TRY_CONVERT(UNIQUEIDENTIFIER, SourceName) = TRY_CONVERT(UNIQUEIDENTIFIER, ?)) " +
-                          "  AND BusinessCategoryName = 'Import'";
+                          "  AND BusinessCategoryName = 'Import' " +
+                          "ORDER BY DisplayOrder ASC, DisplayName ASC";
         List<String> plantResults = db1JdbcTemplate.queryForList(plantSql, String.class, fuelAvailablePlantFkId, fuelAvailablePlantFkId);
-        if (plantResults.isEmpty()) {
+        if (plantResults.isEmpty() || plantResults.get(0) == null) {
             throw new IllegalStateException("No Import plant found in dbo.Plants for SourceName (FuelAvailablePlantFKId): " + fuelAvailablePlantFkId);
-        }
-        if (plantResults.size() > 1) {
-            throw new IllegalStateException("Ambiguous Import plants: multiple plants found in dbo.Plants for SourceName: " + fuelAvailablePlantFkId);
         }
 
         UUID procurementPlantId = UUID.fromString(plantResults.get(0));
@@ -725,7 +724,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         }
 
         // Find existing record using all four conditions
-        String findSql = "SELECT CAST(Id AS varchar(36)) AS Id, Name, UOM, SAPMaterialCode, CAST(Plant_FK_Id AS varchar(36)) AS Plant_FK_Id FROM dbo.NormParameters " +
+        String findSql = "SELECT CAST(Id AS varchar(36)) AS Id, Name, UOM, SAPMaterialCode, CAST(Plant_FK_Id AS varchar(36)) AS Plant_FK_Id FROM dbo.NormParameters WITH (NOLOCK) " +
                          "WHERE SAPMaterialCode = ? " +
                          "  AND Plant_FK_Id = ? " +
                          "  AND NormParameterType_FK_Id = ? " +
@@ -826,7 +825,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
 
         // Duplicate check: AssetFKId = ? AND NormParameter_FK_Id = ? AND ISNULL(IsFreeSteamFuel, 0) = ?
         int isFreeSteamInt = isFreeSteam ? 1 : 0;
-        String checkSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.NormsHeader " +
+        String checkSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.NormsHeader WITH (NOLOCK) " +
                           "WHERE AssetFKId = ? AND NormParameter_FK_Id = ? AND ISNULL(IsFreeSteamFuel, 0) = ?";
         List<String> existing = db1JdbcTemplate.queryForList(checkSql, String.class,
                 assetId.toString(), normParam.id().toString(), isFreeSteamInt);
@@ -844,7 +843,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
                          "UtilityName, UtilityId, UtilityUOM, DisplayOrder, plantCode, " +
                          "CAST(Utility_NormParameter_FK_Id AS varchar(36)) AS Utility_NormParameter_FK_Id, " +
                          "UtilityActivity " +
-                         "FROM dbo.NormsHeader " +
+                         "FROM dbo.NormsHeader WITH (NOLOCK) " +
                          "WHERE AssetFKId = ? " +
                          "ORDER BY DisplayOrder ASC, Id ASC";
         List<NormsHeaderBaseRow> baseRows = db1JdbcTemplate.query(baseSql, (rs, rowNum) -> new NormsHeaderBaseRow(
@@ -975,7 +974,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         if (assetId == null || normParameterId == null) {
             return Collections.emptyList();
         }
-        String checkSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.NormsHeader " +
+        String checkSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.NormsHeader WITH (NOLOCK) " +
                 "WHERE AssetFKId = ? AND NormParameter_FK_Id = ?";
         List<String> results = db1JdbcTemplate.queryForList(checkSql, String.class,
                 assetId.toString(), normParameterId.toString());
@@ -1046,7 +1045,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         }
 
         // 3. Check which monthly records already exist for this NormsHeader
-        String existingSql = "SELECT CAST(FinancialYearMonth_FK_Id AS varchar(36)) FROM dbo.NormsMonthDetail " +
+        String existingSql = "SELECT CAST(FinancialYearMonth_FK_Id AS varchar(36)) FROM dbo.NormsMonthDetail WITH (NOLOCK) " +
                 "WHERE NormsHeader_FK_Id = ?";
         List<String> existingFymList = db1JdbcTemplate.queryForList(existingSql, String.class, normsHeaderId.toString());
         Set<String> existingFymSet = new HashSet<>(existingFymList);
@@ -1077,7 +1076,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
             } catch (org.springframework.dao.DataIntegrityViolationException ex) {
                 logger.warn("ensureNormMonthDetails: DataIntegrityViolationException on insert for NormsHeader={}, FinancialYearMonth={}. Verifying if record exists...",
                         normsHeaderId, fymId);
-                String verifySql = "SELECT COUNT(1) FROM dbo.NormsMonthDetail WHERE NormsHeader_FK_Id = ? AND FinancialYearMonth_FK_Id = ?";
+                String verifySql = "SELECT COUNT(1) FROM dbo.NormsMonthDetail WITH (NOLOCK) WHERE NormsHeader_FK_Id = ? AND FinancialYearMonth_FK_Id = ?";
                 Integer count = db1JdbcTemplate.queryForObject(verifySql, Integer.class, normsHeaderId.toString(), fymId);
                 if (count != null && count > 0) {
                     logger.info("ensureNormMonthDetails: confirmed record already exists concurrently for NormsHeader={}, FinancialYearMonth={}",
@@ -1165,7 +1164,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
      * Step 4: Ensures a default CPPNorms record exists for the given NormsHeader and financial year.
      * If already present, the existing record and its values are preserved (idempotent).
      * If absent, a new CPPNorms record is inserted with:
-     * - NormType_FK_Id = 6 ('Fixed')
+     * - NormType_FK_Id = 7
      * - All 12 month norms (Apr..Mar) = 0
      * - FinancialYear = financialYear
      * - AOPYear = financialYear
@@ -1190,7 +1189,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         String fy = financialYear.trim();
 
         // Check if CPPNorms already exists for this NormsHeader and financial year
-        String checkSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.CPPNorms " +
+        String checkSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.CPPNorms WITH (NOLOCK) " +
                 "WHERE NormsHeader_FK_Id = ? AND FinancialYear = ?";
         List<String> existing = db1JdbcTemplate.queryForList(checkSql, String.class,
                 normsHeaderId.toString(), fy);
@@ -1207,7 +1206,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
                 " Apr_Norms, May_Norms, Jun_Norms, Jul_Norms, Aug_Norms, Sep_Norms, " +
                 " Oct_Norms, Nov_Norms, Dec_Norms, Jan_Norms, Feb_Norms, Mar_Norms, " +
                 " Remarks, CreatedBy, CreatedDate, ModifiedBy, ModifiedDate, ApplyActualNormToAll) " +
-                "VALUES (?, ?, ?, ?, 6, " +
+                "VALUES (?, ?, ?, ?, 7, " +
                 " 0, 0, 0, 0, 0, 0, " +
                 " 0, 0, 0, 0, 0, 0, " +
                 " 'Add new record', 'SYSTEM', GETDATE(), 'SYSTEM', GETDATE(), 1)";
@@ -1225,7 +1224,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
             logger.warn("ensureCppNorms: DataIntegrityViolationException on insert for NormsHeader={}, financialYear={}. Verifying existing...",
                     normsHeaderId, fy);
-            String verifySql = "SELECT COUNT(1) FROM dbo.CPPNorms WHERE NormsHeader_FK_Id = ? AND FinancialYear = ?";
+            String verifySql = "SELECT COUNT(1) FROM dbo.CPPNorms WITH (NOLOCK) WHERE NormsHeader_FK_Id = ? AND FinancialYear = ?";
             Integer count = db1JdbcTemplate.queryForObject(verifySql, Integer.class, normsHeaderId.toString(), fy);
             if (count != null && count > 0) {
                 logger.info("ensureCppNorms: confirmed record already exists concurrently for NormsHeader={}, financialYear={}",
@@ -1323,7 +1322,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         MonthlyFuelPrices p = prices != null ? prices : MonthlyFuelPrices.zero();
 
         // Check if CPPMonthWisePrice already exists for this NormsHeader and financial year
-        String checkSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.CPPMonthWisePrice " +
+        String checkSql = "SELECT CAST(Id AS varchar(36)) FROM dbo.CPPMonthWisePrice WITH (NOLOCK) " +
                 "WHERE NormsHeader_FK_Id = ? AND FinancialYear = ?";
         List<String> existing = db1JdbcTemplate.queryForList(checkSql, String.class,
                 normsHeaderId.toString(), fy);
@@ -1370,7 +1369,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
             logger.warn("ensureCppMonthWisePrice: DataIntegrityViolationException on insert for NormsHeader={}, financialYear={}. Verifying existing...",
                     normsHeaderId, fy);
-            String verifySql = "SELECT COUNT(1) FROM dbo.CPPMonthWisePrice WHERE NormsHeader_FK_Id = ? AND FinancialYear = ?";
+            String verifySql = "SELECT COUNT(1) FROM dbo.CPPMonthWisePrice WITH (NOLOCK) WHERE NormsHeader_FK_Id = ? AND FinancialYear = ?";
             Integer count = db1JdbcTemplate.queryForObject(verifySql, Integer.class, normsHeaderId.toString(), fy);
             if (count != null && count > 0) {
                 logger.info("ensureCppMonthWisePrice: confirmed record already exists concurrently for NormsHeader={}, financialYear={}. Syncing prices...",

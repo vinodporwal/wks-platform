@@ -539,7 +539,8 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                                 UUID.fromString(rs.getString("CostCenterId")),
                                 rs.getString("CostCenterName"),
                                 rs.getString("CostCenterCode"),
-                                rs.getString("cppPlantFkId")
+                                rs.getString("cppPlantFkId"),
+                                null
                         ));
             } else {
                 // Split comma-separated GUIDs and build IN (...) clause
@@ -563,7 +564,8 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                                 UUID.fromString(rs.getString("CostCenterId")),
                                 rs.getString("CostCenterName"),
                                 rs.getString("CostCenterCode"),
-                                rs.getString("cppPlantFkId") 
+                                rs.getString("cppPlantFkId"),
+                                null
                         ));
             }
 
