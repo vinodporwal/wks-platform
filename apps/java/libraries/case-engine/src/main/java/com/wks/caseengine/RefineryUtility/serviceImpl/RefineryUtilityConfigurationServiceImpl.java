@@ -53,6 +53,7 @@ import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 import com.wks.caseengine.repository.NormAttributeTransactionsRepository;
 import com.wks.caseengine.repository.NormParametersRepository;
@@ -74,6 +75,9 @@ public class RefineryUtilityConfigurationServiceImpl implements RefineryUtilityC
 
     @PersistenceContext 
 	private EntityManager entityManager;
+
+	@Autowired
+	private AOPCalculationUtility aopCalculationUtility;
 
 	@Autowired
 	private NormParametersRepository normParametersRepository;
@@ -496,7 +500,10 @@ public class RefineryUtilityConfigurationServiceImpl implements RefineryUtilityC
 			List<MonthWiseConstantsDTO> monthWiseConstantsDTOList) {
 		try {
 			List<MonthWiseConstantsDTO> failedList = new ArrayList<>();
-	
+
+            Plants plant = plantsRepository.findById(UUID.fromString(plantFKId)).get();
+            Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 			for (MonthWiseConstantsDTO monthWiseConstantsDTO : monthWiseConstantsDTOList) {
 				
 				if (monthWiseConstantsDTO.getSaveStatus() != null
@@ -516,6 +523,8 @@ public class RefineryUtilityConfigurationServiceImpl implements RefineryUtilityC
 			}
 		}
 
+         String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+         aopCalculationUtility.enableCalculateButton(plantFKId, year, dependentScreen);
 
 		return failedList;
 			
@@ -771,7 +780,10 @@ public List<Object[]> getTreatmentVendorsFromSP(String aopYear, String plantId, 
 			List<TreatmentVendorDTO> treatmentVendorDTOList) {
 		try {
 			List<TreatmentVendorDTO> failedList = new ArrayList<>();
-	
+
+			Plants plant = plantsRepository.findById(UUID.fromString(plantFKId)).get();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 			for (TreatmentVendorDTO treatmentVendorDTO : treatmentVendorDTOList) {
 				
 				if (treatmentVendorDTO.getSaveStatus() != null
@@ -791,6 +803,8 @@ public List<Object[]> getTreatmentVendorsFromSP(String aopYear, String plantId, 
 			}
 		}
 
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId, year, dependentScreen);
 
 		return failedList;
 			
@@ -1037,8 +1051,11 @@ public List<Object[]> getCommodityChemicalsDataFromSP(String aopYear, String pla
 
 	@Override
 	@Transactional
-	public List<SelectedPlantOwnerDTO> saveSelectedPlantOwner(String plantFKId, List<SelectedPlantOwnerDTO> dtoList) {
+	public List<SelectedPlantOwnerDTO> saveSelectedPlantOwner(String plantFKId, String year, List<SelectedPlantOwnerDTO> dtoList) {
 		List<SelectedPlantOwnerDTO> failedList = new ArrayList<>();
+
+		Plants plant = plantsRepository.findById(UUID.fromString(plantFKId)).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
 
 		for (SelectedPlantOwnerDTO dto : dtoList) {
 			try {
@@ -1083,6 +1100,9 @@ public List<Object[]> getCommodityChemicalsDataFromSP(String aopYear, String pla
 				failedList.add(dto);
 			}
 		}
+
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId, year, dependentScreen);
 
 		return failedList;
 	}
@@ -1171,6 +1191,10 @@ public List<Object[]> getCommodityChemicalsDataFromSP(String aopYear, String pla
 	public List<ConsumerDemandDTO> saveConsumerDemandData(String year, String plantFKId,
 			List<ConsumerDemandDTO> consumerDemandDTOList) {
 		try {
+
+			Plants plant = plantsRepository.findById(UUID.fromString(plantFKId)).get();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 			List<ConsumerDemandDTO> failedList = new ArrayList<>();
 	
 			for (ConsumerDemandDTO consumerDemandDTO : consumerDemandDTOList) {
@@ -1191,7 +1215,6 @@ public List<Object[]> getCommodityChemicalsDataFromSP(String aopYear, String pla
 				failedList.add(consumerDemandDTO);
 			}
 		}
-
 
 		return failedList;
 			
@@ -1380,6 +1403,9 @@ public AOPMessageVM getCommodityChemicalsConsumption(String year, String plantFK
 	public List<TreatmentVendorConsumptionDTO> saveRefinaryConsumptionTransaction(String year, String plantFKId,
 			List<TreatmentVendorConsumptionDTO> treatmentVendorConsumptionDTOList) {
 		try {
+			Plants plant = plantsRepository.findById(UUID.fromString(plantFKId)).get();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 			List<TreatmentVendorConsumptionDTO> failedList = new ArrayList<>();
 	
 			for (TreatmentVendorConsumptionDTO treatmentVendorConsumptionDTO : treatmentVendorConsumptionDTOList) {
@@ -1420,6 +1446,8 @@ public AOPMessageVM getCommodityChemicalsConsumption(String year, String plantFK
 			
 		}
 
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId, year, dependentScreen);
 
 		return failedList;
 			
@@ -1752,8 +1780,12 @@ public AOPMessageVM getCommodityChemicalsConsumptionMonthly(String year, String 
 	public List<CommodityChemicalsConsumptionMonthlyDTO> saveCommodityChemicalsConsumptionMonthly(String year, String plantFKId,
 			List<CommodityChemicalsConsumptionMonthlyDTO> commodityChemicalsConsumptionMonthlyDTOList) {
 		try {
+
+			Plants plant = plantsRepository.findById(UUID.fromString(plantFKId)).get();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 			List<CommodityChemicalsConsumptionMonthlyDTO> failedList = new ArrayList<>();
-	
+
 			for (CommodityChemicalsConsumptionMonthlyDTO commodityChemicalsConsumptionMonthlyDTO : commodityChemicalsConsumptionMonthlyDTOList) {
 				
 				if (commodityChemicalsConsumptionMonthlyDTO.getSaveStatus() != null
@@ -1773,6 +1805,8 @@ public AOPMessageVM getCommodityChemicalsConsumptionMonthly(String year, String 
 			}
 		}
 
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId, year, dependentScreen);
 
 		return failedList;
 			
@@ -1910,6 +1944,9 @@ public List<Object[]> getAntiscalantDataFromSP(String aopYear, String plantId, S
 @Transactional
 public List<AntiscalantDTO> saveAntiscalantInDB(List<AntiscalantDTO> antiscalantDTOList, String plantId, String year) {
 
+	Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 	List<AntiscalantDTO> failedList = new ArrayList<>();
 
 	for(AntiscalantDTO antiscalantDTO : antiscalantDTOList) {
@@ -1942,6 +1979,9 @@ public List<AntiscalantDTO> saveAntiscalantInDB(List<AntiscalantDTO> antiscalant
 	normAttributeTransactions.setUserName(Utility.getUserName());
 	normAttributeTransactionsRepository.save(normAttributeTransactions);
 	}
+
+	String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+	aopCalculationUtility.enableCalculateButton(plantId, year, dependentScreen);
 
 	return failedList;
 
@@ -2015,6 +2055,9 @@ public List<AntiscalantDTO> saveAntiscalantInDB(List<AntiscalantDTO> antiscalant
 	@Transactional
 	public List<AntifoamDTO> saveAntifoamInDB(List<AntifoamDTO> antifoamDTOList, String plantId, String year) {
 	
+		Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 		List<AntifoamDTO> failedList = new ArrayList<>();
 	
 		for(AntifoamDTO antifoamDTO : antifoamDTOList) {
@@ -2048,6 +2091,9 @@ public List<AntiscalantDTO> saveAntiscalantInDB(List<AntiscalantDTO> antiscalant
 		normAttributeTransactionsRepository.save(normAttributeTransactions);
 		}
 	
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantId, year, dependentScreen);
+
 		return failedList;
 		
 		}
@@ -2119,6 +2165,9 @@ public List<AntiscalantDTO> saveAntiscalantInDB(List<AntiscalantDTO> antiscalant
 	@Transactional
 	public List<ResignRequiredDTO> saveResignRequiredInDB(List<ResignRequiredDTO> resignRequiredDTOList, String plantId, String year) {
 	
+		Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 		List<ResignRequiredDTO> failedList = new ArrayList<>();
 	
 		for(ResignRequiredDTO resignRequiredDTO : resignRequiredDTOList) {
@@ -2151,6 +2200,9 @@ public List<AntiscalantDTO> saveAntiscalantInDB(List<AntiscalantDTO> antiscalant
 		normAttributeTransactions.setUserName(Utility.getUserName());
 		normAttributeTransactionsRepository.save(normAttributeTransactions);
 		}
+
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantId, year, dependentScreen);
 	
 		return failedList;
 		

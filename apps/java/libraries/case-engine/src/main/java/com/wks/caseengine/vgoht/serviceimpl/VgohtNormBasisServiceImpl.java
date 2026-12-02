@@ -35,6 +35,7 @@ import com.wks.caseengine.repository.NormParametersRepository;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 import com.wks.caseengine.vgoht.dto.ShutDownCatChemDTO;
 import com.wks.caseengine.vgoht.dto.VgohtNormConfigurationDTO;
@@ -75,6 +76,9 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 
 	@Autowired
 	private NormParametersRepository normParametersRepository;
+
+	@Autowired
+	private AOPCalculationUtility aopCalculationUtility;
     
 	public AOPMessageVM getConfigurationData(String year, UUID plantFKId,String version) {
 		try {
@@ -342,7 +346,9 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 	@Transactional
 	public AOPMessageVM saveProductionDemand(String year, UUID plantFKId, List<VgohtNormConfigurationDTO> dtoList) { 
 
-	
+		Plants plant = plantsRepository.findById(plantFKId).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 			for (VgohtNormConfigurationDTO dto : dtoList) {
 				
 				saveProductionDemandValues(dto.getNormParameterFKId(), year, String.valueOf(dto.getApr()), dto.getRemarks(), 4);
@@ -350,10 +356,15 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 				
 			}
 
+			String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+			aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
+
 		AOPMessageVM response = new AOPMessageVM();
 		response.setCode(200);
 		response.setMessage("Production demand saved successfully");
 		return response;
+
+	
 
 		
 	}
@@ -2205,6 +2216,9 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 	@Transactional
 	public List<VgohtNormConfigurationDTO> saveUtilityConsumption(String year, UUID plantFKId, List<VgohtNormConfigurationDTO> dtoList) { 
 
+		Plants plant = plantsRepository.findById(plantFKId).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 		Map<String, VgohtNormConfigurationDTO> existingMap = fetchExistingUtilityConsumptionData(year, dtoList);
 
 		List<VgohtNormConfigurationDTO> failedRecords = validateUtilityConsumptionRemarks(dtoList, existingMap);
@@ -2217,6 +2231,9 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 				saveConfigurationData(dto.getNormParameterFKId(), year, dto.getOct() != null ? String.valueOf(dto.getOct()) : null, dto.getRemarks(), 10);
 				
 			}
+
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
 
 		return failedRecords;
 
@@ -2872,6 +2889,9 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 	@Transactional
 	public List<VgohtNormConfigurationDTO> saveCatChemData(String year, UUID plantFKId, List<VgohtNormConfigurationDTO> dtoList) { 
 
+		Plants plant = plantsRepository.findById(plantFKId).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 		Map<String, VgohtNormConfigurationDTO> existingMap = fetchExistingUtilityConsumptionData(year, dtoList);
 
 		List<VgohtNormConfigurationDTO> failedRecords = validateUtilityConsumptionRemarks(dtoList, existingMap);
@@ -2884,6 +2904,9 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 				// saveConfigurationData(dto.getNormParameterFKId(), year, dto.getOct() != null ? String.valueOf(dto.getOct()) : null, dto.getRemarks(), 10);
 				
 			}
+
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
 
 		return failedRecords;
 

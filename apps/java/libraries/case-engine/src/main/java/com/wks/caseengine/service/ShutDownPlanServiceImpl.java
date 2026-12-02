@@ -70,6 +70,7 @@ import com.wks.caseengine.repository.ScreenMappingRepository;
 import com.wks.caseengine.repository.ShutDownPlanRepository;
 import com.wks.caseengine.repository.ShutdownNormsRepository;
 import com.wks.caseengine.repository.SiteRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 import jakarta.persistence.EntityManager;
@@ -137,6 +138,9 @@ public class ShutDownPlanServiceImpl implements ShutDownPlanService {
 	
 	@Autowired
 	private SiteRepository siteRepository;
+
+	@Autowired
+	private AOPCalculationUtility aopCalculationUtility;
 	
 	private DataSource dataSource;
 	
@@ -4478,6 +4482,12 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 					}
 				}
 			}
+
+			if(refineryUtility) { 
+				String dependentScreen = aopCalculationUtility.resolveDependentScreen("shutdown-plan", verticalName);
+				aopCalculationUtility.enableCalculateButton(plantId.toString(), year, dependentScreen);
+			}
+			else {
 			List<ScreenMapping> screenMappingList = screenMappingRepository.findByDependentScreen("shutdown-plan");
 			for (ScreenMapping screenMapping : screenMappingList) {
 				AopCalculation aopCalculation = new AopCalculation();
@@ -4488,6 +4498,10 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 				aopCalculation.setUpdatedScreen(screenMapping.getDependentScreen());
 				aopCalculationRepository.save(aopCalculation);
 			}
+		}
+
+			
+			
 			return failedList;
 		} catch (Exception ex) {
 			ex.printStackTrace();

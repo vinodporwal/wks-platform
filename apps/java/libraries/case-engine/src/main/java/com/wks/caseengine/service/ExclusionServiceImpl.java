@@ -44,6 +44,7 @@ import com.wks.caseengine.repository.ExclusionDateRepository;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 import jakarta.persistence.EntityManager;
@@ -70,6 +71,9 @@ public class ExclusionServiceImpl implements ExclusionService{
 	
 	@Autowired
 	private ConfigurationService configurationService;
+
+	@Autowired
+	private AOPCalculationUtility aopCalculationUtility;
 
 	@Override
 	public AOPMessageVM getExclusionDate(String plantId, String year) {
@@ -234,7 +238,11 @@ public class ExclusionServiceImpl implements ExclusionService{
 				exclusionDate.setModifiedOn(new Date());
 				exclusionDateRepository.save(exclusionDate);
 			}
-			
+
+
+			String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+			aopCalculationUtility.enableCalculateButton(plantFKId, year, dependentScreen);
+
 			AOPMessageVM aopMessageVM = new AOPMessageVM();
 			aopMessageVM.setCode(200);
 			aopMessageVM.setData(failedList);
