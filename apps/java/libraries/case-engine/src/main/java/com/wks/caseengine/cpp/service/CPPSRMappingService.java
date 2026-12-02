@@ -66,6 +66,13 @@ public interface CPPSRMappingService {
      */
     AOPMessageVM updateSRMappingsByPlant(List<SRMappingDTO> dtoList,String financialYear);
 
+    /**
+     * Same as {@link #updateSRMappingsByPlant(List, String)} but allows overriding
+     * the NormType_FK_Id written into newly created CPPNorms child rows
+     * (e.g. 7 for import-power sources). Pass {@code null} to keep the default (6).
+     */
+    AOPMessageVM updateSRMappingsByPlant(List<SRMappingDTO> dtoList, String financialYear, Integer cppNormsNormType);
+
     AOPMessageVM updateSRMappingCostCenters(List<SRMappingDTO> dtoList);
 
     /**

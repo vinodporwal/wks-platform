@@ -76,6 +76,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
   const [formData, setFormData] = useState(INITIAL_FORM_DATA)
   const [formError, setFormError] = useState(INITIAL_FORM_ERROR)
   const [isButtonDisabled, setIsButtonDisabled] = useState(false)
+  const [submitError, setSubmitError] = useState('')
   const [procurementPlantOptions, setProcurementPlantOptions] = useState([])
   const [utilityPlantOptions, setUtilityPlantOptions] = useState([])
   const [costCenterOptions, setCostCenterOptions] = useState([])
@@ -278,11 +279,26 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
       }
       setFormError(INITIAL_FORM_ERROR)
       setIsButtonDisabled(false)
+      setSubmitError('')
     }
   }, [open, editRowData])
 
   const handleFieldChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
+    setFormData((prev) => {
+      const updates = { [field]: value }
+
+      // Reset dependent fields when CPP plant changes — the plant-scoped
+      // dropdowns (procurement/utility plants, cost centers) are refetched,
+      // so stale ids from the previous plant must not linger in formData.
+      if (field === 'cppPlant') {
+        updates.procurementPlant = ''
+        updates.utilityPlant = ''
+        updates.utilityCostCenter = ''
+        updates.materialCostCenter = ''
+      }
+
+      return { ...prev, ...updates }
+    })
     // Clear error for the changed field
     if (formError[field]?.isError) {
       setFormError((prev) => ({
@@ -361,6 +377,11 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
         isEditMode ? 'Error updating source:' : 'Error adding source:',
         error,
       )
+      setSubmitError(
+        isEditMode
+          ? 'Failed to update source. Please try again.'
+          : 'Failed to add source. Please try again.',
+      )
     } finally {
       setIsButtonDisabled(false)
     }
@@ -379,9 +400,14 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
       </DialogTitle>
       <DialogContent dividers>
         <Box sx={{ mt: 2 }}>
+          {submitError && (
+            <Typography color='error' variant='body2' sx={{ mb: 2 }}>
+              {submitError}
+            </Typography>
+          )}
           <Grid container spacing={2}>
             {/* CPP Plant — autocomplete */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <Autocomplete
                 fullWidth
                 size='small'
@@ -408,8 +434,15 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
               />
             </Grid>
 
+            {/* Sender group */}
+            <Grid item xs={12}>
+              <Typography variant='subtitle2' color='text.secondary'>
+                Sender
+              </Typography>
+            </Grid>
+
             {/* Procurement Plant — autocomplete */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <Autocomplete
                 fullWidth
                 size='small'
@@ -437,7 +470,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             </Grid>
 
             {/* Name */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
                 label={FIELD_LABELS.name}
@@ -452,7 +485,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             </Grid>
 
             {/* Display Name */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
                 label={FIELD_LABELS.displayName}
@@ -467,7 +500,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             </Grid>
 
             {/* SAP Code */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
                 label={FIELD_LABELS.sapCode}
@@ -480,7 +513,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             </Grid>
 
             {/* UOM */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
                 label={FIELD_LABELS.uom}
@@ -493,8 +526,41 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
               />
             </Grid>
 
+            {/* Material Cost Center — autocomplete (optional) */}
+            <Grid item xs={12}>
+              <Autocomplete
+                fullWidth
+                size='small'
+                options={costCenterOptions}
+                getOptionLabel={(option) => option.label}
+                value={
+                  costCenterOptions.find((o) =>
+                    sameId(o.value, formData.materialCostCenter),
+                  ) || null
+                }
+                onChange={(e, newValue) =>
+                  handleFieldChange('materialCostCenter', newValue?.value || '')
+                }
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={FIELD_LABELS.materialCostCenter}
+                    error={formError.materialCostCenter.isError}
+                    helperText={formError.materialCostCenter.errorMessage}
+                  />
+                )}
+              />
+            </Grid>
+
+            {/* Receiver group */}
+            <Grid item xs={12}>
+              <Typography variant='subtitle2' color='text.secondary'>
+                Receiver
+              </Typography>
+            </Grid>
+
             {/* Utility Plant — autocomplete */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <Autocomplete
                 fullWidth
                 size='small'
@@ -521,7 +587,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             </Grid>
 
             {/* Utility Cost Center — autocomplete (optional) */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <Autocomplete
                 fullWidth
                 size='small'
@@ -541,32 +607,6 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                     label={FIELD_LABELS.utilityCostCenter}
                     error={formError.utilityCostCenter.isError}
                     helperText={formError.utilityCostCenter.errorMessage}
-                  />
-                )}
-              />
-            </Grid>
-
-            {/* Material Cost Center — autocomplete (optional) */}
-            <Grid item xs={6}>
-              <Autocomplete
-                fullWidth
-                size='small'
-                options={costCenterOptions}
-                getOptionLabel={(option) => option.label}
-                value={
-                  costCenterOptions.find((o) =>
-                    sameId(o.value, formData.materialCostCenter),
-                  ) || null
-                }
-                onChange={(e, newValue) =>
-                  handleFieldChange('materialCostCenter', newValue?.value || '')
-                }
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label={FIELD_LABELS.materialCostCenter}
-                    error={formError.materialCostCenter.isError}
-                    helperText={formError.materialCostCenter.errorMessage}
                   />
                 )}
               />
