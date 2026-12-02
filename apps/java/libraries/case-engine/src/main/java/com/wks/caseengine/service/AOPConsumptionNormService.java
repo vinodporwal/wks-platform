@@ -21,4 +21,5 @@ public interface AOPConsumptionNormService {
 	public AOPMessageVM getAOPConsumptionNormWithYTD(String plantId,String year,String gradeId);
 	public byte[] exportOverallConsumptionWithYTD(String year, UUID plantFKId,boolean isAfterSave,List<AOPConsumptionNormDTO> dtoList);
 	public byte[] exportOverallConsumptionWithYTDAndSAPCode(String year, UUID plantFKId,boolean isAfterSave,List<AOPConsumptionNormDTO> dtoList);
+	public AOPMessageVM getAOPConsumptionNormWithValueFormat(String plantId,String year,String gradeId);
 }
