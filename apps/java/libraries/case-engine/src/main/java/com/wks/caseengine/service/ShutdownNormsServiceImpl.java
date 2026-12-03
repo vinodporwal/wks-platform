@@ -64,6 +64,7 @@ import com.wks.caseengine.repository.ScreenMappingRepository;
 import com.wks.caseengine.repository.ShutdownNormsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 import jakarta.persistence.EntityManager;
@@ -111,6 +112,9 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private AOPCalculationUtility aopCalculationUtility;
 
 	// Inject or set your DataSource (e.g., via constructor or setter)
 	public ShutdownNormsServiceImpl(DataSource dataSource) {
@@ -944,6 +948,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 
 		boolean filament = vertical.getName().equalsIgnoreCase("Filament");
 		boolean staple = vertical.getName().equalsIgnoreCase("Staple");
+		boolean refineryUtility = vertical.getName().equalsIgnoreCase("RefineryUtility");
 		
 	
 	    
@@ -1038,6 +1043,11 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	            System.out.println("Data Saved Successfully");
 	        }
 
+			if(refineryUtility) { 
+				String dependentScreen = aopCalculationUtility.resolveDependentScreen("shutdown-norms", vertical.getName());
+				aopCalculationUtility.enableCalculateButton(plantId.toString(), year, dependentScreen);
+			}
+			else {
 	        List<ScreenMapping> screenMappingList = screenMappingRepository.findByDependentScreen("shutdown-norms");
 	        for (ScreenMapping screenMapping : screenMappingList) {
 	            AopCalculation aopCalculation = new AopCalculation();
@@ -1048,6 +1058,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	            aopCalculation.setUpdatedScreen(screenMapping.getDependentScreen());
 	            aopCalculationRepository.save(aopCalculation);
 	        }
+		}
 
 			// sp call for filament and staple
 			if(filament || staple) { 

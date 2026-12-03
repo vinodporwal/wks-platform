@@ -16,11 +16,11 @@ public interface JMDCPPNormPricesService {
 
     AOPMessageVM getCPPNormPrices(List<UUID> plantIds, String aopYear);
 
-    AOPMessageVM saveOrUpdateCPPNormPrices(List<UUID> plantIds, String aopYear, List<JMDCPPNormPricesRequestDTO> dtoList);
+    AOPMessageVM saveOrUpdateCPPNormPrices(List<UUID> plantIds, String aopYear, List<JMDCPPNormPricesRequestDTO> dtoList, String site);
 
-    byte[] exportCPPNormPrices(List<UUID> plantIds, String aopYear) throws IOException;
+    byte[] exportCPPNormPrices(List<UUID> plantIds, String aopYear, String site) throws IOException;
 
-    AOPMessageVM importExcel(List<UUID> plantIds, String aopYear, MultipartFile file) throws IOException;
+    AOPMessageVM importExcel(List<UUID> plantIds, String aopYear, MultipartFile file, String site) throws IOException;
 
 
     /*********************************************************************************/

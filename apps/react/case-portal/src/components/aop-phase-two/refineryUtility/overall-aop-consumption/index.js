@@ -10,6 +10,7 @@ import { OverallAopConsumptionApiService } from 'components/aop-phase-two/servic
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { generateExcelName } from 'components/aop-phase-two/common/utilities/excelNameUtil'
 import useReleaseAOP from 'components/aop-phase-two/common/hooks/useReleaseAOP'
+import RowBasedKendoTable from 'components/aop-phase-two/common/RowBasedKendoTable/index'
 
 const CoolingTowerUom=['Kg/Km3', 'kWh/km3', 'm3/km3', 'Nm3/Km3']
 const ThreeDecimalUomM3= [
@@ -61,6 +62,44 @@ const THREE_DECIMAL_NORM_TYPESSMD = [
     'Catalyst & Chemicals',
     'Stores & Spares'
 ].map(normalizeKey)
+
+const resolveValueFormat = (dependantAttributeConfig, fallbackDecimals = 5) => {
+  if (dependantAttributeConfig === null || dependantAttributeConfig === undefined) {
+    return fallbackDecimals
+  }
+
+  if (typeof dependantAttributeConfig === 'string') {
+    const trimmed = dependantAttributeConfig.trim()
+    if (!trimmed) return fallbackDecimals
+
+    const match = trimmed.match(/["']?\bValueFormat\b["']?\s*:\s*["']?(\d+)["']?/i)
+    if (match) {
+      const parsed = parseInt(match[1], 10)
+      if (!isNaN(parsed)) return Math.max(0, Math.min(parsed, 20))
+    }
+    return fallbackDecimals
+  }
+
+  if (Array.isArray(dependantAttributeConfig)) {
+    for (const item of dependantAttributeConfig) {
+      const resolved = resolveValueFormat(item, null)
+      if (resolved !== null) return resolved
+    }
+    return fallbackDecimals
+  }
+
+  if (typeof dependantAttributeConfig === 'object') {
+    const rawVal =
+      dependantAttributeConfig.ValueFormat ?? dependantAttributeConfig.valueFormat
+    if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
+      const parsed = Number(rawVal)
+      if (!isNaN(parsed)) return Math.max(0, Math.min(Math.trunc(parsed), 20))
+    }
+  }
+
+  return fallbackDecimals
+}
+
 const OverallAopConsumption = () => {
   const keycloak = useSession()
   const dataGridStore = useSelector((state) => state.dataGridStore)
@@ -71,6 +110,8 @@ const OverallAopConsumption = () => {
 
   const siteName = (siteObject?.name || '').trim().toUpperCase()
   const plantName = (plantObject?.name || '').trim()
+  const [calculationObject, setCalculationObject] = useState([])
+  // const valueFormat = customValueFormatterPhaseTwo(5)
   const isDtaUnitPlants=siteName.toLowerCase() === 'dta' &&
 (
     plantName.toLowerCase() === 'spent_caustic (palpro)' ||
@@ -197,6 +238,13 @@ const ISETP_Plants=(siteName === 'DTA' &&
       if (val === null || val === undefined || val === '') return ''
       const num = parseFloat(val)
       if (isNaN(num)) return val
+
+      const dynamicDecimals = resolveValueFormat(
+        row?.dependantAttributeConfig ?? row?.dependentAttributeConfig,
+      )
+      if (dynamicDecimals !== null) {
+        return num.toFixed(dynamicDecimals)
+      }
 
       if (isDtaUnitPlant) {
         return num.toFixed(2)
@@ -438,11 +486,12 @@ const ISETP_Plants=(siteName === 'DTA' &&
     setLoading(true)
     try {
       const response =
-        await OverallAopConsumptionApiService.getOverallAopConsumption(
+        await OverallAopConsumptionApiService.getOverallAopConsumptionRefinery(
           keycloak,
           PLANT_ID,
           AOP_YEAR,
         )
+      setCalculationObject(response?.data?.aopCalculation || [])
       const data =
         response?.data?.aopConsumptionNormDTOList?.map((item, index) => {
           const monthValues = MONTH_COLUMNS.map(({ field }) => {
@@ -515,6 +564,8 @@ const ISETP_Plants=(siteName === 'DTA' &&
     ExcelName: EXCEL_NAME,
     showImport: false,
     showTitleNameBusiness: true,
+    calculateDisabled:
+      !calculationObject || Object.keys(calculationObject).length === 0,
     showTitle: true,
     titleName: 'Overall AOP Consumption (Norm/Quantity)',
     showDropdown: false,

@@ -34,6 +34,7 @@ import com.wks.caseengine.cpp.dto.norm.CPPEdRpoMappingRequestDTO;
 import com.wks.caseengine.cpp.dto.norm.CPPRPOMonthlyConfigRequestDTO;
 import com.wks.caseengine.cpp.dto.norm.JMDCPPNormPricesRequestDTO;
 import com.wks.caseengine.cpp.dto.norm.JMDCPPNormPricesResponseDTO;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.cpp.service.JMDCPPNormPricesService;
 import com.wks.caseengine.cpp.utility.CPPUserContext;
 import com.wks.caseengine.cpp.utility.ExcelStyles;
@@ -58,6 +59,9 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
 
     @Autowired
     private FinancialYearMonthRepository fyRepo;
+
+    @Autowired
+    private CPPCarryForwardService carryForwardService;
 
     // ── GET ───────────────────────────────────────────────────────────────────
 
@@ -86,19 +90,16 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
                     .map(UUID::toString)
                     .collect(Collectors.joining(","));
 
-            StoredProcedureQuery sp = entityManager
-                    .createStoredProcedureQuery("dbo.CPP_JMD_GetCPPNormPrices")
-                    .registerStoredProcedureParameter("CPPPlantIds", String.class, ParameterMode.IN)
-                    .registerStoredProcedureParameter("FinancialYear", String.class, ParameterMode.IN);
+            List<Object[]> rawResults = fetchNormPricesRows(plantIdsCsv, aopYear);
 
-            sp.setParameter("CPPPlantIds", plantIdsCsv);
-            sp.setParameter("FinancialYear", aopYear);
+            // No data for the requested year — try carry-forward from the
+            // previous financial year once, then retry the fetch once.
+            if (rawResults.isEmpty()) {
+                log.info("[JMDCPPNormPrices] No data found for aopYear {}; attempting carry-forward", aopYear);
+                carryForwardService.ensureYearData(plantIds, aopYear);
+                rawResults = fetchNormPricesRows(plantIdsCsv, aopYear);
+            }
 
-            log.info("Executing stored procedure dbo.CPP_JMD_GetCPPNormPrices for plantIds: {}, aopYear: {}", plantIdsCsv, aopYear);
-            sp.execute();
-
-            @SuppressWarnings("unchecked")
-            List<Object[]> rawResults = sp.getResultList();
             log.info("[JMDCPPNormPrices] GET - SP returned {} records", rawResults.size());
 
             List<JMDCPPNormPricesResponseDTO> dtoList = new ArrayList<>();
@@ -125,14 +126,41 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
         return vm;
     }
 
+    /**
+     * Executes dbo.CPP_JMD_GetCPPNormPrices and returns raw rows.
+     * Returns an empty list on SP failure so callers can retry after carry-forward.
+     */
+    private List<Object[]> fetchNormPricesRows(String plantIdsCsv, String aopYear) {
+        try {
+            StoredProcedureQuery sp = entityManager
+                    .createStoredProcedureQuery("dbo.CPP_JMD_GetCPPNormPrices")
+                    .registerStoredProcedureParameter("CPPPlantIds", String.class, ParameterMode.IN)
+                    .registerStoredProcedureParameter("FinancialYear", String.class, ParameterMode.IN);
+
+            sp.setParameter("CPPPlantIds", plantIdsCsv);
+            sp.setParameter("FinancialYear", aopYear);
+
+            log.info("Executing stored procedure dbo.CPP_JMD_GetCPPNormPrices for plantIds: {}, aopYear: {}", plantIdsCsv, aopYear);
+            sp.execute();
+
+            @SuppressWarnings("unchecked")
+            List<Object[]> rawResults = sp.getResultList();
+            return rawResults != null ? rawResults : new ArrayList<>();
+        } catch (Exception e) {
+            log.error("[JMDCPPNormPrices] GET SP error for plantIds: {}", plantIdsCsv, e);
+            return new ArrayList<>();
+        }
+    }
+
     // ── SAVE ──────────────────────────────────────────────────────────────────
 
     @Override
     @Transactional
-    public AOPMessageVM saveOrUpdateCPPNormPrices(List<UUID> plantIds, String aopYear, List<JMDCPPNormPricesRequestDTO> dtoList) {
-        log.info("[JMDCPPNormPrices] SAVE - plantIds: {}, aopYear: {}, records: {}",
-                plantIds, aopYear, dtoList != null ? dtoList.size() : 0);
+    public AOPMessageVM saveOrUpdateCPPNormPrices(List<UUID> plantIds, String aopYear, List<JMDCPPNormPricesRequestDTO> dtoList, String site) {
+        log.info("[JMDCPPNormPrices] SAVE - plantIds: {}, aopYear: {}, site: {}, records: {}",
+                plantIds, aopYear, site, dtoList != null ? dtoList.size() : 0);
         AOPMessageVM vm = new AOPMessageVM();
+        boolean jmdSite = isJmdSite(site);
 
         try {
             if (dtoList == null || dtoList.isEmpty()) {
@@ -163,7 +191,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
                     errorMessages.add("NormsHeaderFkId is missing");
                     continue;
                 }
-                if (isNonEditableRow(dto)) {
+                if (isNonEditableRow(dto, jmdSite)) {
                     log.info("[JMDCPPNormPrices] Skipping non-editable calculated row from update: account={}, normsHeaderFkId={}",
                             dto.getAccountName(), dto.getNormsHeaderFkId());
                     continue;
@@ -293,8 +321,8 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
     // ── EXPORT ────────────────────────────────────────────────────────────────
 
     @Override
-    public byte[] exportCPPNormPrices(List<UUID> plantIds, String aopYear) throws IOException {
-        log.info("[JMDCPPNormPrices] EXPORT - plantIds: {}, aopYear: {}", plantIds, aopYear);
+    public byte[] exportCPPNormPrices(List<UUID> plantIds, String aopYear, String site) throws IOException {
+        log.info("[JMDCPPNormPrices] EXPORT - plantIds: {}, aopYear: {}, site: {}", plantIds, aopYear, site);
 
         try {
             AOPMessageVM result = getCPPNormPrices(plantIds, aopYear);
@@ -311,7 +339,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
                 dtoList = new ArrayList<>();
             }
 
-            return generateExcel(dtoList, aopYear, null);
+            return generateExcel(dtoList, aopYear, null, isJmdSite(site));
 
         } catch (IOException e) {
             log.error("[JMDCPPNormPrices] EXPORT IOException: {}", e.getMessage(), e);
@@ -326,11 +354,12 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
 
     @Override
     @Transactional
-    public AOPMessageVM importExcel(List<UUID> plantIds, String aopYear, MultipartFile file) throws IOException {
-        log.info("[JMDCPPNormPrices] IMPORT - plantIds: {}, aopYear: {}, file: {}",
-                plantIds, aopYear, file.getOriginalFilename());
+    public AOPMessageVM importExcel(List<UUID> plantIds, String aopYear, MultipartFile file, String site) throws IOException {
+        log.info("[JMDCPPNormPrices] IMPORT - plantIds: {}, aopYear: {}, site: {}, file: {}",
+                plantIds, aopYear, site, file.getOriginalFilename());
 
         AOPMessageVM vm = new AOPMessageVM();
+        boolean jmdSite = isJmdSite(site);
 
         try (InputStream inputStream = file.getInputStream()) {
             List<JMDCPPNormPricesResponseDTO> data = readExcel(inputStream);
@@ -349,7 +378,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
                         existingRemarks.put(existing.getNormsHeaderFkId(),
                                 existing.getRemarks() != null ? existing.getRemarks().trim() : "");
                         existingHashes.put(existing.getNormsHeaderFkId(), existing.getDataHash());
-                        if (isNonEditableRow(existing)) {
+                        if (isNonEditableRow(existing, jmdSite)) {
                             nonEditableHeaderIds.add(existing.getNormsHeaderFkId());
                         }
                     }
@@ -362,7 +391,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
 
             for (JMDCPPNormPricesResponseDTO dto : data) {
                 // Skip non-editable / calculated rows from update (whether edited or not)
-                if (isNonEditableRow(dto)
+                if (isNonEditableRow(dto, jmdSite)
                         || (dto.getNormsHeaderFkId() != null && nonEditableHeaderIds.contains(dto.getNormsHeaderFkId()))) {
                     skippedCount++;
                     log.info("[JMDCPPNormPrices] Skipping non-editable calculated row from import (edited or not): account={}, normsHeaderFkId={}",
@@ -414,7 +443,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
                     skippedCount, data.size() - skippedCount);
 
             if (!validRecords.isEmpty()) {
-                AOPMessageVM saveResponse = saveOrUpdateCPPNormPrices(plantIds, aopYear, validRecords);
+                AOPMessageVM saveResponse = saveOrUpdateCPPNormPrices(plantIds, aopYear, validRecords, site);
 
                 if (saveResponse.getCode() == 207) {
                     List<String> saveErrorMessages = new ArrayList<>();
@@ -433,7 +462,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
             }
 
             if (!failedRecords.isEmpty()) {
-                byte[] errorExcel = generateExcel(failedRecords, aopYear, buildErrorMessages(failedRecords));
+                byte[] errorExcel = generateExcel(failedRecords, aopYear, buildErrorMessages(failedRecords), jmdSite);
                 String base64File = Base64.getEncoder().encodeToString(errorExcel);
                 vm.setCode(400);
                 vm.setData(base64File);
@@ -566,21 +595,42 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
     }
 
     // ── Non-editable Account Check ──────────────────────────────────────────
+    // "Raw Material" rows are non-editable only for the JMD site; calculated
+    // rows (Electricity Duty / RPO) are non-editable for all sites.
 
-    private boolean isNonEditableAccount(String accountName, String materialName, String utilityName) {
-        return checkNonEditableMatch(accountName)
-                || checkNonEditableMatch(materialName)
-                || checkNonEditableMatch(utilityName);
+    private boolean isJmdSite(String site) {
+        // Default to JMD behavior when site is not provided (legacy clients).
+        return site == null || site.trim().isEmpty() || site.trim().equalsIgnoreCase("jmd");
     }
 
-    private boolean checkNonEditableMatch(String text) {
+    private boolean isNonEditableAccount(String accountName, String materialName, String utilityName, boolean jmdSite) {
+        return (jmdSite
+                && (isRawMaterialMatch(accountName)
+                        || isRawMaterialMatch(materialName)
+                        || isRawMaterialMatch(utilityName)))
+                || isCalculatedAccountMatch(accountName)
+                || isCalculatedAccountMatch(materialName)
+                || isCalculatedAccountMatch(utilityName);
+    }
+
+    private boolean isRawMaterialMatch(String text) {
         if (text == null) {
             return false;
         }
         String trimmed = text.trim();
         if (trimmed.equalsIgnoreCase("Raw Material")
-                || trimmed.equalsIgnoreCase("Raw Materials")
-                || trimmed.equalsIgnoreCase("Electricity Duty (Variable) on Power Generated")
+                || trimmed.equalsIgnoreCase("Raw Materials")) {
+            return true;
+        }
+        return trimmed.toLowerCase().contains("raw material");
+    }
+
+    private boolean isCalculatedAccountMatch(String text) {
+        if (text == null) {
+            return false;
+        }
+        String trimmed = text.trim();
+        if (trimmed.equalsIgnoreCase("Electricity Duty (Variable) on Power Generated")
                 || trimmed.equalsIgnoreCase("Renewable Power Purchases Obligation")
                 || trimmed.equalsIgnoreCase("Renewable Power Purchase Obligation")
                 || trimmed.equalsIgnoreCase("ED")
@@ -588,8 +638,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
             return true;
         }
         String lower = trimmed.toLowerCase();
-        return lower.contains("raw material")
-                || lower.contains("electricity duty")
+        return lower.contains("electricity duty")
                 || lower.contains("renewable power")
                 || lower.contains("purchases obligation")
                 || lower.contains("purchase obligation")
@@ -599,12 +648,12 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
                 || lower.startsWith("rpo ");
     }
 
-    private boolean isNonEditableRow(JMDCPPNormPricesResponseDTO dto) {
-        return dto != null && isNonEditableAccount(dto.getAccountName(), dto.getMaterialName(), dto.getUtilityName());
+    private boolean isNonEditableRow(JMDCPPNormPricesResponseDTO dto, boolean jmdSite) {
+        return dto != null && isNonEditableAccount(dto.getAccountName(), dto.getMaterialName(), dto.getUtilityName(), jmdSite);
     }
 
-    private boolean isNonEditableRow(JMDCPPNormPricesRequestDTO dto) {
-        return dto != null && isNonEditableAccount(dto.getAccountName(), dto.getMaterialName(), dto.getUtilityName());
+    private boolean isNonEditableRow(JMDCPPNormPricesRequestDTO dto, boolean jmdSite) {
+        return dto != null && isNonEditableAccount(dto.getAccountName(), dto.getMaterialName(), dto.getUtilityName(), jmdSite);
     }
 
     // ── Hash & Change Detection ───────────────────────────────────────────────
@@ -730,7 +779,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
 
     // ── Excel Generation ──────────────────────────────────────────────────────
 
-    private byte[] generateExcel(List<JMDCPPNormPricesResponseDTO> dtoList, String aopYear, List<String> errorMessages) throws IOException {
+    private byte[] generateExcel(List<JMDCPPNormPricesResponseDTO> dtoList, String aopYear, List<String> errorMessages, boolean jmdSite) throws IOException {
         boolean isErrorExcel = errorMessages != null && !errorMessages.isEmpty();
 
         Workbook workbook = new XSSFWorkbook();
@@ -820,7 +869,7 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
             setStringCellValue(row.createCell(col++), dto.getAopYear(), lockedStyle);
             setStringCellValue(row.createCell(col++), dto.getValueType(), lockedStyle);
 
-            boolean nonEditable = isNonEditableRow(dto);
+            boolean nonEditable = isNonEditableRow(dto, jmdSite);
             CellStyle monthStyle = nonEditable ? lockedStyle : unlockedStyle;
             CellStyle rowRemarksStyle = nonEditable ? lockedStyle : remarksStyle;
 
@@ -866,11 +915,6 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
         if (commentCol >= 0) {
             sheet.setColumnWidth(commentCol, 8000);
         }
-
-        // Protect the sheet so locked/unlocked cell styles take effect.
-        // Only the 12 month columns (Apr–Mar) and Remarks are unlocked (editable);
-        // all other columns are locked with a grey background.
-        ExcelStyles.applySheetProtectionWithAutoFilter(sheet, totalColumns);
 
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);

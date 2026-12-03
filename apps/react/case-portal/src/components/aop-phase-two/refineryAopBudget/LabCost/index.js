@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Box } from '@mui/material'
 import { useSelector, useDispatch } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
@@ -36,15 +36,14 @@ const LabCostScreen = () => {
   const keycloak = useSession()
   const dispatch = useDispatch()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, year, oldYear, isReleased } = dataGridStore
+  const { plantObject, year, oldYear, isReleased, isReleasedByScreen } = dataGridStore
 
   const PLANT_ID = plantObject?.id || plantObject?.value || plantObject?.plantId
   const AOP_YEAR = year?.selectedYear || year
 
   const IS_OLD_YEAR = oldYear?.oldYear || oldYear?.isOldYear
   const IS_RELEASED = isReleased
-  const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED)
-
+  
   const [loading, setLoading] = useState(false)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
@@ -66,7 +65,8 @@ const LabCostScreen = () => {
 
   const valueFormat = customValueFormatterPhaseTwo(2)
   const headerMap = generateHeaderNames(AOP_YEAR)
-
+  const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED, isReleasedByScreen) || isReleaseDisabled
+  
   // 1. Fetch Cost Center Dropdown options (lab-cost-cost-center-dropdown)
   const fetchCostCenterDropdown = useCallback(async () => {
     try {
@@ -88,7 +88,7 @@ const LabCostScreen = () => {
   // 2. Grid Columns definition:
   // Column 1: Cost Center Description (Select)
   // 12 Months + Remarks
-  const columns = [
+  const columns = useMemo(() => [
     {
       field: 'costCenterDescription',
       title: 'Cost Center Description',
@@ -209,14 +209,14 @@ const LabCostScreen = () => {
       editable: !READ_ONLY,
       format: valueFormat,
     },
-  ]
+  ], [READ_ONLY])
 
   const getIsReleasedStatus = useCallback(async () => {
-    if (!PLANT_ID || !AOP_YEAR) return
+    if (!AOP_YEAR) return
     try {
-      const response = await ReleaseAPIService.getReleaseAOPStatus(
+      const response = await ReleaseAPIService.getReleaseAOPStatusByScreen(
         keycloak,
-        PLANT_ID,
+        'lab-cost',
         AOP_YEAR,
       )
       const hasReleaseRecord = Array.isArray(response?.data)
@@ -225,25 +225,62 @@ const LabCostScreen = () => {
         typeof response.data === 'object' &&
         Object.keys(response.data).length > 0
 
-      const isReleasedVal =
-        hasReleaseRecord ||
-          response?.data?.isReleased === 1 ||
-          response?.isReleased === 1
-          ? 1
-          : 0
-
-      if (isReleasedVal === 1) {
+        if (hasReleaseRecord) {
         setIsReleaseDisabled(true)
-        dispatch(setIsReleased({ isReleased: 1 }))
+        dispatch(setIsReleased({ isReleasedByScreen: 1 }))
       } else {
         setIsReleaseDisabled(false)
-        dispatch(setIsReleased({ isReleased: 0 }))
+        dispatch(setIsReleased({ isReleasedByScreen: 0 }))
       }
     } catch (error) {
       console.error('Error fetching release status:', error)
       setIsReleaseDisabled(false)
     }
-  }, [keycloak, PLANT_ID, AOP_YEAR, dispatch])
+  }, [keycloak, AOP_YEAR, dispatch])
+
+  const handleRelease = useCallback(() => {
+      setOpenReleaseDialogBox(true)
+    }, [])
+  
+    const closeReleaseDialogBox = useCallback(() => {
+      setOpenReleaseDialogBox(false)
+    }, [])
+  
+    const submitConfirmation = useCallback(async () => {
+      setOpenReleaseDialogBox(false)
+      setLoading(true)
+      try {
+        const payload = {
+          screenType: 'lab-cost',
+          aopYear: AOP_YEAR
+        }
+        await ReleaseAPIService.releaseAOPReportByScreen(keycloak, payload)
+  
+        if (setSnackbarOpen && setSnackbarData) {
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message: 'Released Successfully!',
+            severity: 'success',
+          })
+        }
+        setIsReleaseDisabled(true)
+        dispatch(setIsReleased({ isReleasedByScreen: 1 }))
+      } catch (error) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: 'Release Failed!',
+          severity: 'error',
+        })
+      } finally {
+        setLoading(false)
+      }
+    }, [
+      keycloak,
+      AOP_YEAR,
+      setSnackbarOpen,
+      setSnackbarData,
+      dispatch
+    ])
 
   // 3. GET API - lab-cost
   const fetchData = useCallback(async () => {
@@ -505,6 +542,9 @@ const LabCostScreen = () => {
     showDropdown: false,
     remarksEditable: true,
     makePagable: false,
+    showReleaseBtn: true,
+    isReleaseDisabled: isReleaseDisabled,
+    disableActionButtons: isReleaseDisabled,
   }
 
   return (
@@ -536,18 +576,16 @@ const LabCostScreen = () => {
         setSnackbarData={setSnackbarData}
         openReleaseDialogBox={openReleaseDialogBox}
         setOpenReleaseDialogBox={setOpenReleaseDialogBox}
+        handleRelease={handleRelease}
         isReleaseDisabled={isReleaseDisabled}
         pagable={false}
         customHeight={80}
       />
       {openReleaseDialogBox && (
         <ReleaseDialog
-          open={openReleaseDialogBox}
-          handleClose={() => setOpenReleaseDialogBox(false)}
-          onSuccess={() => {
-            getIsReleasedStatus()
-            fetchData()
-          }}
+          openReleaseDialogBox={openReleaseDialogBox}
+          closeReleaseDialogBox={closeReleaseDialogBox}
+          submitConfirmation={submitConfirmation}
         />
       )}
     </Box>
