@@ -1216,6 +1216,9 @@ public List<Object[]> getCommodityChemicalsDataFromSP(String aopYear, String pla
 			}
 		}
 
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("consumer-demand", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId, year, dependentScreen);
+
 		return failedList;
 			
 		} catch (Exception ex) {
