@@ -145,8 +145,10 @@ public class RefineryUtilityConfigurationController {
 	@PostMapping("/selected-plant-owner")
 	public ResponseEntity<AOPMessageVM> saveSelectedPlantOwner(
 			@RequestBody List<SelectedPlantOwnerDTO> dtoList,
-			@RequestParam String plantFKId) {
-		List<SelectedPlantOwnerDTO> failedList = refineryUtilityConfigurationService.saveSelectedPlantOwner(plantFKId, dtoList);
+			@RequestParam String plantFKId,
+			@RequestParam String year
+		 ) {
+		List<SelectedPlantOwnerDTO> failedList = refineryUtilityConfigurationService.saveSelectedPlantOwner(plantFKId, year, dtoList);
 		if (failedList.isEmpty()) {
 			return ResponseEntity.ok(new AOPMessageVM(200, "Data saved successfully", null));
 		} else {

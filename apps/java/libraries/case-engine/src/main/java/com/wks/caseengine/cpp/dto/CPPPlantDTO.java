@@ -48,4 +48,7 @@ public class CPPPlantDTO {
 
     /** Source of this plant entry: "sourceName" (from Plants.SourceName) or "processMapping" (from CPPProcessPlantsMapping). */
     private String plantSource;
+
+    /** DisplayName of the main/parent plant this sub-plant belongs to. */
+    private String mainPlantName;
 }

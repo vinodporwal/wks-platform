@@ -819,6 +819,11 @@ public class ImportPowerCapacityServiceImpl implements ImportPowerCapacityServic
                     String.class, normsHeaderId.toString(), financialYear);
 
             if (!existing.isEmpty()) {
+                // Align NormType to 7 (import power) for rows created before this change
+                db1JdbcTemplate.update(
+                        "UPDATE CPPNorms SET NormType_FK_Id = 7, ModifiedDate = GETDATE(), ModifiedBy = 'SYSTEM' " +
+                        "WHERE NormsHeader_FK_Id = ? AND FinancialYear = ? AND (NormType_FK_Id IS NULL OR NormType_FK_Id <> 7)",
+                        normsHeaderId.toString(), financialYear);
                 logger.info("[ADD Capacity Source] Child records already present for NormsHeader={}, financialYear={} — skipping insert",
                         normsHeaderId, financialYear);
                 return;
@@ -866,7 +871,7 @@ public class ImportPowerCapacityServiceImpl implements ImportPowerCapacityServic
         }
     }
 
-    /** Inserts a default CPPNorms row (NormType_FK_Id=6 'Fixed', all months=0). */
+    /** Inserts a default CPPNorms row (NormType_FK_Id=7 'Import Power', all months=0). */
     private void insertCppNorms(UUID normsHeaderId, String financialYear) {
         try {
             String insertSql = "INSERT INTO CPPNorms " +
@@ -874,7 +879,7 @@ public class ImportPowerCapacityServiceImpl implements ImportPowerCapacityServic
                     " Apr_Norms, May_Norms, Jun_Norms, Jul_Norms, Aug_Norms, Sep_Norms, " +
                     " Oct_Norms, Nov_Norms, Dec_Norms, Jan_Norms, Feb_Norms, Mar_Norms, " +
                     " Remarks, CreatedBy, CreatedDate, ModifiedBy, ModifiedDate, ApplyActualNormToAll) " +
-                    "VALUES (?, ?, ?, ?, 6, " +
+                    "VALUES (?, ?, ?, ?, 7, " +
                     " 0, 0, 0, 0, 0, 0, " +
                     " 0, 0, 0, 0, 0, 0, " +
                     " 'Add new record', 'SYSTEM', GETDATE(), 'SYSTEM', GETDATE(), 1)";

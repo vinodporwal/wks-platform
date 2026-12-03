@@ -4,6 +4,7 @@ import { json } from 'services/request'
 export const OverallAopConsumptionApiService = {
   getGrades,
   getOverallAopConsumption,
+  getOverallAopConsumptionRefinery,
   saveOverallAopConsumption,
   calculateOverallAopConsumption,
   exportOverallAopConsumption,
@@ -46,6 +47,40 @@ async function getGrades(keycloak, plantId, year) {
  */
 async function getOverallAopConsumption(keycloak, plantId, year, gradeId) {
   const baseUrl = `${Config.CaseEngineUrl}/task/overall-consumption`
+  const queryParams = new URLSearchParams({
+    plantId,
+    year,
+  })
+  if (gradeId) {
+    queryParams.append('gradeId', gradeId)
+  }
+  const url = `${baseUrl}?${queryParams.toString()}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+/**
+ * Get Overall AOP Consumption Data (grade-based)
+ * @param {Object} keycloak - Keycloak session object
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @param {string} gradeId - Grade ID (optional)
+ * @returns {Promise} Overall AOP consumption data
+ */
+async function getOverallAopConsumptionRefinery(keycloak, plantId, year, gradeId) {
+  const baseUrl = `${Config.CaseEngineUrl}/task/overall-consumption-value-format`
   const queryParams = new URLSearchParams({
     plantId,
     year,

@@ -129,6 +129,11 @@ public class AOPConsumptionNormController {
 	public AOPMessageVM getProposedAOPGrades(@RequestParam String year,@RequestParam String plantId){
 		return	aopConsumptionNormService.getProposedAOPGrades(year, plantId);
 	}
+
+	@GetMapping(value="/overall-consumption-value-format")
+	public AOPMessageVM getAOPConsumptionNormWithValueFormat(@RequestParam String plantId,@RequestParam String year,@RequestParam(required = false) String gradeId){
+		return aopConsumptionNormService.getAOPConsumptionNormWithValueFormat(plantId,year,gradeId);
+	}
 	
 
 }

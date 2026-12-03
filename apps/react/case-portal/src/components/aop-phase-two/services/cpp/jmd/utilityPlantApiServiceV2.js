@@ -49,6 +49,7 @@ export const UtilityPlantApiServiceV2 = {
   getSRMappingPlants,
   getSRMappingCostCenters,
   getNormParameters,
+  getFixedConsumptionPlantOptions,
 
   // Generic Excel Import/Export
   saveExcelData,
@@ -930,6 +931,32 @@ async function getSRMappingPlants(keycloak, sourceNames = null) {
   }
 }
 
+// Get dropdown options (plant group + cost centers + norm parameters)
+// for the JMD Add/Edit Fixed Consumption dialog. The plant group is the
+// CPPPlantFuelSourceMapping cluster of the selected CPP plant.
+async function getFixedConsumptionPlantOptions(
+  keycloak,
+  plantId,
+  includeProcessPlants = false,
+) {
+  const url = `${Config.CaseEngineUrl}/task/cpp/plant-options?plantId=${plantId}&includeProcessPlants=${includeProcessPlants}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
 // Get Cost Centers for SR Mapping Dropdown
 async function getSRMappingCostCenters(keycloak, plantIds = null) {
   let url = `${Config.CaseEngineUrl}/task/sr-mapping/cost-centers`
@@ -997,3 +1024,5 @@ async function getNormParameters(keycloak, plantId, type = null) {
     return await Promise.reject(e)
   }
 }
+
+

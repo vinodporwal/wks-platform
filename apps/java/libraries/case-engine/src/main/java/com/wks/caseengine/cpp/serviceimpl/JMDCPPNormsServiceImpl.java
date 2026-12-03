@@ -27,6 +27,7 @@ import com.wks.caseengine.cpp.dto.norm.CPPNormsRequestDTO;
 import com.wks.caseengine.cpp.dto.norm.CPPNormsResponseDTO;
 import com.wks.caseengine.cpp.entity.CPPNorms;
 import com.wks.caseengine.cpp.repository.CPPNormsRepository;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.cpp.service.JMDCPPNormsService;
 import com.wks.caseengine.cpp.utility.ExcelCells;
 import com.wks.caseengine.cpp.utility.ExcelColumns;
@@ -56,6 +57,9 @@ public class JMDCPPNormsServiceImpl implements JMDCPPNormsService {
     @Autowired
     private AopCalculationRepository aopCalculationRepository;
 
+    @Autowired
+    private CPPCarryForwardService carryForwardService;
+
     @Override
     public AOPMessageVM getCPPNormsForPlants(List<UUID> plantIds, String financialYear, String fromDate, String toDate) {
         log.info("=== Starting getCPPNormsForPlants (JMD) ===");
@@ -83,41 +87,14 @@ public class JMDCPPNormsServiceImpl implements JMDCPPNormsService {
                     .map(UUID::toString)
                     .collect(Collectors.joining(","));
 
-            List<CPPNormsResponseDTO> allResults = new ArrayList<>();
+            List<CPPNormsResponseDTO> allResults = fetchCPPNormsRows(plantIdsStr, financialYear, fromDate, toDate);
 
-            // -- Fetch CPP norms via main SP ------------------------------------
-            // CPP_JMD_GetCPPNorms now only reads pre-calculated values:
-            //   - Formula-type (NormType=9): from CPPNorms.CalculatedNorms (set by CPP_JMD_CalculateCPPNorms)
-            //   - Fixed-type (NormType=6): from CPP_utilitiesCalculatednorms (set by CPP_GetFixedCalculatedUtilityNorms)
-            // The GET SP internally calls CPP_GetFixedCalculatedUtilityNorms if date range is provided.
-            // Formula calculation is done separately via the Calculate API (POST /jmd/cpp-norms/calculate).
-            try {
-                StoredProcedureQuery sp = entityManager
-                        .createStoredProcedureQuery("dbo.CPP_JMD_GetCPPNorms")
-                        .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
-                        .registerStoredProcedureParameter(2, String.class, ParameterMode.IN)
-                        .registerStoredProcedureParameter(3, String.class, ParameterMode.IN)
-                        .registerStoredProcedureParameter(4, String.class, ParameterMode.IN);
-
-                sp.setParameter(1, plantIdsStr);
-                sp.setParameter(2, financialYear);
-                sp.setParameter(3, fromDate);
-                sp.setParameter(4, toDate);
-
-                log.info("Executing stored procedure dbo.CPP_JMD_GetCPPNorms for plantIds: {}, financialYear: {}, fromDate: {}, toDate: {}",
-                        plantIdsStr, financialYear, fromDate, toDate);
-                sp.execute();
-
-                @SuppressWarnings("unchecked")
-                List<Object[]> rawResults = sp.getResultList();
-                log.info("Raw result count: {}", rawResults.size());
-
-                for (Object[] row : rawResults) {
-                    CPPNormsResponseDTO dto = mapRowToDto(row);
-                    allResults.add(dto);
-                }
-            } catch (Exception e) {
-                log.error("Error fetching CPP norms for plantIds: {}", plantIds, e);
+            // No data for the requested year — try carry-forward from the
+            // previous financial year once, then retry the fetch once.
+            if (allResults.isEmpty()) {
+                log.info("No CPP norms found for year {}; attempting carry-forward", financialYear);
+                carryForwardService.ensureYearData(plantIds, financialYear);
+                allResults = fetchCPPNormsRows(plantIdsStr, financialYear, fromDate, toDate);
             }
 
             log.info("Total aggregated CPP norms records: {}", allResults.size());
@@ -150,6 +127,43 @@ public class JMDCPPNormsServiceImpl implements JMDCPPNormsService {
         }
 
         return vm;
+    }
+
+    /**
+     * Executes dbo.CPP_JMD_GetCPPNorms and maps raw rows to DTOs.
+     * Returns an empty list on SP failure so callers can retry after carry-forward.
+     */
+    private List<CPPNormsResponseDTO> fetchCPPNormsRows(String plantIdsStr, String financialYear,
+                                                        String fromDate, String toDate) {
+        List<CPPNormsResponseDTO> results = new ArrayList<>();
+        try {
+            StoredProcedureQuery sp = entityManager
+                    .createStoredProcedureQuery("dbo.CPP_JMD_GetCPPNorms")
+                    .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
+                    .registerStoredProcedureParameter(2, String.class, ParameterMode.IN)
+                    .registerStoredProcedureParameter(3, String.class, ParameterMode.IN)
+                    .registerStoredProcedureParameter(4, String.class, ParameterMode.IN);
+
+            sp.setParameter(1, plantIdsStr);
+            sp.setParameter(2, financialYear);
+            sp.setParameter(3, fromDate);
+            sp.setParameter(4, toDate);
+
+            log.info("Executing stored procedure dbo.CPP_JMD_GetCPPNorms for plantIds: {}, financialYear: {}, fromDate: {}, toDate: {}",
+                    plantIdsStr, financialYear, fromDate, toDate);
+            sp.execute();
+
+            @SuppressWarnings("unchecked")
+            List<Object[]> rawResults = sp.getResultList();
+            log.info("Raw result count: {}", rawResults.size());
+
+            for (Object[] row : rawResults) {
+                results.add(mapRowToDto(row));
+            }
+        } catch (Exception e) {
+            log.error("Error fetching CPP norms for plantIds: {}", plantIdsStr, e);
+        }
+        return results;
     }
 
     @Override

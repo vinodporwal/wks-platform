@@ -47,5 +47,6 @@ public class AOPConsumptionNormDTO {
   	private Double wtAverage;
   	private Double ytd;
   	private Double lastFy;
+    private String dependantAttributeConfig;
 
 }

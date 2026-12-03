@@ -48,6 +48,7 @@ import com.wks.caseengine.cpp.dto.norm.OutputNormsUtilityBudgetMonthDTO;
 import com.wks.caseengine.cpp.dto.norm.OutputNormsUtilityBudgetResponseDTO;
 import com.wks.caseengine.cpp.entity.NormsMonthDetail;
 import com.wks.caseengine.cpp.repository.NormsMonthDetailRepository;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.cpp.service.JMDNormBasedUtilityBudgetService;
 import com.wks.caseengine.cpp.utility.ExcelCells;
 import com.wks.caseengine.cpp.utility.ExcelColumns;
@@ -87,6 +88,9 @@ public class JMDNormBasedUtilityBudgetServiceImpl implements JMDNormBasedUtility
 
     @Autowired
     private AopCalculationRepository aopCalculationRepository;
+
+    @Autowired
+    private CPPCarryForwardService carryForwardService;
     
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -273,20 +277,17 @@ public class JMDNormBasedUtilityBudgetServiceImpl implements JMDNormBasedUtility
                     .map(UUID::toString)
                     .collect(Collectors.joining(","));
 
-            StoredProcedureQuery sp = entityManager
-                    .createStoredProcedureQuery("dbo.CPP_JMD_GetNormBasedUtilityBudget")
-                    .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
-                    .registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
-
-            sp.setParameter(1, plantIdsString); 
-            sp.setParameter(2, financialYear);
-
-            log.info("Executing stored procedure dbo.CPP_JMD_GetNormBasedUtilityBudget ...");
-            sp.execute();
-
-            @SuppressWarnings("unchecked")
-            List<Object[]> rows = sp.getResultList();
+            List<Object[]> rows = fetchUtilityBudgetRows(plantIdsString, financialYear);
             log.info("Retrieved {} rows from stored procedure", rows.size());
+
+            // No data for the requested year — try carry-forward from the
+            // previous financial year once, then retry the fetch once.
+            if (rows.isEmpty()) {
+                log.info("No utility budget data found for year {}; attempting carry-forward", financialYear);
+                carryForwardService.ensureYearData(cppPlantIds, financialYear);
+                rows = fetchUtilityBudgetRows(plantIdsString, financialYear);
+                log.info("Retrieved {} rows after carry-forward", rows.size());
+            }
 
             if (rows.isEmpty()) {
                 log.warn("No rows returned from stored procedure");
@@ -344,7 +345,33 @@ public class JMDNormBasedUtilityBudgetServiceImpl implements JMDNormBasedUtility
             return vm;
         }
     }
-    
+
+    /**
+     * Executes dbo.CPP_JMD_GetNormBasedUtilityBudget and returns raw rows.
+     * Returns an empty list on SP failure so callers can retry after carry-forward.
+     */
+    private List<Object[]> fetchUtilityBudgetRows(String plantIdsString, String financialYear) {
+        try {
+            StoredProcedureQuery sp = entityManager
+                    .createStoredProcedureQuery("dbo.CPP_JMD_GetNormBasedUtilityBudget")
+                    .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
+                    .registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+
+            sp.setParameter(1, plantIdsString);
+            sp.setParameter(2, financialYear);
+
+            log.info("Executing stored procedure dbo.CPP_JMD_GetNormBasedUtilityBudget ...");
+            sp.execute();
+
+            @SuppressWarnings("unchecked")
+            List<Object[]> rows = sp.getResultList();
+            return rows != null ? rows : new ArrayList<>();
+        } catch (Exception e) {
+            log.error("Error executing CPP_JMD_GetNormBasedUtilityBudget for plantIds: {}", plantIdsString, e);
+            return new ArrayList<>();
+        }
+    }
+
     // =========================
     //  ROW → DTO MAPPING
     // =========================

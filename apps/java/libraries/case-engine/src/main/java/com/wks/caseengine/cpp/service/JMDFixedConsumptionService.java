@@ -47,4 +47,16 @@ public interface JMDFixedConsumptionService {
     AOPMessageVM updateFixedConsumptionJMD(JMDFixedConsumptionCreateRequestDto request);
 
     AOPMessageVM deleteFixedConsumption(UUID id);
+
+    /**
+     * Dropdown options for the Add/Edit Fixed Consumption dialog: the
+     * CPPPlantFuelSourceMapping plant cluster of the given CPP plant plus
+     * the cost centers and utility norm parameters belonging to those plants.
+     *
+     * @param plantId              CPP Plant GUID
+     * @param includeProcessPlants when true, also include plants linked via
+     *                             CPPProcessPlantsMapping; when false, only
+     *                             Plants.SourceName matches are returned
+     */
+    AOPMessageVM getPlantOptions(String plantId, boolean includeProcessPlants);
 }

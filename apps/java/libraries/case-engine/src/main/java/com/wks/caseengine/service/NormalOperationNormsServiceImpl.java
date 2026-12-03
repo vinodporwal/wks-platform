@@ -149,6 +149,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 		Boolean withGrade = false;
 		Boolean elastomer = verticalName.equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("JMD") && plant.getName().equalsIgnoreCase("HIIR");
         boolean hasSuperType = hasSuperType(verticalName, plant.getName());
+		boolean pcgSezSng = verticalName.equalsIgnoreCase("PCG") && site.getName().equalsIgnoreCase("SEZ") && plant.getName().equalsIgnoreCase("SNG");
 		
 		if ((plant.getName().equalsIgnoreCase("SBR") && site.getName().equalsIgnoreCase("HMD")
 				&& vertical.getName().equalsIgnoreCase("ELASTOMER")) || (vertical.getName().equalsIgnoreCase("STAPLE")&& gradeId != null && !gradeId.trim().isEmpty() ) ||  (vertical.getName().equalsIgnoreCase("Filament")&& gradeId != null && !gradeId.trim().isEmpty() )) {
@@ -159,7 +160,13 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			if (vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("PTA") || vertical.getName().equalsIgnoreCase("Chemical")) {
 				String procedureName = vertical.getName() + "_" + site.getName() + "_" + "GetNormalOperationNorms";
 				obj = findByYearAndPlantId(year, UUID.fromString(plantId), procedureName);
-			} else {
+			} 
+			else if (pcgSezSng) {
+				String procedureName = vertical.getName() + "_" + site.getName() + "_" + plant.getName() + "_" + "GetNormalOperationNorms";
+				String procedureNameForRefineryDB = "RIL.AOP.Refinery].[dbo].[" + procedureName;
+				obj = findByYearAndPlantIdForSNG(year, UUID.fromString(plantId), procedureNameForRefineryDB);
+			}
+			else {
 				obj = getNormalOperationNormsDataFromView(year, UUID.fromString(plantId), gradeId, mode);
 			}
 
@@ -1139,6 +1146,24 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			throw new RuntimeException("Failed to fetch data", ex);
 		}
 	}
+
+	public List<Object[]> findByYearAndPlantIdForSNG(String aopYear, UUID plantId, String procedureName) {
+		try {
+
+			String sql = "EXEC " + "[" + procedureName + "]" + " @PlantId = :plantId, @FinancialYear = :aopYear";
+
+			Query query = entityManager.createNativeQuery(sql);
+			query.setParameter("plantId", plantId);
+			query.setParameter("aopYear", aopYear);
+
+			return query.getResultList();
+		} catch (IllegalArgumentException e) {
+			throw new RestInvalidArgumentException("Invalid UUID format for Plant ID", e);
+		} catch (Exception ex) {
+			throw new RuntimeException("Failed to fetch data", ex);
+		}
+	}
+	
 	
 	private double nz(Double val) {
 	    return val == null ? 0.0 : val;

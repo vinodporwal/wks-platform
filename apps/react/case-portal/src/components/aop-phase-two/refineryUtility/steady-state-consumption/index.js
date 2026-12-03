@@ -60,6 +60,7 @@ const SIX_DECIMAL_NORM_TYPES = [
   'Norms proposed for Next FY-Cooling Water',
   'Cooling Water Norms',
 ].map(normalizeKey)
+const TWO_DECIMAL_NORMS_TYPES=['Cat Chem', 'CatChem']
 
 const THREE_DECIMAL_NORM_TYPESDMD = ['Utility Consumption'].map(normalizeKey)
 const THREE_DECIMAL_NORM_TYPESVMD = ['Utility Consumption', 'Utility Specific Consumption(Total) Norms'].map(normalizeKey)
@@ -80,7 +81,8 @@ const SteadyStateConsumption = () => {
 
   const PLANT_ID = plantObject?.id
   const AOP_YEAR = year?.selectedYear
-
+  // calculationObject for conditional calculateDisabled
+  const [calculationObject, setCalculationObject] = useState([])
   const siteName = (siteObject?.name || '').trim().toUpperCase()
   const plantName = (plantObject?.name || '').trim()
   const isDtaUnitPlants = siteName.toLowerCase() === 'dta' &&
@@ -184,6 +186,7 @@ const SteadyStateConsumption = () => {
   const ISDMD_Plants = siteName.toLowerCase() === 'dmd'
   const ISVMD_Plants = siteName.toLowerCase() === 'vmd'
   const ISSMD_Plants = siteName.toLowerCase() === 'smd'
+  const ISMTF_Plants=siteName === 'MTF'
   const ISETP_Plants = (siteName === 'DTA' &&
     (plantName.toLowerCase() === 'etp-hero (ro-2)' ||
       plantName.toLowerCase() === 'etp' ||
@@ -319,10 +322,23 @@ const SteadyStateConsumption = () => {
         }
         return Math.trunc(num).toString()
       }
+      if (ISMTF_Plants) {
+        const typeKeys = [
+          normalizeKey(row?.normParameterTypeName),
+          normalizeKey(row?.normParameterTypeDisplayName),
+        ]
+        const isTwoDecimal = typeKeys.some((k) =>
+          TWO_DECIMAL_NORMS_TYPES.includes(k),
+        )
+        if (isTwoDecimal) {
+          return num.toFixed(2)
+        }
+        return Math.trunc(num).toString()
+      }
 
       return Math.trunc(num).toString()
     },
-    [isDtaCtPlant, isDtapcgCtPlant, isSezpcgCtPlant, isAsuPlant, isFCCTame, ISDMD_Plants, ISSMD_Plants, ISVMD_Plants, isSezCtPlant, isDtaUnitPlants, isC2UnitPlants, ISETP_Plants, isSEZPlnatsUomM3],
+    [isDtaCtPlant, isDtapcgCtPlant, isSezpcgCtPlant, isAsuPlant, isFCCTame, ISDMD_Plants, ISSMD_Plants, ISVMD_Plants, ISMTF_Plants, isSezCtPlant, isDtaUnitPlants, isC2UnitPlants, ISETP_Plants, isSEZPlnatsUomM3],
   )
 
   const MonthDataCell = useCallback(
@@ -534,7 +550,7 @@ const SteadyStateConsumption = () => {
     if (PLANT_ID && AOP_YEAR) {
       fetchData()
     }
-  }, [PLANT_ID, AOP_YEAR, isDtaCtPlant, isDtapcgCtPlant, isSezpcgCtPlant, isAsuPlant, isFCCTame, ISDMD_Plants, ISSMD_Plants, ISVMD_Plants, isSezCtPlant, isDtaUnitPlant, isDtaUnitPlants, isC2UnitPlants, ISETP_Plants, isSEZPlnatsUomM3])
+  }, [PLANT_ID, AOP_YEAR, isDtaCtPlant, isDtapcgCtPlant, isSezpcgCtPlant, isAsuPlant, isFCCTame, ISDMD_Plants, ISSMD_Plants, ISVMD_Plants, ISMTF_Plants, isSezCtPlant, isDtaUnitPlant, isDtaUnitPlants, isC2UnitPlants, ISETP_Plants, isSEZPlnatsUomM3])
 
   const fetchData = async () => {
     setLoading(true)
@@ -545,6 +561,7 @@ const SteadyStateConsumption = () => {
           PLANT_ID,
           AOP_YEAR,
         )
+      setCalculationObject(response?.data?.aopCalculation || [])
       const data = response?.data?.mcuNormsValueDTOList || []
       const formattedData = data?.map((item, index) => ({
         ...item,
@@ -784,6 +801,8 @@ const SteadyStateConsumption = () => {
     showExport: true,
     showImport: true,
     showCalculate: true,
+    calculateDisabled:
+      !calculationObject || Object.keys(calculationObject).length === 0,
     ExcelName: `Steady_State_Consumption_${AOP_YEAR}`,
     showTitleNameBusiness: true,
     showTitle: true,

@@ -883,9 +883,20 @@ const SlowDown = ({ permissions }) => {
             const end = new Date(row.maintEndDateTime)
             if (isNaN(start) || isNaN(end)) continue
 
+            const effectiveEnd =
+              lowerVertName === 'meg' &&
+              end > start &&
+              end.getDate() === 1 &&
+              end.getHours() === 0 &&
+              end.getMinutes() === 0 &&
+              end.getSeconds() === 0 &&
+              end.getMilliseconds() === 0
+                ? new Date(end.getTime() - 1)
+                : end
+
             const isSameMonth =
-              start.getMonth() === end.getMonth() &&
-              start.getFullYear() === end.getFullYear()
+              start.getMonth() === effectiveEnd.getMonth() &&
+              start.getFullYear() === effectiveEnd.getFullYear()
 
             if (!isSameMonth) {
               row.isError = true

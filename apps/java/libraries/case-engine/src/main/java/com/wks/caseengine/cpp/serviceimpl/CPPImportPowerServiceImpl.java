@@ -1853,8 +1853,10 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                     dto.getSenderUtilityId(), dto.getReceiverUtilityId(),
                     dto.getSenderCostCenterId(), dto.getReceiverCostCenterId());
 
+            // NormType_FK_Id = 7 marks CPPNorms rows created for import-power sources
+            // (default SR-mapping flow keeps 6).
             AOPMessageVM srResponse = cppSRMappingService.updateSRMappingsByPlant(
-                    List.of(dto), aopYear);
+                    List.of(dto), aopYear, 7);
             logger.info("[SR Mapping] updateSRMappingsByPlant for import power source - code: {}, message: {}",
                     srResponse.getCode(), srResponse.getMessage());
         } catch (Exception e) {

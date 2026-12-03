@@ -713,6 +713,8 @@ public AOPMessageVM getBusinessDemandMode(String year, UUID plantFKId) {
 		Sites site = siteRepository.findById(plant.getSiteFkId()).get();
 		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
 		boolean showProductionTarget = vertical.getName().equalsIgnoreCase("MEG");
+		boolean pe = vertical.getName().equalsIgnoreCase("PE");
+		boolean lockNonEditable = pe || showProductionTarget;
 		 if(vertical.getName().equalsIgnoreCase("Cracker") && site.getName().equalsIgnoreCase("HMD") ) {  
 			// seperate export method to handle ON/OFF values
 			return exportBusinessDemandV2(year, plantId, isAfterSave, dtoList);
@@ -854,7 +856,7 @@ public AOPMessageVM getBusinessDemandMode(String year, UUID plantFKId) {
 				cell.setCellValue("");
 			}
 
-			if (showProductionTarget) {
+			if (lockNonEditable) {
 				// Month columns (3–14) and Remark (15) remain editable; all others locked
 				if ((col >= 3 && col <= 14) || col == 15) {
 					cell.setCellStyle(unlockedBorderedStyle);
@@ -868,7 +870,7 @@ public AOPMessageVM getBusinessDemandMode(String year, UUID plantFKId) {
 	}
 
 		// Protect the sheet so that locked PT cells become non-editable
-		if (showProductionTarget) {
+		if (lockNonEditable) {
 			sheet.protectSheet("");
 		}
 
