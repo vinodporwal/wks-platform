@@ -96,6 +96,8 @@ public class AOPConsumptionNormServiceImpl implements AOPConsumptionNormService 
 		boolean pcgSSHAndDEA = vertical.getName().equalsIgnoreCase("PCG") && plant.getName().equalsIgnoreCase("SSH_DEA");
 		boolean hasSuperType = pcgSSHAndDEA;
 		Boolean withGrade=false;
+		boolean elastomerHmdpbr3 = vertical.getName().equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("HMD") && plant.getName().equalsIgnoreCase("PBR3");
+		boolean elastomerVmd = vertical.getName().equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("VMD");
 		if(elastomerhmdsbr || pvc) {
 			withGrade=true;
 		}
@@ -180,7 +182,7 @@ public class AOPConsumptionNormServiceImpl implements AOPConsumptionNormService 
 					if(staple || filament){
 					dto.setSapCode(row[25] != null ? row[25].toString() : "");
 					}
-					if(vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("PTA") || vertical.getName().equalsIgnoreCase("Chemical")) {
+					if(vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("PTA") || vertical.getName().equalsIgnoreCase("Chemical") || elastomerHmdpbr3 || elastomerVmd) {
 						dto.setWtAverage(row[25] != null ? Double.parseDouble(row[25].toString()) : null);
 						
 					}
