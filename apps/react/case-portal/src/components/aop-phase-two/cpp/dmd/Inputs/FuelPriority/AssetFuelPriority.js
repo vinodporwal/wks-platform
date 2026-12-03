@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useRef } from 'react'
 import { Box } from '@mui/material'
 import { generateHeaderNames } from 'components/aop-phase-two/common/utilities/generateHeaders'
 import { useSelector } from 'react-redux'
@@ -52,6 +52,32 @@ const MONTH_BASE_COLUMN_CONFIG = {
   editable: true,
   widthT: 150,
   minWidth: 150,
+}
+
+const APPLY_APR_FIELD = 'applyAprToAll'
+
+const capField = (field) => field.charAt(0).toUpperCase() + field.slice(1)
+
+// All non-APR fuel cell fields (11 months x 3 priorities = 33 fields)
+const NON_APR_FUEL_NAME_FIELDS = MONTH_FIELDS.filter((mon) => mon !== 'apr')
+  .map((mon) =>
+    FUEL_PRIORITY_FIELDS.map(({ field }) => `${mon}${capField(field)}FuelName`),
+  )
+  .flat()
+
+// Copy APR's primary/secondary/tertiary fuels (UUID + display label) into
+// every other month. `source` must contain apr* and apr*FuelName fields.
+const buildAprCopiedUpdates = (source) => {
+  const updates = {}
+  MONTH_FIELDS.forEach((mon) => {
+    if (mon === 'apr') return
+    FUEL_PRIORITY_FIELDS.forEach(({ field }) => {
+      const suffix = capField(field)
+      updates[`${mon}${suffix}`] = source[`apr${suffix}`]
+      updates[`${mon}${suffix}FuelName`] = source[`apr${suffix}FuelName`]
+    })
+  })
+  return updates
 }
 
 const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
@@ -130,6 +156,14 @@ const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
       // Monthly columns — Apr → Mar (generated, no duplication)
       ...MONTH_COLUMNS,
       {
+        field: APPLY_APR_FIELD,
+        title: 'Apply Apr to All',
+        type: 'checkbox',
+        editable: true,
+        widthT: 150,
+        minWidth: 150,
+      },
+      {
         field: 'remarks',
         title: 'Remarks',
         widthT: 250,
@@ -145,6 +179,9 @@ const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
 
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
+  // Snapshots of non-APR month fuels taken when "Apply Apr to All" is checked,
+  // restored on uncheck. Kept outside rows so they are never sent to the API.
+  const aprSnapshots = useRef({})
 
   const fetchAssetPriorityData = useCallback(async () => {
     setLoading(true)
@@ -176,6 +213,7 @@ const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
           ...row,
           id: row.id || index + 1,
           remarks: row.remarks || '',
+          [APPLY_APR_FIELD]: row[APPLY_APR_FIELD] || false,
         }
         MONTH_FIELDS.forEach((mon) => {
           FUEL_PRIORITY_FIELDS.forEach(({ field }) => {
@@ -197,6 +235,7 @@ const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
 
       setRows(rowsWithEditableFlag)
       setOriginalRows(rowsWithEditableFlag)
+      aprSnapshots.current = {}
     } catch (error) {
       console.error('Error fetching asset fuel priority data:', error)
       setSnackbarOpen(true)
@@ -322,6 +361,9 @@ const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
             delete cleanedItem[fuelNameField]
           })
         })
+        // UI-only fields — never sent to the backend
+        delete cleanedItem[APPLY_APR_FIELD]
+        delete cleanedItem.nonEditableFields
         return cleanedItem
       })
 
@@ -351,16 +393,74 @@ const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
   // field is the FuelName field (e.g. aprPrimaryFuelName)
   // Store label in FuelName field for display, UUID in the original field for saving
   const handleCustomItemChange = useCallback(({ dataItem, field, value }) => {
+    // "Apply Apr to All" checkbox — copy APR fuels to the other 11 months
+    if (field === APPLY_APR_FIELD) {
+      const updates = { [field]: value }
+      if (value) {
+        // Snapshot current non-APR values once so uncheck can restore them
+        if (!aprSnapshots.current[dataItem.id]) {
+          const snapshot = {}
+          NON_APR_FUEL_NAME_FIELDS.forEach((f) => {
+            snapshot[f] = dataItem[f]
+          })
+          MONTH_FIELDS.filter((mon) => mon !== 'apr').forEach((mon) => {
+            FUEL_PRIORITY_FIELDS.forEach(({ field: pf }) => {
+              const suffix = capField(pf)
+              snapshot[`${mon}${suffix}`] = dataItem[`${mon}${suffix}`]
+            })
+          })
+          aprSnapshots.current[dataItem.id] = snapshot
+        }
+        Object.assign(updates, buildAprCopiedUpdates(dataItem))
+        // Lock non-APR fuel cells while the flag is checked
+        updates.nonEditableFields = NON_APR_FUEL_NAME_FIELDS
+      } else {
+        const snapshot = aprSnapshots.current[dataItem.id]
+        if (snapshot) {
+          Object.assign(updates, snapshot)
+          delete aprSnapshots.current[dataItem.id]
+        }
+        updates.nonEditableFields = undefined
+      }
+
+      const applyToRow = (row) =>
+        row.id === dataItem.id ? { ...row, ...updates, inEdit: true } : row
+      setRows((prev) => prev.map(applyToRow))
+      setModifiedCells((prev) => ({
+        ...prev,
+        [dataItem.id]: {
+          ...prev[dataItem.id],
+          ...dataItem,
+          ...updates,
+          inEdit: true,
+        },
+      }))
+      return
+    }
+
     const updates = { [field]: value }
     // If field ends with FuelName, also update the UUID field
     if (field.endsWith('FuelName')) {
       const uuidField = field.replace('FuelName', '')
+      let uuidValue = null
+      let labelValue = ''
       if (value && typeof value === 'object' && value.value) {
-        updates[uuidField] = value.value // UUID for saving
-        updates[field] = value.label // name for display
-      } else {
-        updates[uuidField] = null
-        updates[field] = ''
+        uuidValue = value.value // UUID for saving
+        labelValue = value.label // name for display
+      }
+      updates[uuidField] = uuidValue
+      updates[field] = labelValue
+
+      // While "Apply Apr to All" is checked, an APR edit propagates the same
+      // fuel to that priority in every other month
+      const aprMatch = field.match(/^apr(Primary|Secondary|Tertiary)FuelName$/)
+      if (aprMatch && dataItem[APPLY_APR_FIELD]) {
+        const suffix = aprMatch[1]
+        MONTH_FIELDS.forEach((mon) => {
+          if (mon === 'apr') return
+          updates[`${mon}${suffix}`] = uuidValue
+          updates[`${mon}${suffix}FuelName`] = labelValue
+        })
       }
     }
 
