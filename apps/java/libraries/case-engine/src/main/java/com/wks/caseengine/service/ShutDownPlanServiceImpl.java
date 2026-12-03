@@ -3557,8 +3557,11 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	public void deleteShutPlanData(UUID plantMaintenanceTransactionId, UUID plantId) {
 		try {
 			Plants plant = plantsRepository.findById((plantId)).orElseThrow();
-			
 			Sites site = siteRepository.findById(plant.getSiteFkId()).orElseThrow();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).orElseThrow();
+
+			boolean elastomerHmdSbr = vertical.getName().equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("HMD") && plant.getName().equalsIgnoreCase("SBR");
+
 			Optional<PlantMaintenanceTransaction> plantMaintenanceTransactionOpt = plantMaintenanceTransactionRepository
 					.findById(plantMaintenanceTransactionId);
 			// Delete dependent NormAttributeTransactions first
@@ -3590,11 +3593,20 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 				Long count = plantMaintenanceTransactionRepository.countByPlantAndMonth(plantId, month, "Shutdown",
 						year);
 				if (count == 1) {
+					if(elastomerHmdSbr) { 
+						List<GradeShutdownNormsValue> shutdownNormsValues = gradeShutdownNormsValueRepository
+						.findByPlantFkIdAndFinancialYear(plantId, plantMaintenanceTransaction.getAuditYear());
+				        for (GradeShutdownNormsValue shutdownNormsValue : shutdownNormsValues) {
+					    setMonthShutdown(month, shutdownNormsValue);
+			            	}
+					}
+					else {
 					List<ShutdownNormsValue> shutdownNormsValues = shutdownNormsRepository
 							.findByPlantFkIdAndFinancialYear(plantId, plantMaintenanceTransaction.getAuditYear());
 					for (ShutdownNormsValue shutdownNormsValue : shutdownNormsValues) {
 						setMonthShutdown(month, shutdownNormsValue);
 					}
+			     	}
 				}
 			}
 			if ("VCM".equalsIgnoreCase(verticalName))  {
