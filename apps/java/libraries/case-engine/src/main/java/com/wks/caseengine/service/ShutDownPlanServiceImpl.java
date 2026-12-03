@@ -4056,6 +4056,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 		boolean aromatics = verticalName.equalsIgnoreCase("Aromatics");
 		boolean pta = verticalName.equalsIgnoreCase("PTA");
 		boolean monthDropdown= (verticalName.equalsIgnoreCase("PP") && (site.getName().equalsIgnoreCase("HMD") || site.getName().equalsIgnoreCase("SEZ") || site.getName().equalsIgnoreCase("DTA")));
+		boolean elastomerHmdSbr = verticalName.equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("HMD") && plant.getName().equalsIgnoreCase("SBR");
 		//boolean gasifier=  verticalName.equalsIgnoreCase("PCG") && (site.getName().equalsIgnoreCase("DTA") || site.getName().equalsIgnoreCase("SEZ"))  && (plant.getName().equalsIgnoreCase("GASIFIER") || plant.getName().equalsIgnoreCase("SRU"));
 		List<ShutDownPlanDTO> failedList = new ArrayList<ShutDownPlanDTO>();
 		List<String> items = List.of(
@@ -4387,12 +4388,22 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 									Long count = plantMaintenanceTransactionRepository.countByPlantAndMonth(plantId,
 											month, "Shutdown", year);
 									if (count == 1) {
+										if(elastomerHmdSbr) { 
+											List<GradeShutdownNormsValue> shutdownNormsValues = gradeShutdownNormsValueRepository
+											.findByPlantFkIdAndFinancialYear(plantId,
+													plantMaintenanceTransaction.getAuditYear());
+									for (GradeShutdownNormsValue shutdownNormsValue : shutdownNormsValues) {
+										setMonthShutdown(month, shutdownNormsValue);
+									}
+										}
+										else {
 										List<ShutdownNormsValue> shutdownNormsValues = shutdownNormsRepository
 												.findByPlantFkIdAndFinancialYear(plantId,
 														plantMaintenanceTransaction.getAuditYear());
 										for (ShutdownNormsValue shutdownNormsValue : shutdownNormsValues) {
 											setMonthShutdown(month, shutdownNormsValue);
 										}
+									}
 									}
 								}
 							}
