@@ -319,7 +319,7 @@ const NormsHistorianBasis = () => {
           },
         ]
 
-  if (lowerVertName != 'meg') {
+  if (lowerVertName != 'meg' || lowerVertName === 'meg') {
     return <NormsHistorianBasisPe />
   } else
     return (

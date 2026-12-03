@@ -32,6 +32,7 @@ const PriceGrid = () => {
 
   const PLANT_ID = plantObject?.id
   const IS_JMD = siteObject?.name?.toLowerCase() == 'jmd'
+  const SITE_NAME = siteObject?.name
 
   const AOP_YEAR = year?.selectedYear
   const EXCEL_NAME = generateExcelName(dataGridStore, 'Prices')
@@ -304,7 +305,7 @@ const PriceGrid = () => {
         }, 0)
 
         const isNonEditable =
-          item.accountName === 'Raw Material' ||
+          (IS_JMD && item.accountName === 'Raw Material') ||
           item.accountName === 'Electricity Duty (Variable) on Power Generated' ||
           item.accountName === 'Renewable Power Purchases Obligation' 
 
@@ -327,7 +328,7 @@ const PriceGrid = () => {
     } finally {
       setLoading(false)
     }
-  }, [keycloak, PLANT_ID_LIST, AOP_YEAR])
+  }, [keycloak, PLANT_ID_LIST, AOP_YEAR, IS_JMD])
 
   useDebounce(
     () => {
@@ -433,6 +434,7 @@ const PriceGrid = () => {
         PLANT_ID_LIST,
         AOP_YEAR,
         payload,
+        SITE_NAME,
       )
 
       setModifiedCells({})
@@ -464,6 +466,7 @@ const PriceGrid = () => {
         keycloak,
         PLANT_ID_LIST,
         AOP_YEAR,
+        SITE_NAME,
       )
 
       if (response?.code === 200) {
@@ -526,6 +529,7 @@ const PriceGrid = () => {
         PLANT_ID_LIST,
         AOP_YEAR,
         EXCEL_NAME,
+        SITE_NAME,
       )
       setSnackbarOpen(true)
       setSnackbarData({

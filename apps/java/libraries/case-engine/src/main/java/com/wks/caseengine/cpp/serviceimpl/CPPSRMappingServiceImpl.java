@@ -37,6 +37,7 @@ import com.wks.caseengine.cpp.dto.SRMappingQtyDTO;
 import com.wks.caseengine.cpp.dto.norm.NormParameterDTO;
 import com.wks.caseengine.cpp.entity.CPPSRMapping;
 import com.wks.caseengine.cpp.repository.CPPSRMappingRepository;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.cpp.service.CPPSRMappingService;
 import com.wks.caseengine.cpp.utility.ExcelCells;
 import com.wks.caseengine.cpp.utility.ExcelColumns;
@@ -72,6 +73,9 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
 
     @Autowired
     private AopCalculationRepository aopCalculationRepository;
+
+    @Autowired
+    private CPPCarryForwardService carryForwardService;
 
     public CPPSRMappingServiceImpl(CPPSRMappingRepository repository) {
         this.repository = repository;
@@ -338,18 +342,17 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
         logger.info("getSRMappingByPlant: plantIds={}, financialYear={}", plantIds, financialYear);
         AOPMessageVM response = new AOPMessageVM();
         try {
-            SimpleJdbcCall jdbcCall = new SimpleJdbcCall(db1JdbcTemplate)
-                    .withProcedureName("CPP_GetSRMappingByPlant");
+            List<Map<String, Object>> rows = fetchSRMappingRows(plantIds, financialYear);
 
-            MapSqlParameterSource params = new MapSqlParameterSource()
-                    .addValue("PlantIds",      plantIds)
-                    .addValue("FinancialYear", financialYear);
-
-            Map<String, Object> result = jdbcCall.execute(params);
-
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> rows =
-                    (List<Map<String, Object>>) result.get("#result-set-1");
+            // No data for the requested year — try carry-forward from the
+            // previous financial year once, then retry the fetch once.
+            // Only attempted when the caller supplies a financialYear.
+            if ((rows == null || rows.isEmpty())
+                    && financialYear != null && !financialYear.isBlank()) {
+                logger.info("getSRMappingByPlant: no data for year {}; attempting carry-forward", financialYear);
+                carryForwardService.ensureYearData(parsePlantIds(plantIds), financialYear);
+                rows = fetchSRMappingRows(plantIds, financialYear);
+            }
 
             List<SRMappingDTO> data = new ArrayList<>();
             if (rows != null) {
@@ -397,6 +400,39 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
             response.setMessage("Error: " + e.getMessage());
         }
         return response;
+    }
+
+    /**
+     * Executes dbo.CPP_GetSRMappingByPlant and returns the raw result-set rows.
+     * Returns null on SP failure so callers can retry after carry-forward.
+     */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> fetchSRMappingRows(String plantIds, String financialYear) {
+        SimpleJdbcCall jdbcCall = new SimpleJdbcCall(db1JdbcTemplate)
+                .withProcedureName("CPP_GetSRMappingByPlant");
+
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("PlantIds",      plantIds)
+                .addValue("FinancialYear", financialYear);
+
+        Map<String, Object> result = jdbcCall.execute(params);
+        return (List<Map<String, Object>>) result.get("#result-set-1");
+    }
+
+    /** Parses a comma-separated plant ID string into UUIDs, skipping invalid entries. */
+    private List<UUID> parsePlantIds(String plantIds) {
+        List<UUID> ids = new ArrayList<>();
+        if (plantIds == null || plantIds.isBlank()) {
+            return ids;
+        }
+        for (String part : plantIds.split(",")) {
+            try {
+                ids.add(UUID.fromString(part.trim()));
+            } catch (Exception ignored) {
+                // skip malformed ids
+            }
+        }
+        return ids;
     }
 
     // ── Export SR Mapping by Plant ────────────────────────────────────────────

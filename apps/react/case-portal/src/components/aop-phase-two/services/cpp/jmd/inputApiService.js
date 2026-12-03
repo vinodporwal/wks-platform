@@ -1933,10 +1933,13 @@ async function getPricesData(keycloak, plantIds, aopYear) {
   }
 }
 
-// POST /task/jmd/cpp-norm-prices?plantIds=...&aopYear=...
-async function savePricesData(keycloak, plantIds, aopYear, payload) {
+// POST /task/jmd/cpp-norm-prices?plantIds=...&aopYear=...&site=...
+async function savePricesData(keycloak, plantIds, aopYear, payload, site) {
   const plantIdArray = Array.isArray(plantIds) ? plantIds : [plantIds]
-  const url = `${Config.CaseEngineUrl}/task/jmd/cpp-norm-prices?plantIds=${plantIdArray.join(',')}&aopYear=${aopYear}`
+  let url = `${Config.CaseEngineUrl}/task/jmd/cpp-norm-prices?plantIds=${plantIdArray.join(',')}&aopYear=${aopYear}`
+  if (site) {
+    url += `&site=${encodeURIComponent(site)}`
+  }
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -1956,19 +1959,23 @@ async function savePricesData(keycloak, plantIds, aopYear, payload) {
   }
 }
 
-// GET /task/jmd/cpp-norm-prices/export?plantIds=...&aopYear=...
-async function exportPricesExcel(keycloak, plantIds, aopYear, EXCEL_NAME) {
+// GET /task/jmd/cpp-norm-prices/export?plantIds=...&aopYear=...&site=...
+async function exportPricesExcel(keycloak, plantIds, aopYear, EXCEL_NAME, site) {
   const plantIdArray = Array.isArray(plantIds) ? plantIds : [plantIds]
   return exportExcelData(keycloak, {
     endpoint: 'jmd/cpp-norm-prices/export',
-    queryParams: { plantIds: plantIdArray.join(','), aopYear },
+    queryParams: {
+      plantIds: plantIdArray.join(','),
+      aopYear,
+      ...(site ? { site } : {}),
+    },
     fileName: EXCEL_NAME,
     method: 'GET',
   })
 }
 
-// POST /task/jmd/cpp-norm-prices/import?plantIds=...&aopYear=... (multipart)
-async function savePricesExcel(file, keycloak, plantIds, aopYear) {
+// POST /task/jmd/cpp-norm-prices/import?plantIds=...&aopYear=...&site=... (multipart)
+async function savePricesExcel(file, keycloak, plantIds, aopYear, site) {
   const plantIdArray = Array.isArray(plantIds) ? plantIds : [plantIds]
   return saveExcelData(
     file,
@@ -1979,6 +1986,7 @@ async function savePricesExcel(file, keycloak, plantIds, aopYear) {
     {
       plantIds: plantIdArray.join(','),
       aopYear,
+      ...(site ? { site } : {}),
     },
   )
 }

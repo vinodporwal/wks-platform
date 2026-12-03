@@ -72,10 +72,18 @@ const resolveValueFormat = (dependantAttributeConfig, fallbackDecimals = 5) => {
     const trimmed = dependantAttributeConfig.trim()
     if (!trimmed) return fallbackDecimals
 
-    const match = trimmed.match(/["']?ValueFormat["']?\s*:\s*["']?(\d+)["']?/i)
+    const match = trimmed.match(/["']?\bValueFormat\b["']?\s*:\s*["']?(\d+)["']?/i)
     if (match) {
       const parsed = parseInt(match[1], 10)
-      if (!isNaN(parsed)) return parsed
+      if (!isNaN(parsed)) return Math.max(0, Math.min(parsed, 20))
+    }
+    return fallbackDecimals
+  }
+
+  if (Array.isArray(dependantAttributeConfig)) {
+    for (const item of dependantAttributeConfig) {
+      const resolved = resolveValueFormat(item, null)
+      if (resolved !== null) return resolved
     }
     return fallbackDecimals
   }
@@ -85,7 +93,7 @@ const resolveValueFormat = (dependantAttributeConfig, fallbackDecimals = 5) => {
       dependantAttributeConfig.ValueFormat ?? dependantAttributeConfig.valueFormat
     if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
       const parsed = Number(rawVal)
-      if (!isNaN(parsed)) return parsed
+      if (!isNaN(parsed)) return Math.max(0, Math.min(Math.trunc(parsed), 20))
     }
   }
 
@@ -233,7 +241,6 @@ const ISETP_Plants=(siteName === 'DTA' &&
 
       const dynamicDecimals = resolveValueFormat(
         row?.dependantAttributeConfig ?? row?.dependentAttributeConfig,
-        null,
       )
       if (dynamicDecimals !== null) {
         return num.toFixed(dynamicDecimals)
