@@ -2,6 +2,7 @@ import productionColDefs from '../../../assets/kendo_consumption_aop.json'
 import productionColDefsElastomerJmd from '../../../assets/kendo_consumption_aop_elastomerJmd.json'
 import productionColDefsElastomer from '../../../assets/kendo_consumption_aop_elastomer.json'
 import productionColDefsElastomerHmdSbr from '../../../assets/kendo_consumption_aop_elastomer_sbr.json'
+import productionColDefsElastomerVmdHmd from '../../../assets/kendo_consumption_aop_elastomer_vmd_hmd.json'
 import productionColDefs1 from '../../../assets/kendo_consumption_aop_cracker.json'
 import productionColCrackerC2Defs from '../../../assets/kendo_consumption_aop_cracker_c2.json'
 import productionColDefsVcm from '../../../assets/kendo_consumption_aop_vcm.json'
@@ -36,6 +37,12 @@ const getEnhancedColDefs = ({
     lowerPlantName === 'sbr'
   ) {
     colDefs = productionColDefsElastomerHmdSbr
+  } else if (
+    lowerVertName === 'elastomer' &&
+    (lowerSiteName === 'vmd' ||
+      (lowerSiteName === 'hmd' && lowerPlantName !== 'sbr'))
+  ) {
+    colDefs = productionColDefsElastomerVmdHmd
   } else if (
     lowerVertName === 'elastomer' &&
     !(

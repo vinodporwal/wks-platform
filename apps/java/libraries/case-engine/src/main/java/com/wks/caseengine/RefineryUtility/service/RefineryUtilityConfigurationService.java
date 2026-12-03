@@ -35,7 +35,7 @@ public interface RefineryUtilityConfigurationService {
     public List<CommoditySelectionDTO> saveCommodityChemicalsData(String year, String plantFKId, List<CommoditySelectionDTO> commoditySelectionDTOList);
     public AOPMessageVM getPlantOwnerDropdown(String plantFKId);
     public AOPMessageVM getSelectedPlantOwner(String plantFKId);
-    public List<SelectedPlantOwnerDTO> saveSelectedPlantOwner(String plantFKId, List<SelectedPlantOwnerDTO> dtoList);
+    public List<SelectedPlantOwnerDTO> saveSelectedPlantOwner(String plantFKId, String year, List<SelectedPlantOwnerDTO> dtoList);
     public AOPMessageVM getConsumerDemandData(String year, String plantFKId);
     public List<ConsumerDemandDTO> saveConsumerDemandData(String year, String plantFKId, List<ConsumerDemandDTO> consumerDemandDTOList);
     public AOPMessageVM getTreatmentVendorConsumption(String year, String plantFKId);

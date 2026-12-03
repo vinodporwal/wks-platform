@@ -52,9 +52,10 @@ public class JMDCPPNormPricesController {
     public ResponseEntity<?> saveOrUpdateCPPNormPrices(
             @RequestParam List<UUID> plantIds,
             @RequestParam String aopYear,
+            @RequestParam(required = false) String site,
             @RequestBody List<JMDCPPNormPricesRequestDTO> payload) {
-        logger.info("[POST /jmd/cpp-norm-prices] plantIds: {}, aopYear: {}, records: {}",
-                plantIds, aopYear, payload != null ? payload.size() : 0);
+        logger.info("[POST /jmd/cpp-norm-prices] plantIds: {}, aopYear: {}, site: {}, records: {}",
+                plantIds, aopYear, site, payload != null ? payload.size() : 0);
         try {
             if (payload == null || payload.isEmpty()) {
                 AOPMessageVM errorResponse = new AOPMessageVM();
@@ -63,7 +64,7 @@ public class JMDCPPNormPricesController {
                 return ResponseEntity.badRequest().body(errorResponse);
             }
 
-            AOPMessageVM response = jmdCppNormPricesService.saveOrUpdateCPPNormPrices(plantIds, aopYear, payload);
+            AOPMessageVM response = jmdCppNormPricesService.saveOrUpdateCPPNormPrices(plantIds, aopYear, payload, site);
 
             if (response.getCode() == 200 || response.getCode() == 207) {
                 return ResponseEntity.ok(response);
@@ -83,10 +84,11 @@ public class JMDCPPNormPricesController {
     @GetMapping("/jmd/cpp-norm-prices/export")
     public ResponseEntity<byte[]> exportCPPNormPrices(
             @RequestParam List<UUID> plantIds,
-            @RequestParam String aopYear) {
-        logger.info("[GET /jmd/cpp-norm-prices/export] plantIds: {}, aopYear: {}", plantIds, aopYear);
+            @RequestParam String aopYear,
+            @RequestParam(required = false) String site) {
+        logger.info("[GET /jmd/cpp-norm-prices/export] plantIds: {}, aopYear: {}, site: {}", plantIds, aopYear, site);
         try {
-            byte[] excelData = jmdCppNormPricesService.exportCPPNormPrices(plantIds, aopYear);
+            byte[] excelData = jmdCppNormPricesService.exportCPPNormPrices(plantIds, aopYear, site);
 
             if (excelData == null) {
                 logger.error("[GET /jmd/cpp-norm-prices/export] Failed to generate Excel file");
@@ -111,9 +113,10 @@ public class JMDCPPNormPricesController {
     public ResponseEntity<AOPMessageVM> importCPPNormPrices(
             @RequestParam List<UUID> plantIds,
             @RequestParam String aopYear,
+            @RequestParam(required = false) String site,
             @RequestParam("file") MultipartFile file) {
-        logger.info("[POST /jmd/cpp-norm-prices/import] plantIds: {}, aopYear: {}, file: {}",
-                plantIds, aopYear, file.getOriginalFilename());
+        logger.info("[POST /jmd/cpp-norm-prices/import] plantIds: {}, aopYear: {}, site: {}, file: {}",
+                plantIds, aopYear, site, file.getOriginalFilename());
 
         if (file == null || file.isEmpty()) {
             AOPMessageVM errorResponse = new AOPMessageVM();
@@ -123,7 +126,7 @@ public class JMDCPPNormPricesController {
         }
 
         try {
-            AOPMessageVM result = jmdCppNormPricesService.importExcel(plantIds, aopYear, file);
+            AOPMessageVM result = jmdCppNormPricesService.importExcel(plantIds, aopYear, file, site);
             return ResponseEntity.ok(result);
         } catch (IOException e) {
             logger.error("[POST /jmd/cpp-norm-prices/import] Error importing CPP Norm Prices", e);

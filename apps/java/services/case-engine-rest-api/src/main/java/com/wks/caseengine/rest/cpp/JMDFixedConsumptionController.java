@@ -283,6 +283,38 @@ public class JMDFixedConsumptionController {
     }
 
     // ========================================
+    // PLANT GROUP OPTIONS ENDPOINT (dropdowns)
+    // ========================================
+
+    /**
+     * GET /task/cpp/plant-options
+     *
+     * Generic endpoint (reusable across screens): returns the
+     * CPPPlantFuelSourceMapping plant cluster for the selected CPP plant
+     * along with the cost centers and utility norm parameters belonging to
+     * those plants — used for cross-plant sender/receiver selection.
+     *
+     * @param plantId              CPP Plant GUID
+     * @param includeProcessPlants Optional. true = also include plants from
+     *                             CPPProcessPlantsMapping; false (default) =
+     *                             Plants.SourceName matches only.
+     */
+    @GetMapping("/cpp/plant-options")
+    public AOPMessageVM getPlantOptions(
+            @RequestParam String plantId,
+            @RequestParam(required = false, defaultValue = "false") boolean includeProcessPlants) {
+        logger.info("[GET /cpp/plant-options] Request received - plantId: {}, includeProcessPlants: {}",
+                plantId, includeProcessPlants);
+
+        AOPMessageVM response = jmdFixedConsumptionService.getPlantOptions(plantId, includeProcessPlants);
+
+        logger.info("[GET /cpp/plant-options] Response - code: {}, message: {}",
+                response.getCode(), response.getMessage());
+
+        return response;
+    }
+
+    // ========================================
     // DELETE FIXED CONSUMPTION ROW ENDPOINT
     // ========================================
 

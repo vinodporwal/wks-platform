@@ -21,6 +21,7 @@ import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.ParameterMode;
@@ -75,6 +76,10 @@ public class NormBasisServiceImpl implements NormBasisService {
 
     @PersistenceContext
 	private EntityManager entityManager;
+
+    @Autowired
+    private AOPCalculationUtility aopCalculationUtility;
+
 
     @Override
     public List<NormBasisDTO> getAllNormBasis(UUID plantId, String aopYear) {
@@ -369,6 +374,11 @@ public List<NormBasisDTO> getPIMSThroughput(UUID plantId, String aopYear) {
 @Override
 public void updatePimsThroughput(List<NormBasisDTO> normBasisDTOs, UUID plantId, String aopYear, UUID siteId, String periodFrom, String periodTo) {
    
+    Plants plant = plantsRepository.findById(plantId).get();
+    Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
+    boolean refineryUtility = vertical.getName().equalsIgnoreCase("Refinery Utility");
+
     List<Object[]> updates = new ArrayList<>();
 
     for(NormBasisDTO normBasisDTO : normBasisDTOs) {
@@ -378,6 +388,12 @@ public void updatePimsThroughput(List<NormBasisDTO> normBasisDTOs, UUID plantId,
     if(updates.size() > 0) {
         String sql = "update NormAttributeTransactions set AttributeValue = ?, Remarks = ? where Id = ?";
         jdbcTemplate.batchUpdate(sql, updates);
+    }
+
+    if(refineryUtility) {
+    String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+    aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
+
     }
 
 }

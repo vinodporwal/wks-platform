@@ -62,6 +62,7 @@ const mapCostCenters = (data) =>
     label: cc.costCenterName || '',
     code: cc.costCenterCode || '',
     cppPlantFkId: cc.cppPlantFkId || '',
+    plantName: cc.cppPlantName || '',
   }))
 
 const AddFixedConsumptionDialogJMD = ({
@@ -79,19 +80,9 @@ const AddFixedConsumptionDialogJMD = ({
   const [submitError, setSubmitError] = useState('')
 
   const [plantsDropdown, setPlantsDropdown] = useState([])
-  const [parentCostCentersDropdown, setParentCostCentersDropdown] = useState([])
-  const [senderCostCentersDropdown, setSenderCostCentersDropdown] = useState([])
-  const [receiverCostCentersDropdown, setReceiverCostCentersDropdown] =
-    useState([])
+  const [costCentersDropdown, setCostCentersDropdown] = useState([])
   const [allUtilities, setAllUtilities] = useState([])
-  const [loadingPlants, setLoadingPlants] = useState(false)
-  const [loadingParentCostCenters, setLoadingParentCostCenters] =
-    useState(false)
-  const [loadingSenderCostCenters, setLoadingSenderCostCenters] =
-    useState(false)
-  const [loadingReceiverCostCenters, setLoadingReceiverCostCenters] =
-    useState(false)
-  const [loadingUtilities, setLoadingUtilities] = useState(false)
+  const [loadingOptions, setLoadingOptions] = useState(false)
 
   const {
     jmdSelectedPlants,
@@ -184,12 +175,13 @@ const AddFixedConsumptionDialogJMD = ({
     [isEditMode],
   )
 
-  // Sender cost center options: CPP plant cost centers + sender plant cost centers
+  // Sender/Receiver cost center options: cost centers of every plant in the
+  // CPPPlantFuelSourceMapping cluster (cross-plant selection).
   const senderCostCenterOptions = useMemo(
     () =>
       mergeCostCenterOptions(
-        parentCostCentersDropdown,
-        senderCostCentersDropdown,
+        costCentersDropdown,
+        [],
         editRowData,
         {
           idField: 'costCenterId',
@@ -197,20 +189,14 @@ const AddFixedConsumptionDialogJMD = ({
           codeField: 'costCenterCode',
         },
       ),
-    [
-      parentCostCentersDropdown,
-      senderCostCentersDropdown,
-      mergeCostCenterOptions,
-      editRowData,
-    ],
+    [costCentersDropdown, mergeCostCenterOptions, editRowData],
   )
 
-  // Receiver cost center options: CPP plant cost centers + receiver plant cost centers
   const receiverCostCenterOptions = useMemo(
     () =>
       mergeCostCenterOptions(
-        parentCostCentersDropdown,
-        receiverCostCentersDropdown,
+        costCentersDropdown,
+        [],
         editRowData,
         {
           idField: 'receiverCostCenterId',
@@ -218,12 +204,7 @@ const AddFixedConsumptionDialogJMD = ({
           codeField: 'receiverCostCenterCode',
         },
       ),
-    [
-      parentCostCentersDropdown,
-      receiverCostCentersDropdown,
-      mergeCostCenterOptions,
-      editRowData,
-    ],
+    [costCentersDropdown, mergeCostCenterOptions, editRowData],
   )
 
   // Sender Material options: norm parameters belonging to the sender plant
@@ -271,9 +252,7 @@ const AddFixedConsumptionDialogJMD = ({
       } else {
         setFormData(INITIAL_FORM_DATA)
         setPlantsDropdown([])
-        setParentCostCentersDropdown([])
-        setSenderCostCentersDropdown([])
-        setReceiverCostCentersDropdown([])
+        setCostCentersDropdown([])
         setAllUtilities([])
       }
       setFormError(INITIAL_FORM_ERROR)
@@ -282,77 +261,39 @@ const AddFixedConsumptionDialogJMD = ({
     }
   }, [open, editRowData])
 
-  const fetchPlants = useCallback(
+  // Fetch the CPPPlantFuelSourceMapping plant cluster for the selected CPP
+  // plant plus the cost centers and norm parameters of every plant in it —
+  // one call powers the Sender/Receiver Plant and both Cost Center dropdowns
+  // (cross-plant selection, e.g. DTA <-> {C2, DTA-PCG}).
+  const fetchPlantOptions = useCallback(
     async (parentPlantId) => {
       if (!parentPlantId) {
         setPlantsDropdown([])
-        return
-      }
-
-      setLoadingPlants(true)
-      try {
-        const plantsResponse =
-          await UtilityPlantApiServiceV2.getSRMappingPlants(keycloak, [
-            parentPlantId,
-          ])
-        const plantsData = plantsResponse?.data || []
-        const plantsOptions = plantsData.map((plant) => ({
-          value: plant.plantId,
-          label: plant.plantName || plant.plantCode || 'Unknown Plant',
-          code: plant.plantCode || '',
-        }))
-        setPlantsDropdown(plantsOptions)
-      } catch (error) {
-        console.error('Error fetching plants:', error)
-        setPlantsDropdown([])
-      } finally {
-        setLoadingPlants(false)
-      }
-    },
-    [keycloak],
-  )
-
-  const fetchCostCenters = useCallback(
-    async (plantId, setter, setLoading) => {
-      if (!plantId) {
-        setter([])
-        return
-      }
-      setLoading(true)
-      try {
-        const response = await UtilityPlantApiServiceV2.getSRMappingCostCenters(
-          keycloak,
-          [plantId],
-        )
-        setter(mapCostCenters(response?.data))
-      } catch (error) {
-        console.error('Error fetching cost centers:', error)
-        setter([])
-      } finally {
-        setLoading(false)
-      }
-    },
-    [keycloak],
-  )
-
-  // Fetch norm parameters (sender material source) when CPP plant changes.
-  // API uses parentPlantId as sourceName to get all norm parameters for all
-  // plants under that source; sender material is filtered by sender plant.
-  const fetchUtilities = useCallback(
-    async (parentPlantId) => {
-      if (!parentPlantId) {
+        setCostCentersDropdown([])
         setAllUtilities([])
         return
       }
 
-      setLoadingUtilities(true)
+      setLoadingOptions(true)
       try {
-        const response = await UtilityPlantApiServiceV2.getNormParameters(
-          keycloak,
-          parentPlantId,
-        )
-        const data = response?.data || []
-        const utilityOptions = data.map((np) => ({
+        const response =
+          await UtilityPlantApiServiceV2.getFixedConsumptionPlantOptions(
+            keycloak,
+            parentPlantId,
+          )
+        const data = response?.data || {}
+
+        const plantsOptions = (data.plants || []).map((plant) => ({
+          value: plant.plantId,
+          label: plant.plantName || plant.plantCode || 'Unknown Plant',
+          code: plant.plantCode || '',
+          mainPlantName: plant.mainPlantName || '',
+        }))
+        setPlantsDropdown(plantsOptions)
+
+        setCostCentersDropdown(mapCostCenters(data.costCenters))
+
+        const utilityOptions = (data.normParameters || []).map((np) => ({
           value: np.id || np.displayName || np.name,
           label: np.displayName || np.name,
           sapMaterialCode: np.sapMaterialCode || '',
@@ -362,63 +303,27 @@ const AddFixedConsumptionDialogJMD = ({
         }))
         setAllUtilities(utilityOptions)
       } catch (error) {
-        console.error('Error fetching norm parameters:', error)
+        console.error('Error fetching plant options:', error)
+        setPlantsDropdown([])
+        setCostCentersDropdown([])
         setAllUtilities([])
       } finally {
-        setLoadingUtilities(false)
+        setLoadingOptions(false)
       }
     },
     [keycloak],
   )
 
-  // Trigger fetches when CPP plant (parentPlantId) changes
+  // Trigger fetch when CPP plant (parentPlantId) changes
   useEffect(() => {
     if (open && formData.parentPlantId) {
-      fetchPlants(formData.parentPlantId)
-      fetchCostCenters(
-        formData.parentPlantId,
-        setParentCostCentersDropdown,
-        setLoadingParentCostCenters,
-      )
-      fetchUtilities(formData.parentPlantId)
+      fetchPlantOptions(formData.parentPlantId)
     } else {
       setPlantsDropdown([])
-      setParentCostCentersDropdown([])
+      setCostCentersDropdown([])
       setAllUtilities([])
     }
-  }, [
-    open,
-    formData.parentPlantId,
-    fetchPlants,
-    fetchCostCenters,
-    fetchUtilities,
-  ])
-
-  // Trigger sender-side fetches when sender plant changes
-  useEffect(() => {
-    if (open && formData.senderPlantId) {
-      fetchCostCenters(
-        formData.senderPlantId,
-        setSenderCostCentersDropdown,
-        setLoadingSenderCostCenters,
-      )
-    } else {
-      setSenderCostCentersDropdown([])
-    }
-  }, [open, formData.senderPlantId, fetchCostCenters])
-
-  // Trigger receiver-side fetches when receiver plant changes
-  useEffect(() => {
-    if (open && formData.recieverPlantId) {
-      fetchCostCenters(
-        formData.recieverPlantId,
-        setReceiverCostCentersDropdown,
-        setLoadingReceiverCostCenters,
-      )
-    } else {
-      setReceiverCostCentersDropdown([])
-    }
-  }, [open, formData.recieverPlantId, fetchCostCenters])
+  }, [open, formData.parentPlantId, fetchPlantOptions])
 
   const handleFieldChange = (field, value) => {
     setFormData((prev) => {
@@ -628,8 +533,14 @@ const AddFixedConsumptionDialogJMD = ({
               field: 'senderPlantId',
               label: FIELD_LABELS.senderPlantId,
               options: senderPlantOptions,
-              loading: loadingPlants,
-              disabled: !formData.parentPlantId || loadingPlants,
+              loading: loadingOptions,
+              disabled: !formData.parentPlantId || loadingOptions,
+              getOptionLabel: (option) =>
+                option.mainPlantName
+                  ? `${option.label} - ${option.code} (${option.mainPlantName})`
+                  : option.code
+                    ? `${option.label} (${option.code})`
+                    : option.label || '',
             })}
 
             {/* Sender Material — autocomplete (norm parameters of sender plant) */}
@@ -637,8 +548,8 @@ const AddFixedConsumptionDialogJMD = ({
               field: 'senderNormParameterId',
               label: FIELD_LABELS.senderNormParameterId,
               options: senderMaterialDropdown,
-              loading: loadingUtilities,
-              disabled: !formData.senderPlantId || loadingUtilities,
+              loading: loadingOptions,
+              disabled: !formData.senderPlantId || loadingOptions,
               getOptionLabel: (option) =>
                 option.sapMaterialCode
                   ? `${option.label} (${option.sapMaterialCode})`
@@ -650,11 +561,14 @@ const AddFixedConsumptionDialogJMD = ({
               field: 'costCenterId',
               label: FIELD_LABELS.costCenterId,
               options: senderCostCenterOptions,
-              loading: loadingSenderCostCenters || loadingParentCostCenters,
-              disabled:
-                !formData.senderPlantId ||
-                loadingSenderCostCenters ||
-                loadingParentCostCenters,
+              loading: loadingOptions,
+              disabled: !formData.senderPlantId || loadingOptions,
+              getOptionLabel: (option) =>
+                option.plantName
+                  ? `${option.label} - ${option.code} (${option.plantName})`
+                  : option.code
+                    ? `${option.label} (${option.code})`
+                    : option.label || '',
             })}
 
             {/* Receiver group */}
@@ -669,8 +583,14 @@ const AddFixedConsumptionDialogJMD = ({
               field: 'recieverPlantId',
               label: FIELD_LABELS.recieverPlantId,
               options: receiverPlantOptions,
-              loading: loadingPlants,
-              disabled: !formData.parentPlantId || loadingPlants,
+              loading: loadingOptions,
+              disabled: !formData.parentPlantId || loadingOptions,
+              getOptionLabel: (option) =>
+                option.mainPlantName
+                  ? `${option.label} - ${option.code} (${option.mainPlantName})`
+                  : option.code
+                    ? `${option.label} (${option.code})`
+                    : option.label || '',
             })}
 
             {/* Receiver Cost Center — autocomplete */}
@@ -678,11 +598,14 @@ const AddFixedConsumptionDialogJMD = ({
               field: 'receiverCostCenterId',
               label: FIELD_LABELS.receiverCostCenterId,
               options: receiverCostCenterOptions,
-              loading: loadingReceiverCostCenters || loadingParentCostCenters,
-              disabled:
-                !formData.recieverPlantId ||
-                loadingReceiverCostCenters ||
-                loadingParentCostCenters,
+              loading: loadingOptions,
+              disabled: !formData.recieverPlantId || loadingOptions,
+              getOptionLabel: (option) =>
+                option.plantName
+                  ? `${option.label} - ${option.code} (${option.plantName})`
+                  : option.code
+                    ? `${option.label} (${option.code})`
+                    : option.label || '',
             })}
 
             {/* Remarks — text field */}
