@@ -1,9 +1,13 @@
 package com.wks.caseengine.cpp.serviceimpl;
 
+import com.wks.caseengine.cpp.dto.CPPCostCenterDTO;
+import com.wks.caseengine.cpp.dto.CPPPlantDTO;
 import com.wks.caseengine.cpp.dto.FixedConsumptionCreateRequestDto;
+import com.wks.caseengine.cpp.dto.JMDPlantOptionsDTO;
 import com.wks.caseengine.cpp.dto.JMDFixedConsumptionCreateRequestDto;
 import com.wks.caseengine.cpp.dto.JMDFixedConsumptionDto;
 import com.wks.caseengine.cpp.dto.JMDFixedConsumptionProjection;
+import com.wks.caseengine.cpp.dto.norm.NormParameterDTO;
 import com.wks.caseengine.cpp.entity.CPPFixedConsumption;
 import com.wks.caseengine.cpp.repository.JMDFixedConsumptionRepository;
 import com.wks.caseengine.cpp.service.JMDFixedConsumptionService;
@@ -18,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -1444,6 +1449,212 @@ public class JMDFixedConsumptionServiceImpl implements JMDFixedConsumptionServic
             aopMessageVM.setMessage("Failed to delete fixed consumption: " + e.getMessage());
             aopMessageVM.setData(null);
             return aopMessageVM;
+        }
+    }
+
+    // ========================================
+    // PLANT GROUP OPTIONS (dropdowns)
+    // ========================================
+
+    /**
+     * Resolves the CPPPlantFuelSourceMapping cluster for the selected CPP
+     * plant and returns everything the Add/Edit dialog needs in one call:
+     *   - mainPlants:    the cluster (self + mapped plants, symmetric) —
+     *                    e.g. {DTA, C2, DTA-PCG}
+     *   - plants:        sub-plants of ALL main plants (Plants.SourceName =
+     *                    main OR CPPProcessPlantsMapping.CPPPlant_FK_Id = main)
+     *   - costCenters:   CPPCostCentersMaster rows keyed to the main plants
+     *   - normParameters: utility norm parameters of the sub-plants (+ mains)
+     */
+    @Override
+    public AOPMessageVM getPlantOptions(String plantId, boolean includeProcessPlants) {
+        logger.info("[PLANT OPTIONS] Fetching plant group options for plantId={}, includeProcessPlants={}",
+                plantId, includeProcessPlants);
+        AOPMessageVM aopMessageVM = new AOPMessageVM();
+
+        try {
+            if (plantId == null || plantId.isBlank()) {
+                aopMessageVM.setCode(400);
+                aopMessageVM.setMessage("plantId is required");
+                aopMessageVM.setData(null);
+                return aopMessageVM;
+            }
+
+            // 1. Main plants in the CPPPlantFuelSourceMapping cluster.
+            //    grp.src = every FuelAvailablePlantFKId the plant maps to/from;
+            //    then every CPPPlantFKId + FuelAvailablePlantFKId sharing it.
+            String mainSql =
+                    "WITH grp AS (" +
+                    "  SELECT DISTINCT FuelAvailablePlantFKId AS src " +
+                    "  FROM dbo.CPPPlantFuelSourceMapping " +
+                    "  WHERE CPPPlantFKId = ? OR FuelAvailablePlantFKId = ?" +
+                    ") " +
+                    "SELECT DISTINCT p.Id AS plantId " +
+                    "FROM grp " +
+                    "JOIN dbo.CPPPlantFuelSourceMapping m ON m.FuelAvailablePlantFKId = grp.src " +
+                    "JOIN Plants p ON (p.Id = m.CPPPlantFKId OR p.Id = m.FuelAvailablePlantFKId) " +
+                    "WHERE p.IsActive = 1";
+
+            List<String> mainPlantIds = db1JdbcTemplate.query(mainSql,
+                    (rs, rowNum) -> rs.getString("plantId"), plantId, plantId)
+                    .stream()
+                    .filter(id -> id != null && !id.isBlank())
+                    .distinct()
+                    .collect(Collectors.toList());
+
+            if (mainPlantIds.isEmpty()) {
+                // No mapping rows — fall back to the plant itself so the
+                // dropdown still works for unmapped/non-JMD plants.
+                mainPlantIds.add(plantId);
+            }
+
+            // 2. Sub-plants of every main plant — same lookup the old
+            //    single-plant code used (Plants.SourceName), plus
+            //    CPPProcessPlantsMapping when includeProcessPlants is true.
+            String processClause = includeProcessPlants
+                    ? " OR m.CPPPlant_FK_Id IN (" + inClause(mainPlantIds.size()) + ")"
+                    : "";
+            String subPlantSql =
+                    "SELECT DISTINCT p.Id AS plantId, p.Name AS plantSortName, p.DisplayName AS plantName, p.PlantCode AS plantCode, " +
+                    "p.SourceName AS sourceName, " +
+                    "p.Site_FK_Id AS siteId, s.Name AS siteName, s.DisplayName AS siteDisplayName, " +
+                    "p.Vertical_FK_Id AS verticalId, v.Name AS verticalName, v.DisplayName AS verticalDisplayName, " +
+                    "CASE WHEN m.CPPPlant_FK_Id IS NOT NULL THEN 'processMapping' ELSE 'sourceName' END AS plantSource, " +
+                    "COALESCE(mpProc.DisplayName, mpSrc.DisplayName) AS mainPlantName " +
+                    "FROM Plants p " +
+                    "LEFT JOIN CPPProcessPlantsMapping m ON m.ProcessPlant_FK_Id = p.Id AND m.IsActive = 1 " +
+                    "LEFT JOIN Plants mpProc ON mpProc.Id = m.CPPPlant_FK_Id " +
+                    "LEFT JOIN Plants mpSrc ON mpSrc.Id = TRY_CAST(p.SourceName AS uniqueidentifier) " +
+                    "LEFT JOIN Sites s ON s.Id = p.Site_FK_Id " +
+                    "LEFT JOIN Verticals v ON v.Id = p.Vertical_FK_Id " +
+                    "WHERE p.IsActive = 1 " +
+                    "AND (p.SourceName IN (" + inClause(mainPlantIds.size()) + ")" + processClause + ") " +
+                    "ORDER BY p.Name, p.DisplayName";
+
+            // Params: first IN (...) gets all main ids; when process plants are
+            // included the second IN (...) gets them again.
+            int paramCount = mainPlantIds.size() * (includeProcessPlants ? 2 : 1);
+            Object[] subPlantParams = new Object[paramCount];
+            for (int i = 0; i < paramCount; i++) {
+                subPlantParams[i] = mainPlantIds.get(i % mainPlantIds.size());
+            }
+
+            List<CPPPlantDTO> plants = db1JdbcTemplate.query(subPlantSql,
+                    (rs, rowNum) -> {
+                        CPPPlantDTO dto = new CPPPlantDTO();
+                        dto.setPlantId(toUuid(rs.getString("plantId")));
+                        dto.setPlantName(rs.getString("plantName"));
+                        dto.setPlantCode(rs.getString("plantCode"));
+                        dto.setSourceName(rs.getString("sourceName"));
+                        dto.setSiteId(toUuid(rs.getString("siteId")));
+                        dto.setSiteName(rs.getString("siteName"));
+                        dto.setSiteDisplayName(rs.getString("siteDisplayName"));
+                        dto.setVerticalId(toUuid(rs.getString("verticalId")));
+                        dto.setVerticalName(rs.getString("verticalName"));
+                        dto.setVerticalDisplayName(rs.getString("verticalDisplayName"));
+                        dto.setPlantSource(rs.getString("plantSource"));
+                        dto.setMainPlantName(rs.getString("mainPlantName"));
+                        return dto;
+                    }, subPlantParams);
+
+            // 3. Cost centers are saved against the MAIN plants — return the
+            //    cost centers of every cluster plant.
+            String ccSql =
+                    "SELECT c.CostCenterId, c.CostCenterName, c.CostCenterCode, " +
+                    "c.CPP_Plant_FK_Id AS cppPlantFkId, cp.DisplayName AS cppPlantName " +
+                    "FROM CPPCostCentersMaster c " +
+                    "LEFT JOIN Plants cp ON cp.Id = c.CPP_Plant_FK_Id " +
+                    "WHERE c.IsActive = 1 AND c.CPP_Plant_FK_Id IN (" + inClause(mainPlantIds.size()) + ") " +
+                    "ORDER BY c.CostCenterName";
+
+            // Same CostCenterId can be saved under more than one main plant —
+            // keep the first occurrence so dropdown options stay unique.
+            Map<UUID, CPPCostCenterDTO> deduped = new java.util.LinkedHashMap<>();
+            db1JdbcTemplate.query(ccSql,
+                    (rs, rowNum) -> {
+                        CPPCostCenterDTO dto = new CPPCostCenterDTO();
+                        dto.setId(toUuid(rs.getString("CostCenterId")));
+                        dto.setCostCenterName(rs.getString("CostCenterName"));
+                        dto.setCostCenterCode(rs.getString("CostCenterCode"));
+                        dto.setCppPlantFkId(rs.getString("cppPlantFkId"));
+                        dto.setCppPlantName(rs.getString("cppPlantName"));
+                        return dto;
+                    }, (Object[]) mainPlantIds.toArray())
+                    .forEach(dto -> deduped.putIfAbsent(dto.getId(), dto));
+            List<CPPCostCenterDTO> costCenters = new ArrayList<>(deduped.values());
+
+            // 4. Norm parameters live under the sub-plants — include the main
+            //    plant ids too so params stored directly on a main still resolve.
+            java.util.Set<String> normPlantIds = plants.stream()
+                    .map(p -> p.getPlantId() != null ? p.getPlantId().toString() : null)
+                    .filter(id -> id != null && !id.isBlank())
+                    .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+            normPlantIds.addAll(mainPlantIds);
+            List<String> normPlantIdList = new ArrayList<>(normPlantIds);
+
+            String npSql =
+                    "SELECT DISTINCT np.Id, np.Name, np.DisplayName, np.UOM, np.SAPMaterialCode, " +
+                    "np.Plant_FK_Id, np.NormType_FK_Id, np.DisplayOrder, nt.NormName AS NormTypeName " +
+                    "FROM NormParameters np " +
+                    "INNER JOIN NormTypes nt ON nt.Id = np.NormType_FK_Id " +
+                    "INNER JOIN NormParameterType npt ON npt.Id = np.NormParameterType_FK_Id " +
+                    "WHERE npt.IsActive = 1 AND npt.Name IN ('UtilityConsumption', 'Utilities') " +
+                    "AND np.Plant_FK_Id IN (" + inClause(normPlantIdList.size()) + ") " +
+                    "ORDER BY nt.NormName, np.DisplayOrder, np.Name";
+
+            List<NormParameterDTO> normParameters = db1JdbcTemplate.query(npSql,
+                    (rs, rowNum) -> {
+                        NormParameterDTO dto = new NormParameterDTO();
+                        dto.setId(toUuid(rs.getString("Id")));
+                        dto.setName(rs.getString("Name"));
+                        dto.setDisplayName(rs.getString("DisplayName"));
+                        dto.setUom(rs.getString("UOM"));
+                        dto.setSapMaterialCode(rs.getString("SAPMaterialCode"));
+                        dto.setPlantFkId(toUuid(rs.getString("Plant_FK_Id")));
+                        int normTypeFkId = rs.getInt("NormType_FK_Id");
+                        dto.setNormTypeFkId(rs.wasNull() ? null : normTypeFkId);
+                        dto.setNormTypeName(rs.getString("NormTypeName"));
+                        return dto;
+                    }, (Object[]) normPlantIdList.toArray());
+
+            JMDPlantOptionsDTO options = new JMDPlantOptionsDTO();
+            options.setPlants(plants);
+            options.setCostCenters(costCenters);
+            options.setNormParameters(normParameters);
+
+            logger.info("[PLANT OPTIONS] plantId={} -> {} plants, {} cost centers, {} norm parameters",
+                    plantId, plants.size(), costCenters.size(), normParameters.size());
+
+            aopMessageVM.setCode(200);
+            aopMessageVM.setMessage("Plant options fetched successfully");
+            aopMessageVM.setData(options);
+        } catch (Exception e) {
+            logger.error("[PLANT OPTIONS] Error fetching plant options: {}", e.getMessage(), e);
+            aopMessageVM.setCode(500);
+            aopMessageVM.setMessage("Failed to fetch plant options: " + e.getMessage());
+            aopMessageVM.setData(null);
+        }
+
+        return aopMessageVM;
+    }
+
+    private String inClause(int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) sb.append(",");
+            sb.append("?");
+        }
+        return sb.toString();
+    }
+
+    private UUID toUuid(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value.trim());
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 }

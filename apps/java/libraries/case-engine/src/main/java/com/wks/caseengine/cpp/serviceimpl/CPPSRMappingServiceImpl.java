@@ -539,7 +539,8 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                                 UUID.fromString(rs.getString("CostCenterId")),
                                 rs.getString("CostCenterName"),
                                 rs.getString("CostCenterCode"),
-                                rs.getString("cppPlantFkId")
+                                rs.getString("cppPlantFkId"),
+                                null
                         ));
             } else {
                 // Split comma-separated GUIDs and build IN (...) clause
@@ -563,7 +564,8 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                                 UUID.fromString(rs.getString("CostCenterId")),
                                 rs.getString("CostCenterName"),
                                 rs.getString("CostCenterCode"),
-                                rs.getString("cppPlantFkId") 
+                                rs.getString("cppPlantFkId"),
+                                null
                         ));
             }
 
@@ -691,7 +693,13 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
     @Override
     @Transactional
     public AOPMessageVM updateSRMappingsByPlant(List<SRMappingDTO> dtoList, String financialYear) {
-        logger.info("updateSRMappingsByPlant: processing {} records, financialYear={}", dtoList == null ? 0 : dtoList.size(), financialYear);
+        return updateSRMappingsByPlant(dtoList, financialYear, null);
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM updateSRMappingsByPlant(List<SRMappingDTO> dtoList, String financialYear, Integer cppNormsNormType) {
+        logger.info("updateSRMappingsByPlant: processing {} records, financialYear={}, cppNormsNormType={}", dtoList == null ? 0 : dtoList.size(), financialYear, cppNormsNormType);
         AOPMessageVM response = new AOPMessageVM();
         try {
             if (dtoList == null || dtoList.isEmpty()) {
@@ -823,7 +831,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                             String.class, srMappingId.toString());
                     if (!normsHeaderList.isEmpty()) {
                         UUID normsHeaderId = UUID.fromString(normsHeaderList.get(0));
-                        String result = insertChildRecordsIfAbsent(normsHeaderId, financialYear);
+                        String result = insertChildRecordsIfAbsent(normsHeaderId, financialYear, cppNormsNormType);
                         if ("ALREADY_EXISTS".equals(result)) {
                             alreadyExistCount++;
                         } else {
@@ -839,7 +847,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                         logger.warn("updateSRMappingsByPlant: existing SR Mapping ID={} has no NormsHeader — creating one", srMappingId);
                         UUID newNormsHeaderId = resolveOrUpdateNormsHeader(dto, srMappingId, resolvedReceiverUtilityId, resolvedSenderUtilityId);
                         if (newNormsHeaderId != null && financialYear != null && !financialYear.isBlank()) {
-                            insertChildRecordsIfAbsent(newNormsHeaderId, financialYear);
+                            insertChildRecordsIfAbsent(newNormsHeaderId, financialYear, cppNormsNormType);
                             childInsertedCount++;
                             // Update Remarks and UpdatedDate on the existing master record
                             db1JdbcTemplate.update(
@@ -852,7 +860,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                     // New or updated master — original NormsHeader + child-table flow
                     UUID newNormsHeaderId = resolveOrUpdateNormsHeader(dto, srMappingId, resolvedReceiverUtilityId, resolvedSenderUtilityId);
                     if (newNormsHeaderId != null && financialYear != null && !financialYear.isBlank()) {
-                        insertChildRecordsIfAbsent(newNormsHeaderId, financialYear);
+                        insertChildRecordsIfAbsent(newNormsHeaderId, financialYear, cppNormsNormType);
                     }
                     createdCount++;
                 }
@@ -1338,19 +1346,20 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
      * @param normsHeaderId the Id of the newly inserted NormsHeader row
      * @param financialYear financial year string, e.g. "2025-26" (used for both FinancialYear and AOPYear)
      */
-    private void insertCppNorms(UUID normsHeaderId, String financialYear) {
+    private void insertCppNorms(UUID normsHeaderId, String financialYear, Integer normTypeFkId) {
         if (normsHeaderId == null || financialYear == null || financialYear.isBlank()) {
             logger.warn("insertCppNorms: skipped – normsHeaderId={}, financialYear={}", normsHeaderId, financialYear);
             return;
         }
         try {
             UUID newId = UUID.randomUUID();
+            int resolvedNormType = normTypeFkId != null ? normTypeFkId : 6;
             String insertSql = "INSERT INTO CPPNorms " +
                     "(Id, NormsHeader_FK_Id, FinancialYear, AOPYear, NormType_FK_Id, " +
                     " Apr_Norms, May_Norms, Jun_Norms, Jul_Norms, Aug_Norms, Sep_Norms, " +
                     " Oct_Norms, Nov_Norms, Dec_Norms, Jan_Norms, Feb_Norms, Mar_Norms, " +
                     " Remarks, CreatedBy, CreatedDate, ModifiedBy, ModifiedDate, ApplyActualNormToAll) " +
-                    "VALUES (?, ?, ?, ?, 6, " +
+                    "VALUES (?, ?, ?, ?, ?, " +
                     " 0, 0, 0, 0, 0, 0, " +
                     " 0, 0, 0, 0, 0, 0, " +
                     " 'Add new record', 'SYSTEM', GETDATE(), 'SYSTEM', GETDATE(), 1)";
@@ -1359,7 +1368,8 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                     newId.toString(),
                     normsHeaderId.toString(),
                     financialYear,   // FinancialYear
-                    financialYear    // AOPYear (same value)
+                    financialYear,   // AOPYear (same value)
+                    resolvedNormType // NormType_FK_Id (default 6)
             );
 
             logger.info("insertCppNorms: inserted CPPNorms Id={} for NormsHeader={}, financialYear={}",
@@ -1436,7 +1446,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
      * @param financialYear financial year string, e.g. "2025-26"
      * @return "ALREADY_EXISTS", "INSERTED", "SKIPPED", or "ERROR"
      */
-    private String insertChildRecordsIfAbsent(UUID normsHeaderId, String financialYear) {
+    private String insertChildRecordsIfAbsent(UUID normsHeaderId, String financialYear, Integer cppNormsNormType) {
         if (normsHeaderId == null || financialYear == null || financialYear.isBlank()) {
             logger.warn("insertChildRecordsIfAbsent: skipped – normsHeaderId={}, financialYear={}", normsHeaderId, financialYear);
             return "SKIPPED";
@@ -1450,9 +1460,18 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                     String.class, normsHeaderId.toString(), financialYear);
 
             if (cppNormsExisting.isEmpty()) {
-                insertCppNorms(normsHeaderId, financialYear);
-                logger.info("insertChildRecordsIfAbsent: inserted CPPNorms for NormsHeader={}, financialYear={}", normsHeaderId, financialYear);
+                insertCppNorms(normsHeaderId, financialYear, cppNormsNormType);
+                logger.info("insertChildRecordsIfAbsent: inserted CPPNorms for NormsHeader={}, financialYear={}, normType={}", normsHeaderId, financialYear, cppNormsNormType);
                 anyInserted = true;
+            } else if (cppNormsNormType != null) {
+                // Caller requested a specific NormType (e.g. 7 for import power) — align
+                // existing rows for this NormsHeader + year so re-added sources don't stay at 6.
+                db1JdbcTemplate.update(
+                        "UPDATE CPPNorms SET NormType_FK_Id = ?, ModifiedDate = GETDATE(), ModifiedBy = 'SYSTEM' " +
+                        "WHERE NormsHeader_FK_Id = ? AND FinancialYear = ? AND (NormType_FK_Id IS NULL OR NormType_FK_Id <> ?)",
+                        cppNormsNormType, normsHeaderId.toString(), financialYear, cppNormsNormType);
+                logger.info("insertChildRecordsIfAbsent: updated CPPNorms NormType_FK_Id={} for NormsHeader={}, financialYear={}",
+                        cppNormsNormType, normsHeaderId, financialYear);
             } else {
                 logger.info("insertChildRecordsIfAbsent: CPPNorms already present for NormsHeader={}, financialYear={} — skipping", normsHeaderId, financialYear);
             }
