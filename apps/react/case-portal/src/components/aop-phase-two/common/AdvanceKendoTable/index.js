@@ -397,9 +397,9 @@ const AdvanceKendoTable = ({
       : setInternalCustomModifiedCells
 
   const keycloak = useSession()
-  const { isReleased } = dataGridStore
+  const { isReleased, isReleasedByScreen } = dataGridStore
   const IS_RELEASED = isReleased
-  const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED)
+  const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED, isReleasedByScreen)
   const IS_CPP = verticalObject?.name?.toLowerCase() == 'cpp'
   const ColumnMenuCheckboxFilterDate = getColumnMenuDateFilter(rows)
   const isGroupByNonNullOnly = Boolean(

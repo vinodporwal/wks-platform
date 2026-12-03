@@ -20,6 +20,7 @@ const initialState = {
   verticalObject: null,
   verticalChangeFromDashboard: null,
   isReleased: 0,
+  isReleasedByScreen: 0,
   jmdSelectedPlants: [], // multi-select plant list for CPP-JMD; index 0 = primary plant
 }
 
