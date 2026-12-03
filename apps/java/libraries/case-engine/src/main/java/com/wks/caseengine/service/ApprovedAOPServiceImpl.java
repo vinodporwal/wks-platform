@@ -17,15 +17,18 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.wks.caseengine.dto.AOPDTO;
 import com.wks.caseengine.dto.AOPDashboardDTO;
 import com.wks.caseengine.dto.AOPProposedNormsDTO;
+import com.wks.caseengine.dto.ApprovedAOPByScreenRequestDTO;
 import com.wks.caseengine.entity.AOP;
 import com.wks.caseengine.entity.AOPProposedNormsGradeWise;
 import com.wks.caseengine.entity.AopCalculation;
 import com.wks.caseengine.entity.ApprovedAOP;
+import com.wks.caseengine.entity.ApprovedAOPByScreen;
 import com.wks.caseengine.entity.NormParameters;
 import com.wks.caseengine.entity.Plants;
 import com.wks.caseengine.entity.ScreenMapping;
@@ -36,6 +39,7 @@ import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.AOPProposedNormsGradeWiseRepository;
 import com.wks.caseengine.repository.AOPRepository;
 import com.wks.caseengine.repository.AopCalculationRepository;
+import com.wks.caseengine.repository.ApprovedAOPByScreenRepository;
 import com.wks.caseengine.repository.ApprovedAOPRepository;
 import com.wks.caseengine.repository.NormParametersRepository;
 import com.wks.caseengine.repository.PlantsRepository;
@@ -81,6 +85,10 @@ public class ApprovedAOPServiceImpl implements ApprovedAOPService {
 
 	@Autowired
 	private AopCalculationRepository aopCalculationRepository;
+
+	@Autowired
+	private ApprovedAOPByScreenRepository approvedAOPByScreenRepository;
+
 
 	@Override
 	@Transactional
@@ -150,5 +158,67 @@ public class ApprovedAOPServiceImpl implements ApprovedAOPService {
 		}
 		return aopMessageVM;
 	}
+
+	@Override
+    public AOPMessageVM getApprovedAOPByScreen(String screenType, String aopYear) {
+        try {
+            AOPMessageVM aopMessageVM = new AOPMessageVM();
+            aopMessageVM.setCode(200);
+
+            List<ApprovedAOPByScreen> records =
+                    approvedAOPByScreenRepository.findByScreenTypeAndAOPYear(screenType, aopYear);
+
+            if (records != null && !records.isEmpty()) {
+                aopMessageVM.setMessage("Data fetched successfully");
+                aopMessageVM.setData(records);
+            } else {
+                aopMessageVM.setMessage("No record found");
+                aopMessageVM.setData(null);
+            }
+            return aopMessageVM;
+        } catch (Exception ex) {
+            throw new RuntimeException("Failed to fetch Approved AOP by Screen", ex);
+        }
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM saveOrUpdateApprovedAOPByScreen(ApprovedAOPByScreenRequestDTO requestDTO) {
+        try {
+			String screenType = requestDTO.getScreenType();
+			String aopYear = requestDTO.getAopYear();
+			if(screenType == null || aopYear == null) {
+				throw new RestInvalidArgumentException("Screen type and AOP year are required",null);
+			}
+            List<ApprovedAOPByScreen> existingRecords =
+                    approvedAOPByScreenRepository.findExistingByScreenTypeAndAOPYear(
+                            screenType, aopYear);
+
+            if (existingRecords != null && !existingRecords.isEmpty()) {
+                // Update existing record(s)
+                for (ApprovedAOPByScreen record : existingRecords) {
+                    record.setModifiedBy(Utility.getUserName());
+                    record.setModifiedOn(new Date());
+                    approvedAOPByScreenRepository.save(record);
+                }
+            } else {
+                // Create new record
+                ApprovedAOPByScreen newRecord = new ApprovedAOPByScreen();
+                newRecord.setScreenType(screenType);
+                newRecord.setAopYear(aopYear);
+                newRecord.setModifiedBy(Utility.getUserName());
+                newRecord.setModifiedOn(new Date());
+                approvedAOPByScreenRepository.save(newRecord);
+            }
+
+            AOPMessageVM aopMessageVM = new AOPMessageVM();
+            aopMessageVM.setCode(200);
+            aopMessageVM.setMessage("Data saved successfully");
+            aopMessageVM.setData(null);
+            return aopMessageVM;
+        } catch (Exception ex) {
+            throw new RuntimeException("Failed to save/update Approved AOP by Screen", ex);
+        }
+    }
 
 }
