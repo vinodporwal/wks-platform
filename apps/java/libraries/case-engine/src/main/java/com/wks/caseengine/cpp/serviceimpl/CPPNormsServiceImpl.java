@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import com.wks.caseengine.cpp.dto.norm.CPPNormsRequestDTO;
 import com.wks.caseengine.cpp.dto.norm.CPPNormsResponseDTO;
 import com.wks.caseengine.cpp.repository.CPPNormsRepository;
 import com.wks.caseengine.cpp.service.CPPNormsService;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 
 import jakarta.persistence.EntityManager;
@@ -50,6 +52,9 @@ public class CPPNormsServiceImpl implements CPPNormsService {
 
     @Autowired
     private CPPNormsRepository cppNormsRepository;
+
+    @Autowired
+    private CPPCarryForwardService carryForwardService;
 
     private final ObjectMapper objectMapper;
 
@@ -102,63 +107,13 @@ public class CPPNormsServiceImpl implements CPPNormsService {
                 log.info("FromDate/ToDate not provided, fetching with existing calculated norms");
             }
 
-            StoredProcedureQuery sp = entityManager
-                    .createStoredProcedureQuery("dbo.CPP_GetCPPNorms")
-                    .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
-                    .registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+            List<CPPNormsResponseDTO> dtoList = fetchCPPNormsData(cppPlantId, financialYear);
 
-            sp.setParameter(1, cppPlantId.toString());
-            sp.setParameter(2, financialYear);
-
-            log.info("Executing stored procedure dbo.CPP_GetCPPNorms ...");
-            sp.execute();
-
-            @SuppressWarnings("unchecked")
-            List<Object[]> rawResults = sp.getResultList();
-            log.info("Raw result count: {}", rawResults.size());
-
-            List<CPPNormsResponseDTO> dtoList = new ArrayList<>();
-
-            for (Object[] row : rawResults) {
-                CPPNormsResponseDTO dto = new CPPNormsResponseDTO();
-                
-                int idx = 0;
-                dto.setId(row[idx++] != null ? ((Number) row[idx - 1]).longValue() : null);
-                dto.setCppNormsId(row[idx++] != null ? UUID.fromString(row[idx - 1].toString()) : null);
-                dto.setNormsHeaderFkId(row[idx++] != null ? UUID.fromString(row[idx - 1].toString()) : null);
-                dto.setGeneratingPlantName(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setUtilityName(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setUtilityId(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setUom(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setAccountName(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setMaterialName(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setMaterialId(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setIssuingPlantName(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setIssuingUom(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setAopYear(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setNormTypeFkId(row[idx++] != null ? ((Number) row[idx - 1]).intValue() : null);
-                dto.setNormTypeName(row[idx++] != null ? row[idx - 1].toString() : null);
-                
-                dto.setAprNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setMayNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setJunNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setJulNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setAugNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setSepNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setOctNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setNovNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setDecNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setJanNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setFebNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                dto.setMarNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
-                
-                dto.setRemarks(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setModifiedBy(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setModifiedDate(row[idx++] != null ? row[idx - 1].toString() : null);
-                dto.setActualNorm(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : BigDecimal.ZERO);
-                dto.setApplyActualNormToAll(row[idx++] != null ? (Boolean) row[idx - 1] : false);
-
-                dtoList.add(dto);
+            if (dtoList.isEmpty()) {
+                log.info("No CPP norms found for financialYear={}. Attempting carry-forward...", financialYear);
+                if (carryForwardService.ensureYearData(Collections.singletonList(cppPlantId), financialYear)) {
+                    dtoList = fetchCPPNormsData(cppPlantId, financialYear);
+                }
             }
 
             log.info("Successfully mapped {} CPPNorms records", dtoList.size());
@@ -178,6 +133,69 @@ public class CPPNormsServiceImpl implements CPPNormsService {
         }
 
         return vm;
+    }
+
+    private List<CPPNormsResponseDTO> fetchCPPNormsData(UUID cppPlantId, String financialYear) {
+        StoredProcedureQuery sp = entityManager
+                .createStoredProcedureQuery("dbo.CPP_GetCPPNorms")
+                .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
+                .registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+
+        sp.setParameter(1, cppPlantId.toString());
+        sp.setParameter(2, financialYear);
+
+        log.info("Executing stored procedure dbo.CPP_GetCPPNorms ...");
+        sp.execute();
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> rawResults = sp.getResultList();
+        log.info("Raw result count: {}", rawResults.size());
+
+        List<CPPNormsResponseDTO> dtoList = new ArrayList<>();
+
+        for (Object[] row : rawResults) {
+            CPPNormsResponseDTO dto = new CPPNormsResponseDTO();
+
+            int idx = 0;
+            dto.setId(row[idx++] != null ? ((Number) row[idx - 1]).longValue() : null);
+            dto.setCppNormsId(row[idx++] != null ? UUID.fromString(row[idx - 1].toString()) : null);
+            dto.setNormsHeaderFkId(row[idx++] != null ? UUID.fromString(row[idx - 1].toString()) : null);
+            dto.setGeneratingPlantName(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setUtilityName(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setUtilityId(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setUom(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setAccountName(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setMaterialName(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setMaterialId(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setIssuingPlantName(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setIssuingUom(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setAopYear(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setNormTypeFkId(row[idx++] != null ? ((Number) row[idx - 1]).intValue() : null);
+            dto.setNormTypeName(row[idx++] != null ? row[idx - 1].toString() : null);
+
+            dto.setAprNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setMayNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setJunNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setJulNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setAugNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setSepNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setOctNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setNovNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setDecNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setJanNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setFebNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+            dto.setMarNorms(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : null);
+
+            dto.setRemarks(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setModifiedBy(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setModifiedDate(row[idx++] != null ? row[idx - 1].toString() : null);
+            dto.setActualNorm(row[idx++] != null ? new BigDecimal(row[idx - 1].toString()) : BigDecimal.ZERO);
+            dto.setApplyActualNormToAll(row[idx++] != null ? (Boolean) row[idx - 1] : false);
+
+            dtoList.add(dto);
+        }
+
+        return dtoList;
     }
 
     @Override
