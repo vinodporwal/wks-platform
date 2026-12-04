@@ -1745,14 +1745,22 @@ const ProductionvolumeData = ({
         )
       } else {
         if (gridType === 'design') {
-          if (IS_CRACKER_DMD || IS_CRACKER_C2 || IS_PTA_PMD_PIA) {
+          if ( IS_CRACKER_C2 || IS_PTA_PMD_PIA) {
             await ProductionVolumeDataApiService.getProductionVolExcelCommon(
               keycloak,
               PLANT_ID,
               AOP_YEAR,
               EXCEL_EXPORT_TITLE,
             )
-          } else {
+          }else if(IS_CRACKER_DMD) {
+            await ProductionVolumeDataApiService.getDesignCapacityExcelDmd(
+              keycloak,
+              PLANT_ID,
+              AOP_YEAR,
+              EXCEL_EXPORT_TITLE,
+            )
+          }
+           else {
             await ProductionVolumeDataApiService.getDesignCapacityExcel(
               keycloak,
               PLANT_ID,
@@ -1812,7 +1820,7 @@ const ProductionvolumeData = ({
             PLANT_ID,
             AOP_YEAR,
           )
-      } else if ((IS_CRACKER_DMD || IS_CRACKER_C2) && gridType === 'design') {
+      } else if (( IS_CRACKER_C2) && gridType === 'design') {
         response =
           await ProductionVolumeDataApiService.saveProductionVolDataExcel(
             rawFile,
@@ -1820,7 +1828,15 @@ const ProductionvolumeData = ({
             PLANT_ID,
             AOP_YEAR,
           )
-      } else {
+      } else if(IS_CRACKER_DMD) {
+        response =
+          await ProductionVolumeDataApiService.saveProductionVolDataExcelDmd(
+            rawFile,
+            keycloak,
+            PLANT_ID,
+            AOP_YEAR,
+          )
+      }else {
         response =
           await ProductionVolumeDataApiService.saveProductionVolDataExcel(
             rawFile,
