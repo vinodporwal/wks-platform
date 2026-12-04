@@ -1865,6 +1865,137 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
 		}
 	}
 
+	@Override
+	@SuppressWarnings("unchecked")
+	public byte[] exportDesignCapacity(String year, String plantFKId) {
+		try {
+			// ── 1. Fetch data via the existing getDesignCapacity service method ──────────
+			AOPMessageVM result = getDesignCapacity(plantFKId, year);
+			Map<String, Object> dataMap = (Map<String, Object>) result.getData();
+			List<AOPMCCalculatedDataDTO> dtoList =
+					(List<AOPMCCalculatedDataDTO>) dataMap.get("aopMCCalculatedDataDTOList");
+
+			Plants plant = plantsRepository.findById(UUID.fromString(plantFKId))
+					.orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
+					.orElseThrow(() -> new IllegalArgumentException("Invalid vertical ID"));
+
+			boolean isCracker = vertical.getName().equalsIgnoreCase("CRACKER");
+
+			// ── 2. Create workbook ────────────────────────────────────────────────────────
+			Workbook workbook = new XSSFWorkbook();
+			Sheet sheet = workbook.createSheet("DesignCapacity");
+			sheet.protectSheet("secret_password");
+			int currentRow = 0;
+
+			// ── 3. Build dynamic headers ─────────────────────────────────────────────────
+			// Visible: Particulars | Apr-YY … Mar-YY | Remark
+			// Hidden : Id | MaterialFKId
+			List<String> innerHeaders = new ArrayList<>();
+			innerHeaders.add("Particulars");
+			List<String> monthsList = getAcademicYearMonths(year);
+			innerHeaders.addAll(monthsList);   // 12 month columns (cols 1–12)
+			innerHeaders.add("Remark");        // col 13
+			innerHeaders.add("Id");            // col 14 – hidden
+			innerHeaders.add("MaterialFKId"); // col 15 – hidden
+
+			Row headerRow = sheet.createRow(currentRow++);
+			for (int col = 0; col < innerHeaders.size(); col++) {
+				Cell cell = headerRow.createCell(col);
+				cell.setCellValue(innerHeaders.get(col));
+				cell.setCellStyle(Utility.createBoldBorderedStyle(workbook));
+			}
+
+			// ── 4. Cell styles ───────────────────────────────────────────────────────────
+			CellStyle unlockedStyle          = Utility.createBorderedUnlockedStyle(workbook);
+			CellStyle unlockedWrapStyle      = Utility.createBorderedWrapUnlockedStyle(workbook);
+			CellStyle lockedDefaultStyle     = Utility.createBorderedLockedNoFillStyle(workbook);
+			CellStyle lockedGreyStyle        = Utility.createBorderedLockedStyle(workbook);
+			CellStyle lockedGreyWrapStyle    = Utility.createBorderedWrapLockedStyle(workbook);
+
+			final int remarksColIndex = 13;
+
+			// ── 5. Data rows ─────────────────────────────────────────────────────────────
+			for (AOPMCCalculatedDataDTO dto : dtoList) {
+				Row row = sheet.createRow(currentRow++);
+
+				// For CRACKER rows with isEditable==false, grey-out the row
+				boolean isRowEditable = (dto.getIsEditable() == null) || dto.getIsEditable();
+
+				// Helper: pick the right style for a column
+				// Months (cols 1-12) are always unlocked for editable rows
+				// Col 0 (Particulars) and hidden cols are always locked/no-fill
+
+				// Col 0 – Particulars (materialDisplayName)
+				Cell c0 = row.createCell(0);
+				c0.setCellValue(dto.getMaterialDisplayName() != null ? dto.getMaterialDisplayName() : "");
+				c0.setCellStyle((isCracker && !isRowEditable) ? lockedGreyStyle : lockedDefaultStyle);
+
+				// Cols 1-12 – Monthly values
+				double[] monthValues = {
+						dto.getApril()     != null ? dto.getApril()     : 0.0,
+						dto.getMay()       != null ? dto.getMay()       : 0.0,
+						dto.getJune()      != null ? dto.getJune()      : 0.0,
+						dto.getJuly()      != null ? dto.getJuly()      : 0.0,
+						dto.getAugust()    != null ? dto.getAugust()    : 0.0,
+						dto.getSeptember() != null ? dto.getSeptember() : 0.0,
+						dto.getOctober()   != null ? dto.getOctober()   : 0.0,
+						dto.getNovember()  != null ? dto.getNovember()  : 0.0,
+						dto.getDecember()  != null ? dto.getDecember()  : 0.0,
+						dto.getJanuary()   != null ? dto.getJanuary()   : 0.0,
+						dto.getFebruary()  != null ? dto.getFebruary()  : 0.0,
+						dto.getMarch()     != null ? dto.getMarch()     : 0.0
+				};
+				CellStyle numStyle = (isCracker && !isRowEditable) ? lockedGreyStyle : unlockedStyle;
+				for (int m = 0; m < monthValues.length; m++) {
+					Cell mc = row.createCell(m + 1);
+					mc.setCellValue(monthValues[m]);
+					mc.setCellStyle(numStyle);
+				}
+
+				// Col 13 – Remark
+				Cell c13 = row.createCell(remarksColIndex);
+				c13.setCellValue(dto.getRemarks() != null ? dto.getRemarks() : "");
+				c13.setCellStyle((isCracker && !isRowEditable) ? lockedGreyWrapStyle : unlockedWrapStyle);
+
+				// Col 14 – Id (hidden; used by import to identify existing record)
+				Cell c14 = row.createCell(14);
+				c14.setCellValue(dto.getId() != null ? dto.getId() : "");
+				c14.setCellStyle(lockedDefaultStyle);
+
+				// Col 15 – MaterialFKId (hidden; used by import to map material)
+				Cell c15 = row.createCell(15);
+				c15.setCellValue(dto.getMaterialFKId() != null ? dto.getMaterialFKId() : "");
+				c15.setCellStyle(lockedDefaultStyle);
+
+				row.setHeight((short) -1); // auto row-height for wrapped remarks
+			}
+
+			// ── 6. Column widths ─────────────────────────────────────────────────────────
+			for (int col = 0; col < innerHeaders.size(); col++) {
+				if (col == remarksColIndex) {
+					sheet.setColumnWidth(col, 40 * 256);
+				} else {
+					sheet.autoSizeColumn(col);
+				}
+			}
+
+			// ── 7. Hide Id and MaterialFKId columns ──────────────────────────────────────
+			sheet.setColumnHidden(14, true);
+			sheet.setColumnHidden(15, true);
+
+			// ── 8. Serialize and return ──────────────────────────────────────────────────
+			ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+			workbook.write(outputStream);
+			workbook.close();
+			return outputStream.toByteArray();
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			return null;
+		}
+	}
+
 	public static List<String> getAcademicYearMonths(String year) {
 		List<String> months = new ArrayList<>();
 		int startYear = Integer.parseInt(year.substring(0, 4));

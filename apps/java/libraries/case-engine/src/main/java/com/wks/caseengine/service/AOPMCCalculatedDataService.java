@@ -37,4 +37,6 @@ public interface AOPMCCalculatedDataService {
 	public AOPMessageVM importLineWiseExcel(String year, String plantFKId, MultipartFile file);
 	public AOPMessageVM importExcelDesignCapacity(String year, String plantFKId, MultipartFile file);
 
+	byte[] exportDesignCapacity(String year, String plantFKId);
+
 }
