@@ -573,6 +573,20 @@ const ProductionvolumeData = ({
           ) {
             return true
           }
+        } else if (IS_AROMATICS_SEZ_PX4) {
+          // At least one month value is required
+          const hasAnyMonthValue = months.some((month) => {
+            const value = row[month]
+            return !(
+              value === 0 ||
+              value === null ||
+              value === undefined ||
+              (typeof value === 'string' && !value.toString().trim())
+            )
+          })
+          if (!hasAnyMonthValue) {
+            return true
+          }
         } else {
           // All months required
           for (const month of months) {
@@ -607,7 +621,9 @@ const ProductionvolumeData = ({
           message:
             isPPDTAorHMD || IS_PTA_PMD_PIA
               ? 'Please fill April and Remark in edited row!'
-              : 'Please fill all fields in edited row and update the Remark!',
+              : IS_AROMATICS_SEZ_PX4
+                ? 'update the Remark in edited row!'
+                : 'Please fill all fields in edited row and update the Remark!',
           severity: 'error',
         })
         setSnackbarOpen(true)
