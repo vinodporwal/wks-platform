@@ -3,12 +3,15 @@ import { Box } from '@mui/material'
 import { generateHeaderNames } from 'components/aop-phase-two/common/utilities/generateHeaders'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
-import ValueFormatterPhaseTwo, { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
+import ValueFormatterPhaseTwo, {
+  customValueFormatterPhaseTwo,
+} from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import { InputApiService } from 'components/aop-phase-two/services/cpp/jmd/inputApiService'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
 import AdvanceKendoTable from 'components/aop-phase-two/common/AdvanceKendoTable/index'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { generateExcelName } from 'components/aop-phase-two/common/utilities/excelNameUtil'
+import ManLoadWarningCell from './ManLoadWarningCell'
 
 // Only users with this role can edit the Fixed Min / Fixed Max columns.
 const CPP_MASTER_ROLE = 'cpp-master'
@@ -17,6 +20,7 @@ const SteamAssetCapacity = ({
   initialRows = [],
   onRefresh,
   externalLoading = false,
+  opHoursByAsset = {},
 }) => {
   const keycloak = useSession()
   const [modifiedCells, setModifiedCells] = useState({})
@@ -43,7 +47,6 @@ const SteamAssetCapacity = ({
     () => keycloak?.realmAccess?.roles?.includes(CPP_MASTER_ROLE) || false,
     [keycloak?.realmAccess?.roles],
   )
-
 
   // Multi-plant list
   const PLANT_ID_LIST = useMemo(
@@ -82,6 +85,17 @@ const SteamAssetCapacity = ({
     { prefix: 'feb', headerIndex: 2 },
     { prefix: 'mar', headerIndex: 3 },
   ]
+
+  const monthLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        MONTH_CONFIG.map(({ prefix, headerIndex }) => [
+          prefix,
+          headerMap[headerIndex],
+        ]),
+      ),
+    [headerMap],
+  )
 
   // Generate month column groups: each month gets Min + Max + Man. Load child columns
   const MONTH_COLUMNS = MONTH_CONFIG.map(({ prefix, headerIndex }) => ({
@@ -189,6 +203,21 @@ const SteamAssetCapacity = ({
       editable: false,
     },
     {
+      field: 'manLoadWarning',
+      title: 'Status',
+      type: 'customAction',
+      widthT: 70,
+      minWidth: 70,
+      className: 'k-text-center',
+      cell: (props) => (
+        <ManLoadWarningCell
+          {...props}
+          opHoursByAsset={opHoursByAsset}
+          monthLabels={monthLabels}
+        />
+      ),
+    },
+    {
       field: 'fixedMin',
       title: 'Fixed Min',
       widthT: 130,
@@ -226,6 +255,27 @@ const SteamAssetCapacity = ({
 
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current)
+    }
+
+    // Warn (but allow) when Man. Load = 1 is set for a month where the
+    // asset has 0 operational hours (complete shutdown).
+    if (field.endsWith('ManLoad') && Number(value) === 1) {
+      const prefix = field.slice(0, -'ManLoad'.length)
+      const monthCfg = MONTH_CONFIG.find((m) => m.prefix === prefix)
+      const opRecord = dataItem?.assetFkId
+        ? opHoursByAsset?.[dataItem.assetFkId]
+        : null
+      const opHrs = opRecord?.[prefix]
+      if (opRecord && Number(opHrs ?? 0) === 0) {
+        const monthLabel = monthCfg ? headerMap[monthCfg.headerIndex] : prefix
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: `${dataItem?.assetName || 'Asset'} has 0 operational hours in ${monthLabel}. Man. Load is set to 1.`,
+          severity: 'warning',
+          autoHide: false,
+        })
+      }
+      return true
     }
 
     // Flat field naming: e.g. 'aprMin', 'aprMax', 'mayMin', 'mayMax', ...
