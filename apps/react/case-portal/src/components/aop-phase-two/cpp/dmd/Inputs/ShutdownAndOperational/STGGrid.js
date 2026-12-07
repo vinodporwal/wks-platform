@@ -237,8 +237,8 @@ const STGGrid = ({
       remarks: row.remarks || '',
       // Linked (dependent) assets are read-only: linkedPowerAssetFkId → HRSG
       // follows its GT; linkedSteamAssetFkId → e.g. LP STEAM follows HP/SHP STEAM.
-      // Exception: on the HMD site, HRSGs keep their own operational hours and
-      // stay editable (backend skips GT→HRSG sync for HMD).
+      // Exception: on the HMD site, HRSGs follow the GT sync but stay editable
+      // so a manually saved value acts as an override until the next GT save.
       isEditable:
         row.linkedSteamAssetFkId ||
         (row.linkedPowerAssetFkId && !IS_HMD_SITE)
@@ -263,7 +263,7 @@ const STGGrid = ({
     showTitleNameBusiness: true,
     showTitle: false,
     note: IS_HMD_SITE
-      ? 'On HMD, HRSG operational hours are maintained independently of the GT. Steam-linked assets still follow their parent steam asset.'
+      ? 'On HMD, HRSG hours follow the linked GT but can be overridden manually. Steam-linked assets still follow their parent steam asset.'
       : " Linked assets are synchronized with their respective assets' operational hours.",
   }
 

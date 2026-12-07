@@ -17,6 +17,7 @@ import PurchasePowerAndSell from './power-purchase-sell'
 import MonthlyAssetDispatch from './monthly-asset-dispatch/index'
 import FuelAllocation from './fuel-allocation'
 import FuelConsumption from './fuel-consumption'
+import KPIData from './KPI'
 
 const Outputs = () => {
   const dataGridStore = useSelector((state) => state.dataGridStore)
@@ -62,6 +63,8 @@ const Outputs = () => {
         return <FuelAllocation />
       case 'Fuel Consumption':
         return <FuelConsumption />
+      case 'KPI':
+        return <KPIData />
 
       default:
         return null
