@@ -34,9 +34,40 @@ public class FinalNormsPreviewController {
 		return	finalNormsService.calculateFinalNorms(year, plantId,mode,method);
 	}
 	
+	@GetMapping(value = "/final-norms-export")
+	public org.springframework.http.ResponseEntity<byte[]> exportFinalNorms(@RequestParam String year,
+			@RequestParam String plantId, @RequestParam(required = false) String mode,
+			@RequestParam(required = false) String method) {
+		try {
+			byte[] excelBytes = finalNormsService.createFinalNormsExcel(year, plantId, mode, method, false, null);
+			org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+			headers.setContentType(org.springframework.http.MediaType
+					.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+			headers.setContentDisposition(org.springframework.http.ContentDisposition.builder("attachment")
+					.filename("final_norms.xlsx").build());
+			headers.setContentLength(excelBytes.length);
+			return new org.springframework.http.ResponseEntity<>(excelBytes, headers,
+					org.springframework.http.HttpStatus.OK);
+		} catch (Exception e) {
+			return new org.springframework.http.ResponseEntity<>(
+					org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@PostMapping(value = "/final-norms-import", consumes = "multipart/form-data")
+	public AOPMessageVM importFinalNorms(@RequestParam String year, @RequestParam String plantId,
+			@RequestParam(required = false) String mode, @RequestParam(required = false) String method,
+			@RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+		return finalNormsService.importFinalNormsExcel(year, plantId, mode, method, file);
+	}
+
 	@PostMapping(value="/final-norms")
 	public AOPMessageVM updateModeWiseNormsData(@RequestParam String year,@RequestParam String plantId,@RequestParam(required=false) String mode,@RequestParam(required=false) String method,@RequestBody List<ModeWiseNormsDTO> modeWiseNormsDTOList){
-		return	finalNormsService.updateFinalNorms(year, plantId,mode,method,modeWiseNormsDTOList);
+		List<ModeWiseNormsDTO> failedList =	finalNormsService.updateFinalNorms(year, plantId,mode,method,modeWiseNormsDTOList);
+		if(failedList.size() > 0) {
+			return new AOPMessageVM(400, "Partial data has been saved", failedList);
+		}
+		return new AOPMessageVM(200, "All data has been saved successfully", null);
 	}
 		
 }
