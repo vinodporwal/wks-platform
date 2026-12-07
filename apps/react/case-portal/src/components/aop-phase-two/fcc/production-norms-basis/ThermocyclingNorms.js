@@ -115,12 +115,12 @@ const ThermocyclingNorms = () => {
       downloadExcelBtnFromUI: true,
       ExcelName: generateExcelNameWithoutExt(
         dataGridStore,
-        'Thermocycling_Norms',
+        'Thermal_Cyclic_Norms',
       ),
       showImport: false,
       showTitleNameBusiness: true,
       showTitle: true,
-      titleName: 'Thermocycling Norms',
+      titleName: 'Thermal Cyclic Norms',
     }),
     [dataGridStore, READ_ONLY],
   )
