@@ -3001,10 +3001,10 @@ if (existingRecord.isPresent()) {
   boolean isValueChanged = !existingValue.equalsIgnoreCase(newValue);
   boolean isRemarkChanged = !(existingRemark.equalsIgnoreCase(newRemark));
 
-  if (isRemarkEmpty) {
-	  setError(configurationDTO, "Remark is mandatory to update an existing record.");
-	  return;
-  }
+//   if (isRemarkEmpty) {
+// 	  setError(configurationDTO, "Remark is mandatory to update an existing record.");
+// 	  return;
+//   }
 
   if (isValueChanged && !isRemarkChanged) {
 	  setError(configurationDTO, "Value has changed; please provide a updated remark.");
@@ -3024,10 +3024,10 @@ else {
 	  return; 
   }
 
-  if (isRemarkEmpty) {
-	  setError(configurationDTO, "Remark is mandatory for new records.");
-	  return;
-  }
+//   if (isRemarkEmpty) {
+// 	  setError(configurationDTO, "Remark is mandatory for new records.");
+// 	  return;
+//   }
 
   NormAttributeTransactions newEntity = new NormAttributeTransactions();
   newEntity.setNormParameterFKId(normParameter.getId());
