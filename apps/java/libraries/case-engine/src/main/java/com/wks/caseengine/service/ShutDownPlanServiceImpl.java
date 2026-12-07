@@ -4043,6 +4043,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 		boolean elastomer =verticalName.equalsIgnoreCase("Elastomer") && site.getName().equalsIgnoreCase("JMD");
 		boolean filament = verticalName.equalsIgnoreCase("Filament");
 		boolean staple = verticalName.equalsIgnoreCase("Staple");
+		boolean pyPet = verticalName.equalsIgnoreCase("PY-PET");
 		boolean meg = verticalName.equalsIgnoreCase("MEG");
         boolean chemicalHmdDropdown = verticalName.equalsIgnoreCase("Chemical") && site.getName().equalsIgnoreCase("HMD") && (
 			plant.getName().equalsIgnoreCase("butadiene") || plant.getName().equalsIgnoreCase("mtbe") || plant.getName().equalsIgnoreCase("butene") || plant.getName().equalsIgnoreCase("pdeb")
@@ -4248,7 +4249,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 				PlantMaintenanceTransaction plantMaintenanceTransaction = new PlantMaintenanceTransaction();
 				plantMaintenanceTransaction.setId(UUID.randomUUID());
 				plantMaintenanceTransaction.setPlantId(plantId);
-				if(verticalName.equalsIgnoreCase("PTA") || elastomer || monthDropdown || filament || staple) {
+				if(verticalName.equalsIgnoreCase("PTA") || elastomer || monthDropdown || filament || staple || pyPet) {
 		            	if(shutDownPlanDTO.getMonth()!=null) {
 		            		shutDownPlanDTO.setMaintStartDateTime(getStartOfMonthDate(shutDownPlanDTO.getMonth(), year));
 		            		shutDownPlanDTO.setMaintEndDateTime(getEndOfMonthDate(shutDownPlanDTO.getMonth(), year));
@@ -4345,7 +4346,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 							PlantMaintenanceTransaction plantMaintenanceTransaction = plantMaintenance.get();
 							entityManager.detach(plantMaintenanceTransaction);
 							plantMaintenanceTransaction.setPlantId(plantId);
-							if(verticalName.equalsIgnoreCase("PTA") || elastomer || monthDropdown || filament || staple) {
+							if(verticalName.equalsIgnoreCase("PTA") || elastomer || monthDropdown || filament || staple || pyPet) {
 				            	if(shutDownPlanDTO.getMonth()!=null) {
 				            		shutDownPlanDTO.setMaintStartDateTime(getStartOfMonthDate(shutDownPlanDTO.getMonth(), year));
 				            		shutDownPlanDTO.setMaintEndDateTime(getEndOfMonthDate(shutDownPlanDTO.getMonth(), year));
@@ -4380,7 +4381,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 							}
 							if (("ELASTOMER".equalsIgnoreCase(verticalName))
 									|| ("AROMATICS".equalsIgnoreCase(verticalName))
-									|| ("PTA".equalsIgnoreCase(verticalName) || filament || staple)) {
+									|| ("PTA".equalsIgnoreCase(verticalName) || filament || staple || pyPet)) {
 								if (plantMaintenanceTransaction
 										.getMaintForMonth() != (shutDownPlanDTO.getMaintStartDateTime().getMonth()
 												+ 1)) {
@@ -4436,7 +4437,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 							}
 
 							if (datesChanged) {
-								if (!elastomer || !filament || !staple) {
+								if (!elastomer || !filament || !staple || !pyPet) {
 									changed = true;
 								}
 							}
@@ -4455,7 +4456,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 							}
 
 							if (startDateChanged) {
-								if (!elastomer || !filament || !staple) {
+								if (!elastomer || !filament || !staple || !pyPet) {
 									changed = true;
 								}
 							}

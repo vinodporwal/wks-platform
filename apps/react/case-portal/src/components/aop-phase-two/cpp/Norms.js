@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box } from '@mui/material'
 import { generateHeaderNames } from 'components/aop-phase-two/common/utilities/generateHeaders'
 import { useDispatch, useSelector } from 'react-redux'
@@ -22,6 +22,8 @@ const Norms = () => {
   const dispatch = useDispatch()
   const [modifiedCells, setModifiedCells] = useState({})
   const [loading, setLoading] = useState(false)
+  const [fetchLoading, setFetchLoading] = useState(false)
+  const fetchIdRef = useRef(0)
   const [snackbarData, setSnackbarData] = useState({
     message: '',
     severity: 'info',
@@ -673,13 +675,18 @@ const Norms = () => {
   }, [PLANT_ID, AOP_YEAR, lowerSiteName])
 
   const fetchNormsData = async () => {
-    setLoading(true)
+    const fetchId = ++fetchIdRef.current
+    setFetchLoading(true)
+    setRows([])
+    setAopCalaculation([])
     try {
       const res = await UtilityPlantApiServiceV2.getNormBasedUtilityBudget(
         keycloak,
         PLANT_ID,
         AOP_YEAR,
       )
+
+      if (fetchId !== fetchIdRef.current) return
 
       if (res?.data?.list?.length === 0) {
         setRows([])
@@ -700,11 +707,14 @@ const Norms = () => {
       setOriginalRows(tempRes)
       setAopCalaculation(res?.data?.aopCalculation || [])
     } catch (error) {
+      if (fetchId !== fetchIdRef.current) return
       console.error('Error fetching fixed consumption data:', error)
       setSnackbarOpen(true)
       setSnackbarData({ message: 'Error fetching data', severity: 'error' })
     } finally {
-      setLoading(false)
+      if (fetchId === fetchIdRef.current) {
+        setFetchLoading(false)
+      }
     }
   }
 
@@ -1097,7 +1107,7 @@ const Norms = () => {
   return (
     <Box>
       <LoaderBackdrop
-        open={!!loading || calculationLoading}
+        open={fetchLoading || calculationLoading || !!loading}
         showMessage={calculationLoading}
         message='Your data is being processed. This may take a few moments—thank you for your patience.'
       />

@@ -11,6 +11,7 @@ import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/comm
 import AdvanceKendoTable from 'components/aop-phase-two/common/AdvanceKendoTable/index'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { generateExcelName } from 'components/aop-phase-two/common/utilities/excelNameUtil'
+import ManLoadWarningCell from './ManLoadWarningCell'
 
 // Only users with this role can edit the Fixed Min / Fixed Max columns.
 const CPP_MASTER_ROLE = 'cpp-master'
@@ -19,6 +20,7 @@ const PowerAssetCapacity = ({
   initialRows = [],
   onRefresh,
   externalLoading = false,
+  opHoursByAsset = {},
 }) => {
   const keycloak = useSession()
   const [modifiedCells, setModifiedCells] = useState({})
@@ -83,6 +85,17 @@ const PowerAssetCapacity = ({
     { prefix: 'feb', headerIndex: 2 },
     { prefix: 'mar', headerIndex: 3 },
   ]
+
+  const monthLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        MONTH_CONFIG.map(({ prefix, headerIndex }) => [
+          prefix,
+          headerMap[headerIndex],
+        ]),
+      ),
+    [headerMap],
+  )
 
   // Generate month column groups: each month gets Min + Max child columns
   const MONTH_COLUMNS = MONTH_CONFIG.map(({ prefix, headerIndex }) => ({
@@ -194,6 +207,21 @@ const PowerAssetCapacity = ({
       editable: false,
     },
     {
+      field: 'manLoadWarning',
+      title: 'Status',
+      type: 'customAction',
+      widthT: 70,
+      minWidth: 70,
+      className: 'k-text-center',
+      cell: (props) => (
+        <ManLoadWarningCell
+          {...props}
+          opHoursByAsset={opHoursByAsset}
+          monthLabels={monthLabels}
+        />
+      ),
+    },
+    {
       field: 'fixedMin',
       title: 'Fixed Min',
       widthT: 130,
@@ -235,6 +263,27 @@ const PowerAssetCapacity = ({
     // Clear previous debounce timer
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current)
+    }
+
+    // Warn (but allow) when Man. Load = 1 is set for a month where the
+    // asset has 0 operational hours (complete shutdown).
+    if (field.endsWith('ManLoad') && Number(value) === 1) {
+      const prefix = field.slice(0, -'ManLoad'.length)
+      const monthCfg = MONTH_CONFIG.find((m) => m.prefix === prefix)
+      const opRecord = dataItem?.assetFkId
+        ? opHoursByAsset?.[dataItem.assetFkId]
+        : null
+      const opHrs = opRecord?.[prefix]
+      if (opRecord && Number(opHrs ?? 0) === 0) {
+        const monthLabel = monthCfg ? headerMap[monthCfg.headerIndex] : prefix
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: `${dataItem?.assetName || 'Asset'} has 0 operational hours in ${monthLabel}. Man. Load is set to 1.`,
+          severity: 'warning',
+          autoHide: false,
+        })
+      }
+      return true
     }
 
     // Flat field naming: e.g. 'aprMin', 'aprMax', 'mayMin', 'mayMax', ...
