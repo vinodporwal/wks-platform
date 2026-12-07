@@ -1,6 +1,7 @@
 package com.wks.caseengine.service;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import com.wks.caseengine.exception.RestInvalidArgumentException;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.MCUCapacityUtilizationRepository;
 import com.wks.caseengine.repository.SiteRepository;
+import com.wks.caseengine.utility.Utility;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -94,16 +96,31 @@ public class MCUCapacityUtilizationServiceImpl implements MCUCapacityUtilization
         }
         try {
             for (MCUCapacityUtilizationDTO dto : dtoList) {
-                if (dto.getId() == null || dto.getId().isBlank()) {
-                    continue;
+                if (dto.getPlantId() == null || dto.getPlantId().isBlank() || dto.getSiteFkId() == null || dto.getSiteFkId().isBlank() || dto.getAopYear() == null || dto.getAopYear().isBlank()) {
+                   throw new RestInvalidArgumentException("plantId, siteFkId, and aopYear are required",null);
                 }
-                UUID id = UUID.fromString(dto.getId().trim());
-                Optional<MCUCapacityUtilization> optional = mcuCapacityUtilizationRepository.findById(id);
+                UUID plantId = UUID.fromString(dto.getPlantId().trim());
+                UUID siteId = UUID.fromString(dto.getSiteFkId().trim());
+                String aopYear = dto.getAopYear().trim();
+                Optional<MCUCapacityUtilization> optional = mcuCapacityUtilizationRepository.findByPlantIdAndSiteIdAndAopYear(plantId, siteId, aopYear);
+                MCUCapacityUtilization entity = null;
                 if (optional.isEmpty()) {
-                    continue;
+                     entity = new MCUCapacityUtilization();
+                     entity.setPlantId(plantId);
+                     entity.setSiteId(siteId);
+                     entity.setAopYear(aopYear);
+                     entity.setIsEditable(true);
+                     entity.setIsVisible(true);
                 }
-                MCUCapacityUtilization entity = optional.get();
+                else {
+                entity = optional.get(); 
+               }
                 entity.setRemarks(dto.getRemarks());
+                entity.setFyPrevAOP(dto.getPrevAop());
+                entity.setFyPrevActual(dto.getPrevActual());
+                entity.setFyCurrentAOP(dto.getAop());
+                entity.setModifiedBy(Utility.getUserName());
+                entity.setModifiedOn(new Date());
                 mcuCapacityUtilizationRepository.save(entity);
             }
             aopMessageVM.setCode(200);
