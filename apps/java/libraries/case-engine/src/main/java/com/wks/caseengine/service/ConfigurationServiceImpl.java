@@ -753,7 +753,7 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 					catalystChangeOverDTO.setId((String) row[0]);
 					catalystChangeOverDTO.setParameter((String) row[1]);
 					catalystChangeOverDTO.setDate((Date) row[2]);
-					catalystChangeOverDTO.setRemarks((String) row[3]);
+					catalystChangeOverDTO.setRemarks(row[3] != null ? row[3].toString() : null);
 					catalystChangeOverDTO.setPlantId((String) row[4]);
 					catalystChangeOverDTO.setAopYear((String) row[5]);
 					catalystChangeOverDTO.setModifiedBy((String) row[6]);
@@ -3001,10 +3001,10 @@ if (existingRecord.isPresent()) {
   boolean isValueChanged = !existingValue.equalsIgnoreCase(newValue);
   boolean isRemarkChanged = !(existingRemark.equalsIgnoreCase(newRemark));
 
-  if (isRemarkEmpty) {
-	  setError(configurationDTO, "Remark is mandatory to update an existing record.");
-	  return;
-  }
+//   if (isRemarkEmpty) {
+// 	  setError(configurationDTO, "Remark is mandatory to update an existing record.");
+// 	  return;
+//   }
 
   if (isValueChanged && !isRemarkChanged) {
 	  setError(configurationDTO, "Value has changed; please provide a updated remark.");
@@ -3024,10 +3024,10 @@ else {
 	  return; 
   }
 
-  if (isRemarkEmpty) {
-	  setError(configurationDTO, "Remark is mandatory for new records.");
-	  return;
-  }
+//   if (isRemarkEmpty) {
+// 	  setError(configurationDTO, "Remark is mandatory for new records.");
+// 	  return;
+//   }
 
   NormAttributeTransactions newEntity = new NormAttributeTransactions();
   newEntity.setNormParameterFKId(normParameter.getId());

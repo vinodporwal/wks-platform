@@ -35,6 +35,8 @@ import javax.sql.DataSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.wks.caseengine.dto.ModeWiseNormsDTO;
 import com.wks.caseengine.entity.AopCalculation;
 import com.wks.caseengine.entity.MCUNormsValue;
@@ -186,6 +188,7 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 	}
 
 	@Override
+	@Transactional 
 	public List<ModeWiseNormsDTO> updateFinalNorms(String year, String plantId, String Mode, String Method,
 			List<ModeWiseNormsDTO> modeWiseNormsDTOList) {
 
@@ -201,6 +204,12 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 		AOPMessageVM aopMessageVM = new AOPMessageVM();
 		try {
 			for(ModeWiseNormsDTO modeWiseNormsDTO : modeWiseNormsDTOList) {
+
+				if("Failed".equalsIgnoreCase(modeWiseNormsDTO.getSaveStatus())) {
+					failedList.add(modeWiseNormsDTO);
+					continue;
+				}
+
 				MCUNormsValue mcuNormsValue=null;
 				if(modeWiseNormsDTO.getId()==null) {
 					mcuNormsValue = new MCUNormsValue();
@@ -328,6 +337,7 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 
 			Workbook workbook = new XSSFWorkbook();
 			Sheet sheet = workbook.createSheet("FinalNorms");
+			sheet.protectSheet("");
 			Row headerRow = sheet.createRow(0);
 			for (int col = 0; col < headerNames.size(); col++) {
 				Cell cell = headerRow.createCell(col);
@@ -336,8 +346,10 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 			}
 
 			CellStyle borderedStyle = Utility.createBorderedStyle(workbook);
+			CellStyle unlockedStyle = Utility.createBorderedUnlockedStyle(workbook);
 			CellStyle wrapStyle = workbook.createCellStyle();
 			wrapStyle.setWrapText(true);
+			wrapStyle.setLocked(false);
 			wrapStyle.setBorderBottom(BorderStyle.THIN);
 			wrapStyle.setBorderTop(BorderStyle.THIN);
 			wrapStyle.setBorderLeft(BorderStyle.THIN);
@@ -365,7 +377,8 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 					c.setCellValue(values[i] != null ? values[i] : 0.0);
 					boolean highlight = dto.getMaterialFKId() != null && highlightedCells
 							.contains(dto.getMaterialFKId().toLowerCase() + "|" + i);
-					c.setCellStyle(highlight ? getColoredStyle(workbook, coloredStyles, ORANGE_COLOR) : borderedStyle);
+					c.setCellStyle(highlight ? getColoredStyle(workbook, coloredStyles, ORANGE_COLOR, true)
+							: unlockedStyle);
 				}
 				if (showWtAvg) {
 					Cell c = row.createCell(16);
@@ -426,8 +439,15 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 
 	/** Bordered style with font color (hex RRGGBB), cached per color. */
 	private CellStyle getColoredStyle(Workbook workbook, Map<String, CellStyle> cache, String hex) {
-		return cache.computeIfAbsent(hex, h -> {
-			CellStyle style = Utility.createBorderedStyle(workbook);
+		return getColoredStyle(workbook, cache, hex, false);
+	}
+
+	private CellStyle getColoredStyle(Workbook workbook, Map<String, CellStyle> cache, String hex,
+			boolean unlocked) {
+		return cache.computeIfAbsent(hex + (unlocked ? "|U" : ""), k -> {
+			String h = hex;
+			CellStyle style = unlocked ? Utility.createBorderedUnlockedStyle(workbook)
+					: Utility.createBorderedStyle(workbook);
 			XSSFFont font = ((XSSFWorkbook) workbook).createFont();
 			byte[] rgb = { (byte) Integer.parseInt(h.substring(0, 2), 16),
 					(byte) Integer.parseInt(h.substring(2, 4), 16),
@@ -574,25 +594,8 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 		}
 		try {
 			List<ModeWiseNormsDTO> data = readFinalNormsExcel(file.getInputStream(), plantId);
-			List<ModeWiseNormsDTO> failedRecords = new ArrayList<>();
-
-			for (ModeWiseNormsDTO dto : data) {
-				if ("Failed".equals(dto.getSaveStatus())) {
-					failedRecords.add(dto);
-					continue;
-				}
-				if (Boolean.FALSE.equals(dto.getIsEditable())) {
-					continue; // non-editable rows are not persisted
-				}
-				try {
-					failedRecords.addAll(updateFinalNorms(year, plantId, mode, method,
-							Collections.singletonList(dto)));
-				} catch (Exception e) {
-					dto.setSaveStatus("Failed");
-					dto.setErrDescription(e.getMessage() != null ? e.getMessage() : "Failed to save record");
-					failedRecords.add(dto);
-				}
-			}
+			
+			List<ModeWiseNormsDTO> failedRecords = updateFinalNorms(year, plantId, mode, method, data);
 
 			AOPMessageVM aopMessageVM = new AOPMessageVM();
 			if (!failedRecords.isEmpty()) {
