@@ -346,8 +346,10 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 			}
 
 			CellStyle borderedStyle = Utility.createBorderedStyle(workbook);
+			CellStyle unlockedStyle = Utility.createBorderedUnlockedStyle(workbook);
 			CellStyle wrapStyle = workbook.createCellStyle();
 			wrapStyle.setWrapText(true);
+			wrapStyle.setLocked(false);
 			wrapStyle.setBorderBottom(BorderStyle.THIN);
 			wrapStyle.setBorderTop(BorderStyle.THIN);
 			wrapStyle.setBorderLeft(BorderStyle.THIN);
@@ -375,7 +377,8 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 					c.setCellValue(values[i] != null ? values[i] : 0.0);
 					boolean highlight = dto.getMaterialFKId() != null && highlightedCells
 							.contains(dto.getMaterialFKId().toLowerCase() + "|" + i);
-					c.setCellStyle(highlight ? getColoredStyle(workbook, coloredStyles, ORANGE_COLOR) : borderedStyle);
+					c.setCellStyle(highlight ? getColoredStyle(workbook, coloredStyles, ORANGE_COLOR, true)
+							: unlockedStyle);
 				}
 				if (showWtAvg) {
 					Cell c = row.createCell(16);
@@ -436,8 +439,15 @@ public class FinalNormsServiceImpl implements FinalNormsService {
 
 	/** Bordered style with font color (hex RRGGBB), cached per color. */
 	private CellStyle getColoredStyle(Workbook workbook, Map<String, CellStyle> cache, String hex) {
-		return cache.computeIfAbsent(hex, h -> {
-			CellStyle style = Utility.createBorderedStyle(workbook);
+		return getColoredStyle(workbook, cache, hex, false);
+	}
+
+	private CellStyle getColoredStyle(Workbook workbook, Map<String, CellStyle> cache, String hex,
+			boolean unlocked) {
+		return cache.computeIfAbsent(hex + (unlocked ? "|U" : ""), k -> {
+			String h = hex;
+			CellStyle style = unlocked ? Utility.createBorderedUnlockedStyle(workbook)
+					: Utility.createBorderedStyle(workbook);
 			XSSFFont font = ((XSSFWorkbook) workbook).createFont();
 			byte[] rgb = { (byte) Integer.parseInt(h.substring(0, 2), 16),
 					(byte) Integer.parseInt(h.substring(2, 4), 16),
