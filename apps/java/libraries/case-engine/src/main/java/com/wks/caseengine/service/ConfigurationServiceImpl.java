@@ -753,7 +753,7 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 					catalystChangeOverDTO.setId((String) row[0]);
 					catalystChangeOverDTO.setParameter((String) row[1]);
 					catalystChangeOverDTO.setDate((Date) row[2]);
-					catalystChangeOverDTO.setRemarks((String) row[3]);
+					catalystChangeOverDTO.setRemarks(row[3] != null ? row[3].toString() : "");
 					catalystChangeOverDTO.setPlantId((String) row[4]);
 					catalystChangeOverDTO.setAopYear((String) row[5]);
 					catalystChangeOverDTO.setModifiedBy((String) row[6]);
