@@ -265,7 +265,10 @@ const NormalOpNormsScreenCracker = () => {
     march: 3,
   }
 
-  const colDefsFinalNormsHMD = useMemo(
+  const includeWtAverageInFinalNorms =
+    IS_CRACKER_C2 || IS_CRACKER_DMD || IS_CRACKER_HMD
+
+  const colDefsFinalNorms = useMemo(
     () => [
       {
         field: 'sapMaterialCode',
@@ -292,7 +295,7 @@ const NormalOpNormsScreenCracker = () => {
         minWidth: 100,
         locked: true,
       },
-      ...MONTHS.map((m, i) => ({
+      ...MONTHS.map((m) => ({
         field: m,
         title: headerMap[monthIndexMap[m]] || m,
         editable: true,
@@ -300,66 +303,18 @@ const NormalOpNormsScreenCracker = () => {
         format: valueFormat,
         minWidth: 120,
       })),
-      {
-        field: 'wtAverage',
-        title: 'Weighted Average',
-        editable: false,
-        type: 'number',
-        format: valueFormat,
-        minWidth: 140,
-      },
-      {
-        field: 'isEditable',
-        title: 'isEditable',
-        hidden: true,
-        isVisible: false,
-      },
-    ],
-    [headerMap, valueFormat],
-  )
-  const colDefsFinalNormsC2 = useMemo(
-    () => [
-      {
-        field: 'sapMaterialCode',
-        title: 'SAP MAT Code',
-        widthT: 120,
-        editable: false,
-        useMethodColors: true,
-        minWidth: 150,
-        locked: true,
-      },
-      {
-        field: 'materialDisplayName',
-        title: 'Particulars',
-        widthT: 130,
-        editable: false,
-        minWidth: 300,
-        locked: true,
-      },
-      {
-        field: 'uom',
-        title: 'UOM',
-        widthT: 80,
-        editable: false,
-        minWidth: 100,
-        locked: true,
-      },
-      ...MONTHS.map((m, i) => ({
-        field: m,
-        title: headerMap[monthIndexMap[m]] || m,
-        editable: true,
-        type: 'number',
-        format: valueFormat,
-        minWidth: 120,
-      })),
-      {
-        field: 'wtAverage',
-        title: 'Weighted Average',
-        editable: false,
-        type: 'number',
-        format: valueFormat,
-        minWidth: 140,
-      },
+      ...(includeWtAverageInFinalNorms
+        ? [
+            {
+              field: 'wtAverage',
+              title: 'Weighted Average',
+              editable: false,
+              type: 'number',
+              format: valueFormat,
+              minWidth: 140,
+            },
+          ]
+        : []),
       {
         field: 'remark',
         title: 'Remarks',
@@ -372,57 +327,8 @@ const NormalOpNormsScreenCracker = () => {
         isVisible: false,
       },
     ],
-    [headerMap, valueFormat],
+    [headerMap, valueFormat, includeWtAverageInFinalNorms],
   )
-
-  const colDefsFinalNormsDefault = useMemo(
-    () => [
-      {
-        field: 'sapMaterialCode',
-        title: 'SAP MAT Code',
-        widthT: 120,
-        editable: false,
-        useMethodColors: true,
-        minWidth: 150,
-      },
-      {
-        field: 'materialDisplayName',
-        title: 'Particulars',
-        widthT: 130,
-        editable: false,
-        minWidth: 300,
-        locked: true,
-      },
-      {
-        field: 'uom',
-        title: 'UOM',
-        widthT: 80,
-        editable: false,
-        minWidth: 100,
-        locked: true,
-      },
-      ...MONTHS.map((m, i) => ({
-        field: m,
-        title: headerMap[monthIndexMap[m]] || m,
-        editable: true,
-        type: 'number',
-        format: valueFormat,
-        minWidth: 120,
-      })),
-      {
-        field: 'isEditable',
-        title: 'isEditable',
-        hidden: true,
-        isVisible: false,
-      },
-    ],
-    [headerMap, valueFormat],
-  )
-  const colDefsFinalNorms = IS_CRACKER_C2 || IS_CRACKER_DMD
-    ? colDefsFinalNormsC2
-    : IS_CRACKER_HMD
-      ? colDefsFinalNormsHMD
-      : colDefsFinalNormsDefault
 
   const colDefsFinalNorms1 = useMemo(
     () => [
@@ -557,6 +463,7 @@ const NormalOpNormsScreenCracker = () => {
       saveBtn: false,
       isOldYear: isOldYearFlag,
       showCalculate: false,
+      uploadExcelBtn: false,
     }
   }, [])
 
@@ -624,7 +531,8 @@ const NormalOpNormsScreenCracker = () => {
       allAction: true,
       showTitleNameBusiness: true,
       titleName: 'Final (Norms)',
-      downloadExcelBtnFromUI: true,
+      downloadExcelBtn: true,
+      uploadExcelBtn: true,
       ExcelName: `${lowerVertName}_Final_Norms`,
       saveWithRemark: true,
       saveBtn: true,
@@ -689,11 +597,11 @@ const NormalOpNormsScreenCracker = () => {
 
   const finalPermissions = useMemo(() => {
     const base = { ...baseFinalPermissions }
-    base.saveBtn = IS_CRACKER_C2 || IS_CRACKER_DMD ? true : false
+    base.saveBtn = true
     base.showCalculate = true
     base.showCalulcationPromt = lowerVertName === 'cracker'
     return getAdjustedPermissions(base, isOldYear)
-  }, [baseFinalPermissions, finalIsTop, getAdjustedPermissions, isOldYear])
+  }, [baseFinalPermissions, getAdjustedPermissions, isOldYear, lowerVertName])
 
   const getNormTransactions = async () => {
     try {
@@ -785,7 +693,7 @@ const NormalOpNormsScreenCracker = () => {
         remark: item.remark || '',
         Particulars: item.normType || item.normParameterTypeDisplayName,
         Method: item.Method || item.method,
-        isEditable: IS_CRACKER_C2 || IS_CRACKER_DMD ? true : false,
+        isEditable: true,
       }))
 
       setRowsBestFinalNorms(mappedWithMethod)
@@ -977,6 +885,8 @@ const NormalOpNormsScreenCracker = () => {
   useEffect(() => {
     setSelectedTab(0)
     setGrades([])
+    setModifiedCells({})
+    setModifiedCellsFinalNorms({})
   }, [oldYear, yearChanged, keycloak, PLANT_ID, AOP_YEAR])
 
   useEffect(() => {
@@ -1027,14 +937,15 @@ const NormalOpNormsScreenCracker = () => {
     setRemarkDialogOpen4(true)
   }, [])
 
-  const handleRemarkCellClickFinalNorms = useCallback((row) => {
-    if (!row?.isEditable || READ_ONLY) return
-    // console.log('row', row)
-
-    setCurrentRemarkFinalNorms(row.remark || '')
-    setCurrentRowIdFinalNorms(row.id)
-    setRemarkDialogOpenFinalNorms(true)
-  }, [])
+  const handleRemarkCellClickFinalNorms = useCallback(
+    (row) => {
+      if (!row?.isEditable || READ_ONLY) return
+      setCurrentRemarkFinalNorms(row.remark || '')
+      setCurrentRowIdFinalNorms(row.id)
+      setRemarkDialogOpenFinalNorms(true)
+    },
+    [READ_ONLY],
+  )
 
   const isCellEditable = useCallback((params) => !!params.row.isEditable, [])
 
@@ -1060,6 +971,7 @@ const NormalOpNormsScreenCracker = () => {
       //   return
       // }
       setLoading(true)
+      if (isFinal) setLoading1(true)
       try {
         const payload = mapGridRowToPayload(
           rowsToSave,
@@ -1068,19 +980,19 @@ const NormalOpNormsScreenCracker = () => {
         )
         const response = isFinal
           ? await NormalOperationNormsApiService.updateFinalNormsData(
-            keycloak,
-            gradeId,
-            payload,
-            PLANT_ID,
-            AOP_YEAR,
-          )
+              keycloak,
+              gradeId,
+              payload,
+              PLANT_ID,
+              AOP_YEAR,
+            )
           : await NormalOperationNormsApiService.updateModeWiseNormsData(
-            keycloak,
-            gradeId,
-            payload,
-            PLANT_ID,
-            AOP_YEAR,
-          )
+              keycloak,
+              gradeId,
+              payload,
+              PLANT_ID,
+              AOP_YEAR,
+            )
 
         if (response?.code === 200) {
           dispatch(setIsBlocked(false))
@@ -1090,12 +1002,26 @@ const NormalOpNormsScreenCracker = () => {
             severity: 'success',
           })
 
-          if (isFinal) setModifiedCellsFinalNorms({})
-          else setModifiedCells({})
-          await fetchModeData(gradeId)
+          if (isFinal) {
+            setModifiedCellsFinalNorms({})
+            await fetchFinalNorms()
+          } else {
+            setModifiedCells({})
+            await fetchModeData(gradeId)
+          }
+        } else if (isFinal && response?.code === 400) {
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message: response?.message || 'Partial data has been saved',
+            severity: 'warning',
+          })
+          await fetchFinalNorms()
         } else {
           setSnackbarOpen(true)
-          setSnackbarData({ message: 'Data not saved!', severity: 'error' })
+          setSnackbarData({
+            message: response?.message || 'Data not saved!',
+            severity: 'error',
+          })
         }
         return response
       } catch (err) {
@@ -1106,14 +1032,29 @@ const NormalOpNormsScreenCracker = () => {
           severity: 'error',
         })
       } finally {
-        // setLoading(false)
+        setLoading(false)
+        if (isFinal) setLoading1(false)
       }
     },
-    [dispatch, fetchModeData, gradeId, keycloak],
+    [
+      AOP_YEAR,
+      IS_CRACKER_C2,
+      PLANT_ID,
+      dispatch,
+      fetchFinalNorms,
+      fetchModeData,
+      gradeId,
+      keycloak,
+    ],
   )
 
   const saveChangesCrackerFinalNorms = useCallback(() => {
     const data = Object.values(modifiedCellsFinalNorms)
+    if (!data || data.length === 0) {
+      setSnackbarOpen(true)
+      setSnackbarData({ message: 'No Records to Save!', severity: 'info' })
+      return
+    }
     const requiredFields = ['remark']
 
     const validationMessage = validateFields(data, requiredFields)
@@ -1368,6 +1309,133 @@ const NormalOpNormsScreenCracker = () => {
       })
     }
   }, [gradeId, keycloak])
+
+  const downloadFinalNormsExcel = useCallback(async () => {
+    setLoading1(true)
+    setSnackbarOpen(true)
+    setSnackbarData({ message: 'Excel download started!', severity: 'info' })
+    try {
+      const exportTitle = [vertName, siteObject?.name, plantObject?.name]
+        .filter(Boolean)
+        .join('_')
+      await NormalOperationNormsApiService.exportFinalNormsExcel(
+        keycloak,
+        PLANT_ID,
+        AOP_YEAR,
+        exportTitle,
+      )
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Excel download completed successfully!',
+        severity: 'success',
+      })
+    } catch (err) {
+      console.error('downloadFinalNormsExcel', err)
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Failed to download Excel.',
+        severity: 'error',
+      })
+    } finally {
+      setLoading1(false)
+    }
+  }, [
+    AOP_YEAR,
+    PLANT_ID,
+    keycloak,
+    plantObject?.name,
+    siteObject?.name,
+    vertName,
+  ])
+
+  const handleFinalNormsExcelUpload = useCallback(
+    async (rawFile) => {
+      if (!rawFile) return
+      if (!rawFile.name?.endsWith('.xlsx')) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: 'Please upload a valid .xlsx Excel file.',
+          severity: 'warning',
+        })
+        return
+      }
+
+      setLoading1(true)
+      try {
+        const response =
+          await NormalOperationNormsApiService.importFinalNormsExcel(
+            rawFile,
+            keycloak,
+            PLANT_ID,
+            AOP_YEAR,
+          )
+
+        if (response?.code === 200) {
+          dispatch(setIsBlocked(false))
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message: response?.message || 'Uploaded Successfully!',
+            severity: 'success',
+          })
+          setModifiedCellsFinalNorms({})
+          await fetchFinalNorms()
+        } else if (response?.code === 400 && response?.data) {
+          const byteCharacters = atob(response.data)
+          const byteNumbers = new Array(byteCharacters.length)
+          for (let i = 0; i < byteCharacters.length; i++) {
+            byteNumbers[i] = byteCharacters.charCodeAt(i)
+          }
+          const byteArray = new Uint8Array(byteNumbers)
+          const blob = new Blob([byteArray], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          })
+          const url = window.URL.createObjectURL(blob)
+          const link = document.createElement('a')
+          link.href = url
+          link.setAttribute('download', 'Error_File_Final_Norms.xlsx')
+          document.body.appendChild(link)
+          link.click()
+          link.remove()
+          window.URL.revokeObjectURL(url)
+
+          dispatch(setIsBlocked(false))
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message:
+              'Partial data saved. Please check the downloaded error file.',
+            severity: 'warning',
+          })
+          setModifiedCellsFinalNorms({})
+          await fetchFinalNorms()
+        } else {
+          let errMsg = response?.message
+          if (!errMsg && response && typeof response.json === 'function') {
+            try {
+              const errBody = await response.json()
+              errMsg = errBody?.message
+            } catch {
+              // ignore non-JSON error responses
+            }
+          }
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message: errMsg || 'Failed to upload Excel.',
+            severity: 'error',
+          })
+        }
+      } catch (error) {
+        console.error('handleFinalNormsExcelUpload', error)
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: error?.message || 'Failed to upload Excel.',
+          severity: 'error',
+        })
+      } finally {
+        setLoading1(false)
+      }
+    },
+    [AOP_YEAR, PLANT_ID, dispatch, fetchFinalNorms, keycloak],
+  )
 
   // grade handlers
   const handleGradeChange = useCallback(
@@ -1873,6 +1941,8 @@ const NormalOpNormsScreenCracker = () => {
             plantID={PLANT_ID}
             allRedCell2={allRedCellFinalNorms}
             showThreeColors={true}
+            downloadExcelForConfiguration={downloadFinalNormsExcel}
+            handleExcelUpload={handleFinalNormsExcelUpload}
           />
         </>
       )}
