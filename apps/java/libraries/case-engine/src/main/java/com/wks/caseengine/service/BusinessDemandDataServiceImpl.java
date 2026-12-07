@@ -132,9 +132,10 @@ public class BusinessDemandDataServiceImpl implements BusinessDemandDataService 
 	                .orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
 			Sites site = siteRepository.findById(plant.getSiteFkId()).get();
 			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+			boolean pyPet = vertical.getName().equalsIgnoreCase("PY-PET");
 			String viewName = "vwScrn" + verticalName + "BusinessDemand";
 			List<Object[]> obj=null;
-			if(verticalName.equalsIgnoreCase("CRACKER") || verticalName.equalsIgnoreCase("PE") || verticalName.equalsIgnoreCase("PP") || verticalName.equalsIgnoreCase("PET") || verticalName.equalsIgnoreCase("Elastomer")  || verticalName.equalsIgnoreCase("Chemical") || vertical.getName().equalsIgnoreCase("Staple") || vertical.getName().equalsIgnoreCase("Filament")) {
+			if(verticalName.equalsIgnoreCase("CRACKER") || verticalName.equalsIgnoreCase("PE") || verticalName.equalsIgnoreCase("PP") || verticalName.equalsIgnoreCase("PET") || verticalName.equalsIgnoreCase("Elastomer")  || verticalName.equalsIgnoreCase("Chemical") || vertical.getName().equalsIgnoreCase("Staple") || vertical.getName().equalsIgnoreCase("Filament") || pyPet) {
 				String procedureName=verticalName+"_GetBusinessDemand";
 				obj=findByYearAndPlantId(year,UUID.fromString(plantId),procedureName);
 				Map<String, Object> map = new HashMap<>();
@@ -714,7 +715,9 @@ public AOPMessageVM getBusinessDemandMode(String year, UUID plantFKId) {
 		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
 		boolean showProductionTarget = vertical.getName().equalsIgnoreCase("MEG");
 		boolean pe = vertical.getName().equalsIgnoreCase("PE");
-		boolean lockNonEditable = pe || showProductionTarget;
+		boolean pp = vertical.getName().equalsIgnoreCase("PP");
+		boolean meg = vertical.getName().equalsIgnoreCase("MEG");
+		boolean lockNonEditable = pe || meg || pp;
 		 if(vertical.getName().equalsIgnoreCase("Cracker") && site.getName().equalsIgnoreCase("HMD") ) {  
 			// seperate export method to handle ON/OFF values
 			return exportBusinessDemandV2(year, plantId, isAfterSave, dtoList);

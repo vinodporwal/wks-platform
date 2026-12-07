@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +33,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.wks.caseengine.cpp.dto.norm.CPPNormPricesRequestDTO;
 import com.wks.caseengine.cpp.dto.norm.CPPNormPricesResponseDTO;
 import com.wks.caseengine.cpp.service.CPPNormPricesService;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.FinancialYearMonthRepository;
 
@@ -58,6 +60,9 @@ public class CPPNormPricesServiceImpl implements CPPNormPricesService {
     @Autowired
     private FinancialYearMonthRepository fyRepo;
 
+    @Autowired
+    private CPPCarryForwardService carryForwardService;
+
     @Override
     public AOPMessageVM getCPPNormPrices(UUID cppPlantId, String financialYear) {
         log.info("=== Starting getCPPNormPrices ===");
@@ -80,68 +85,13 @@ public class CPPNormPricesServiceImpl implements CPPNormPricesService {
                 return vm;
             }
 
-            StoredProcedureQuery sp = entityManager
-                    .createStoredProcedureQuery("dbo.CPP_GetCPPNormPrices")
-                    .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
-                    .registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+            List<CPPNormPricesResponseDTO> dtoList = fetchCPPNormPricesData(cppPlantId, financialYear);
 
-            sp.setParameter(1, cppPlantId.toString());
-            sp.setParameter(2, financialYear);
-
-            log.info("Executing stored procedure dbo.CPP_GetCPPNormPrices ...");
-            sp.execute();
-
-            @SuppressWarnings("unchecked")
-            List<Object[]> rawResults = sp.getResultList();
-            log.info("Raw result count: {}", rawResults.size());
-
-            List<CPPNormPricesResponseDTO> dtoList = new ArrayList<>();
-
-            for (Object[] row : rawResults) {
-                CPPNormPricesResponseDTO dto = new CPPNormPricesResponseDTO();
-
-                int idx = 0;
-                dto.setId(row[idx++] != null ? ((Number) row[idx - 1]).longValue() : null);
-                dto.setCppMonthWisePriceId(row[idx++] != null ? UUID.fromString(row[idx - 1].toString()) : null);
-                dto.setNormsHeaderFkId(row[idx++] != null ? UUID.fromString(row[idx - 1].toString()) : null);
-                dto.setGeneratingPlantName(getString(row[idx++]));
-                dto.setUtilityName(getString(row[idx++]));
-                dto.setUtilityId(getString(row[idx++]));
-                dto.setUom(getString(row[idx++]));
-                dto.setAccountName(getString(row[idx++]));
-                dto.setMaterialName(getString(row[idx++]));
-                dto.setMaterialId(getString(row[idx++]));
-                dto.setIssuingPlantName(getString(row[idx++]));
-                dto.setIssuingUom(getString(row[idx++]));
-                dto.setAopYear(getString(row[idx++]));
-                dto.setAprPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setMayPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setJunPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setJulPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setAugPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setSepPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setOctPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setNovPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setDecPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setJanPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setFebPrice(getBigDecimalOrZero(row[idx++]));
-                dto.setMarPrice(getBigDecimalOrZero(row[idx++]));
-
-                dto.setRemarks(getString(row[idx++]));
-                dto.setPriceSource(getString(row[idx++]));
-                dto.setModifiedBy(getString(row[idx++]));
-                dto.setCreatedDate(getString(row[idx++]));
-                dto.setUpdatedDate(getString(row[idx++]));
-                String valueType = getString(row[idx++]);
-
-                // For RPO account, expose "Amount" as "Percentage" to the UI/Excel
-                if (RPO_ACCOUNT.equalsIgnoreCase(dto.getAccountName())
-                        && "Amount".equalsIgnoreCase(valueType)) {
-                    valueType = "Percentage";
+            if (dtoList.isEmpty()) {
+                log.info("No CPP norm prices found for financialYear={}. Attempting carry-forward...", financialYear);
+                if (carryForwardService.ensureYearData(Collections.singletonList(cppPlantId), financialYear)) {
+                    dtoList = fetchCPPNormPricesData(cppPlantId, financialYear);
                 }
-                dto.setValueType(valueType);
-
-                dtoList.add(dto);
             }
 
             vm.setCode(200);
@@ -156,6 +106,74 @@ public class CPPNormPricesServiceImpl implements CPPNormPricesService {
         }
 
         return vm;
+    }
+
+    private List<CPPNormPricesResponseDTO> fetchCPPNormPricesData(UUID cppPlantId, String financialYear) {
+        StoredProcedureQuery sp = entityManager
+                .createStoredProcedureQuery("dbo.CPP_GetCPPNormPrices")
+                .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
+                .registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+
+        sp.setParameter(1, cppPlantId.toString());
+        sp.setParameter(2, financialYear);
+
+        log.info("Executing stored procedure dbo.CPP_GetCPPNormPrices ...");
+        sp.execute();
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> rawResults = sp.getResultList();
+        log.info("Raw result count: {}", rawResults.size());
+
+        List<CPPNormPricesResponseDTO> dtoList = new ArrayList<>();
+
+        for (Object[] row : rawResults) {
+            CPPNormPricesResponseDTO dto = new CPPNormPricesResponseDTO();
+
+            int idx = 0;
+            dto.setId(row[idx++] != null ? ((Number) row[idx - 1]).longValue() : null);
+            dto.setCppMonthWisePriceId(row[idx++] != null ? UUID.fromString(row[idx - 1].toString()) : null);
+            dto.setNormsHeaderFkId(row[idx++] != null ? UUID.fromString(row[idx - 1].toString()) : null);
+            dto.setGeneratingPlantName(getString(row[idx++]));
+            dto.setUtilityName(getString(row[idx++]));
+            dto.setUtilityId(getString(row[idx++]));
+            dto.setUom(getString(row[idx++]));
+            dto.setAccountName(getString(row[idx++]));
+            dto.setMaterialName(getString(row[idx++]));
+            dto.setMaterialId(getString(row[idx++]));
+            dto.setIssuingPlantName(getString(row[idx++]));
+            dto.setIssuingUom(getString(row[idx++]));
+            dto.setAopYear(getString(row[idx++]));
+            dto.setAprPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setMayPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setJunPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setJulPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setAugPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setSepPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setOctPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setNovPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setDecPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setJanPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setFebPrice(getBigDecimalOrZero(row[idx++]));
+            dto.setMarPrice(getBigDecimalOrZero(row[idx++]));
+
+            dto.setRemarks(getString(row[idx++]));
+            dto.setPriceSource(getString(row[idx++]));
+            dto.setModifiedBy(getString(row[idx++]));
+            dto.setCreatedDate(getString(row[idx++]));
+            dto.setUpdatedDate(getString(row[idx++]));
+            String valueType = getString(row[idx++]);
+
+            // For RPO account, expose "Amount" as "Percentage" to the UI/Excel
+            if (RPO_ACCOUNT.equalsIgnoreCase(dto.getAccountName())
+                    && "Amount".equalsIgnoreCase(valueType)) {
+                valueType = "Percentage";
+            }
+            dto.setValueType(valueType);
+
+            dtoList.add(dto);
+        }
+
+        return dtoList;
     }
 
     @Override

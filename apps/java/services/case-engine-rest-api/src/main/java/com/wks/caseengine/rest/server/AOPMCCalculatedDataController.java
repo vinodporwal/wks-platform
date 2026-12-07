@@ -244,4 +244,25 @@ public class AOPMCCalculatedDataController {
 		return aOPMCCalculatedDataService.importExcelDesignCapacity(year, plantId, file);
 	}
 
+	@GetMapping(value = "/design-capacity-export")
+	public ResponseEntity<byte[]> exportDesignCapacity(
+			@RequestParam String plantId, @RequestParam String year) {
+		try {
+			byte[] excelBytes = aOPMCCalculatedDataService.exportDesignCapacity(year, plantId);
+
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.parseMediaType(
+					"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+			headers.setContentDisposition(ContentDisposition.builder("attachment")
+					.filename("Design_Capacity.xlsx")
+					.build());
+			headers.setContentLength(excelBytes.length);
+
+			return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+		} catch (Exception e) {
+			e.printStackTrace();
+			return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
 }

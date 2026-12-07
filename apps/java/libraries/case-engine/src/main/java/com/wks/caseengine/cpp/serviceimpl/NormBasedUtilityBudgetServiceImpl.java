@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -42,6 +43,7 @@ import com.wks.caseengine.cpp.dto.norm.NormsMonthValueDTO;
 import com.wks.caseengine.cpp.entity.NormsMonthDetail;
 import com.wks.caseengine.cpp.repository.NormsMonthDetailRepository;
 import com.wks.caseengine.cpp.service.NormBasedUtilityBudgetService;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.entity.AopCalculation;
 import com.wks.caseengine.exception.RestInvalidArgumentException;
 import com.wks.caseengine.message.vm.AOPMessageVM;
@@ -74,6 +76,9 @@ public class NormBasedUtilityBudgetServiceImpl implements NormBasedUtilityBudget
     
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private CPPCarryForwardService carryForwardService;
 
     public NormBasedUtilityBudgetServiceImpl() {
         this.objectMapper = new ObjectMapper();
@@ -242,55 +247,22 @@ public class NormBasedUtilityBudgetServiceImpl implements NormBasedUtilityBudget
                 return vm;
             }
 
-            // ✅ Call stored procedure with positional parameters (safer)
-            StoredProcedureQuery sp = entityManager
-                    .createStoredProcedureQuery("dbo.CPP_NMD_GetNormBasedUtilityBudget")
-                    .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
-                    .registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+            Map<String, Object> map = fetchNormBasedUtilityBudgetData(cppPlantId, financialYear);
 
-            sp.setParameter(1, cppPlantId.toString());
-            sp.setParameter(2, financialYear);
+            if (map == null) {
+                log.info("No norm-based utility budget data found for financialYear={}. Attempting carry-forward...", financialYear);
+                if (carryForwardService.ensureYearData(Collections.singletonList(cppPlantId), financialYear)) {
+                    map = fetchNormBasedUtilityBudgetData(cppPlantId, financialYear);
+                }
+            }
 
-            log.info("Executing stored procedure dbo.CPP_NMD_GetNormBasedUtilityBudget ...");
-            sp.execute();
-
-            @SuppressWarnings("unchecked")
-            List<Object[]> rows = sp.getResultList();
-            log.info("Retrieved {} rows from stored procedure", rows.size());
-
-            if (rows.isEmpty()) {
+            if (map == null) {
                 log.warn("No rows returned from stored procedure");
                 vm.setCode(200);
                 vm.setMessage("No data found");
                 vm.setData(new ArrayList<>());
                 return vm;
             }
-
-            // Debug: log column count of first row
-            Object[] firstRow = rows.get(0);
-            log.info("First row column count: {}", firstRow.length);
-
-            List<NormBasedUtilityBudgetResponseDTO> list = new ArrayList<>();
-
-            for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
-                Object[] row = rows.get(rowIndex);
-                log.debug("Processing row {} with {} columns", rowIndex, row.length);
-
-                try {
-                    NormBasedUtilityBudgetResponseDTO dto = mapRowToDto(row, rowIndex);
-                    list.add(dto);
-                } catch (Exception e) {
-                    log.error("Skipping bad row {} due to mapping error: {}", rowIndex, e.getMessage(), e);
-                }
-            }
-
-            log.info("Successfully processed {} rows into DTO list", list.size());
-
-            Map<String, Object> map = new HashMap<>();
-            List<AopCalculation> aopCalculation = aopCalculationRepository
-					.findByPlantIdAndAopYearAndCalculationScreen(cppPlantId, financialYear, "cpp-norms");
-			map.put("aopCalculation", aopCalculation);
-            map.put("list", list);
 
             vm.setCode(200);
             vm.setMessage("Norm Based Utility Budget fetched successfully");
@@ -313,6 +285,54 @@ public class NormBasedUtilityBudgetServiceImpl implements NormBasedUtilityBudget
             vm.setData(new ArrayList<>());
             return vm;
         }
+    }
+
+    private Map<String, Object> fetchNormBasedUtilityBudgetData(UUID cppPlantId, String financialYear) {
+        StoredProcedureQuery sp = entityManager
+                .createStoredProcedureQuery("dbo.CPP_NMD_GetNormBasedUtilityBudget")
+                .registerStoredProcedureParameter(1, String.class, ParameterMode.IN)
+                .registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+
+        sp.setParameter(1, cppPlantId.toString());
+        sp.setParameter(2, financialYear);
+
+        log.info("Executing stored procedure dbo.CPP_NMD_GetNormBasedUtilityBudget ...");
+        sp.execute();
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = sp.getResultList();
+        log.info("Retrieved {} rows from stored procedure", rows.size());
+
+        if (rows.isEmpty()) {
+            return null;
+        }
+
+        Object[] firstRow = rows.get(0);
+        log.info("First row column count: {}", firstRow.length);
+
+        List<NormBasedUtilityBudgetResponseDTO> list = new ArrayList<>();
+
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+            Object[] row = rows.get(rowIndex);
+            log.debug("Processing row {} with {} columns", rowIndex, row.length);
+
+            try {
+                NormBasedUtilityBudgetResponseDTO dto = mapRowToDto(row, rowIndex);
+                list.add(dto);
+            } catch (Exception e) {
+                log.error("Skipping bad row {} due to mapping error: {}", rowIndex, e.getMessage(), e);
+            }
+        }
+
+        log.info("Successfully processed {} rows into DTO list", list.size());
+
+        Map<String, Object> map = new HashMap<>();
+        List<AopCalculation> aopCalculation = aopCalculationRepository
+                .findByPlantIdAndAopYearAndCalculationScreen(cppPlantId, financialYear, "cpp-norms");
+        map.put("aopCalculation", aopCalculation);
+        map.put("list", list);
+
+        return map;
     }
 
     // =========================

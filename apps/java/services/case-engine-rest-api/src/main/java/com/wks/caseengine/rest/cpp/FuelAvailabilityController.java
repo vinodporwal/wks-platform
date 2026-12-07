@@ -60,7 +60,7 @@ public class FuelAvailabilityController {
             throw e;
         }
     }
-    
+
     @PostMapping("/fuel-availability/{cppId}/{financialYear}")
     @Operation(summary = "Save Fuel Availability", 
                description = "Save or update fuel availability data")
