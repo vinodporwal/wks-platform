@@ -7,10 +7,13 @@ import java.util.UUID;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.wks.caseengine.dto.FuelAvailabilityDto;
+import com.wks.caseengine.message.vm.AOPMessageVM;
 
 public interface FuelAvailabilityService {
     
     List<FuelAvailabilityDto> getFuelAvailability(UUID cppId, String financialYear, String fuelType);
+
+    AOPMessageVM carryForwardFuelAvailability(UUID cppId, String financialYear);
     
     FuelAvailabilityDto saveFuelAvailability(FuelAvailabilityDto dto);
     
