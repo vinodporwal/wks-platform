@@ -3128,6 +3128,13 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 
 
 			List<ScreenMapping> screenMappingList = screenMappingRepository.findByDependentScreen("normal-op-norms");
+
+			// Skip enabling the Calculate button on the Steady State screen after saving data on the same screen.
+			if (vertical.getName().equalsIgnoreCase("PTA")) {
+				screenMappingList.removeIf(
+					screenMapping -> "normal-op-norms".equalsIgnoreCase(screenMapping.getCalculationScreen())
+				);
+			}
 			for (ScreenMapping screenMapping : screenMappingList) {
 				AopCalculation aopCalculation = new AopCalculation();
 				aopCalculation.setAopYear(year);

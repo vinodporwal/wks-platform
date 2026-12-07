@@ -260,6 +260,8 @@ const ProductionNormsBasisFCC = () => {
         return <ManualExclusionDates startDate={startDate} endDate={endDate} />
       case 'Thermocycling Norms':
       case 'Thermocyclic Norms':
+      case 'Thermal cyclic Norms':
+      case 'Thermal Cyclic Norms':
         return <ThermocyclingNorms startDate={startDate} endDate={endDate} />
 
       default:
