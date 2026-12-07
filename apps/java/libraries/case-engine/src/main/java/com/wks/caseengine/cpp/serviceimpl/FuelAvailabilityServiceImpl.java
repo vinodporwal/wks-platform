@@ -6,6 +6,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.poi.ss.usermodel.BorderStyle;
@@ -31,6 +33,7 @@ import com.wks.caseengine.cpp.service.FuelAvailabilityService;
 import com.wks.caseengine.dto.FuelAvailabilityDto;
 import com.wks.caseengine.entity.CPPFuelAvailability;
 import com.wks.caseengine.exception.RestInvalidArgumentException;
+import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.FuelAvailabilityRepository;
 
 @Service
@@ -51,14 +54,19 @@ public class FuelAvailabilityServiceImpl implements FuelAvailabilityService {
             throw new RestInvalidArgumentException("CPPId and FinancialYear are required", null);
         }
         
-        List<CPPFuelAvailability> entities;
+        List<CPPFuelAvailability> entities = fuelAvailabilityRepository
+                .findByCppIdAndFinancialYear(cppId, financialYear);
+
+        // Seed the requested year on first read when the previous year has data.
+        if (entities.isEmpty()) {
+            logger.info("No fuel availability data for CPPId: {}, FinancialYear: {}; attempting carry-forward",
+                    cppId, financialYear);
+            carryForwardFuelAvailability(cppId, financialYear);
+            entities = fuelAvailabilityRepository.findByCppIdAndFinancialYear(cppId, financialYear);
+        }
         
         if (fuelType != null && !fuelType.isEmpty()) {
-            logger.debug("Fetching fuel availability by CPPId, FinancialYear and FuelType");
             entities = fuelAvailabilityRepository.findByCppIdAndFinancialYearAndFuelType(cppId, financialYear, fuelType);
-        } else {
-            logger.debug("Fetching all fuel availability by CPPId and FinancialYear");
-            entities = fuelAvailabilityRepository.findByCppIdAndFinancialYear(cppId, financialYear);
         }
         
         logger.info("Retrieved {} fuel availability records for CPPId: {}, FinancialYear: {}", 
@@ -67,6 +75,73 @@ public class FuelAvailabilityServiceImpl implements FuelAvailabilityService {
         return entities.stream()
                 .map(this::convertToDto)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM carryForwardFuelAvailability(UUID cppId, String financialYear) {
+        if (cppId == null || financialYear == null || financialYear.isBlank()) {
+            throw new RestInvalidArgumentException("CPPId and FinancialYear are required", null);
+        }
+
+        String previousFinancialYear = getPreviousFinancialYear(financialYear);
+        if (previousFinancialYear == null) {
+            throw new RestInvalidArgumentException("FinancialYear must use the format YYYY-YY", null);
+        }
+
+        List<CPPFuelAvailability> existing = fuelAvailabilityRepository
+                .findByCppIdAndFinancialYear(cppId, financialYear);
+        if (!existing.isEmpty()) {
+            return AOPMessageVM.builder()
+                    .code(200)
+                    .message("Fuel availability data already exists for " + financialYear + "; nothing was carried forward")
+                    .data(existing.stream().map(this::convertToDto).collect(Collectors.toList()))
+                    .build();
+        }
+
+        List<CPPFuelAvailability> previous = fuelAvailabilityRepository
+                .findByCppIdAndFinancialYear(cppId, previousFinancialYear);
+        if (previous.isEmpty()) {
+            return AOPMessageVM.builder()
+                    .code(404)
+                    .message("No fuel availability data found for " + previousFinancialYear + " to carry forward")
+                    .data(List.of())
+                    .build();
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        List<CPPFuelAvailability> copies = previous.stream().map(source -> {
+            CPPFuelAvailability copy = new CPPFuelAvailability();
+            BeanUtils.copyProperties(source, copy, "id", "financialYear", "createdDate", "updatedDate", "createdBy", "updatedBy");
+            copy.setId(UUID.randomUUID());
+            copy.setFinancialYear(financialYear);
+            copy.setCreatedDate(now);
+            copy.setUpdatedDate(now);
+            return copy;
+        }).collect(Collectors.toList());
+
+        List<CPPFuelAvailability> saved = fuelAvailabilityRepository.saveAll(copies);
+        logger.info("Carried forward {} fuel availability records for CPPId: {} from {} to {}",
+                saved.size(), cppId, previousFinancialYear, financialYear);
+        return AOPMessageVM.builder()
+                .code(200)
+                .message("Fuel availability data carried forward successfully from " + previousFinancialYear + " to " + financialYear)
+                .data(saved.stream().map(this::convertToDto).collect(Collectors.toList()))
+                .build();
+    }
+
+    private String getPreviousFinancialYear(String financialYear) {
+        Matcher matcher = Pattern.compile("^(\\d{4})-(\\d{2})$").matcher(financialYear);
+        if (!matcher.matches()) {
+            return null;
+        }
+        int startYear = Integer.parseInt(matcher.group(1));
+        int endYear = Integer.parseInt(matcher.group(2));
+        if (endYear != (startYear + 1) % 100) {
+            return null;
+        }
+        int previousStartYear = startYear - 1;
+        return String.format("%04d-%02d", previousStartYear, (previousStartYear + 1) % 100);
     }
     
     @Override

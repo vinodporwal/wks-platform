@@ -150,6 +150,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 		Boolean elastomer = verticalName.equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("JMD") && plant.getName().equalsIgnoreCase("HIIR");
         boolean hasSuperType = hasSuperType(verticalName, plant.getName());
 		boolean pcgSezSng = verticalName.equalsIgnoreCase("PCG") && site.getName().equalsIgnoreCase("SEZ") && plant.getName().equalsIgnoreCase("SNG");
+		boolean pypet = verticalName.equalsIgnoreCase("PY-PET");
 		
 		if ((plant.getName().equalsIgnoreCase("SBR") && site.getName().equalsIgnoreCase("HMD")
 				&& vertical.getName().equalsIgnoreCase("ELASTOMER")) || (vertical.getName().equalsIgnoreCase("STAPLE")&& gradeId != null && !gradeId.trim().isEmpty() ) ||  (vertical.getName().equalsIgnoreCase("Filament")&& gradeId != null && !gradeId.trim().isEmpty() )) {
@@ -266,7 +267,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 				mCUNormsValueDTO.setIsEditable(isEditable);
 				
 					mCUNormsValueDTO.setProductName(row[28] != null ? row[28].toString() : null);
-					if(vertical.getName().equalsIgnoreCase("STAPLE") || vertical.getName().equalsIgnoreCase("Filament") || vertical.getName().equalsIgnoreCase("RefineryUtility")){
+					if(vertical.getName().equalsIgnoreCase("STAPLE") || vertical.getName().equalsIgnoreCase("Filament") || pypet || vertical.getName().equalsIgnoreCase("RefineryUtility")){
 					mCUNormsValueDTO.setSapCode(row[29] != null ? row[29].toString() : "");
 					}
 					if(vertical.getName().equalsIgnoreCase("CRUDE") || vertical.getName().equalsIgnoreCase("Coker") || vertical.getName().equalsIgnoreCase("MEROX") || vertical.getName().equalsIgnoreCase("VGOHT") || vertical.getName().equalsIgnoreCase("PCG") || vertical.getName().equalsIgnoreCase("FCC") || vertical.getName().equalsIgnoreCase("Sulphur")) {
@@ -3568,7 +3569,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			}
 			
 			Boolean elastomer=vertical.getName().equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("JMD") && plant.getName().equalsIgnoreCase("HIIR");
-			String viewName = "vwScrn" + vertical.getName() + "NormalOperationNorms";
+			String viewName = "[vwScrn" + vertical.getName() + "NormalOperationNorms]";
 			if (withGrade || elastomer ) {
 				viewName = "vwScrn" + vertical.getName() + "NormalOperationNormsGrade";
 			}
@@ -5226,6 +5227,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			Plants plant = plantsRepository.findById(plantFKId).get();
 			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
 			boolean polyester = vertical.getName().equalsIgnoreCase("Filament") || vertical.getName().equalsIgnoreCase("Staple");
+			boolean pypet = vertical.getName().equalsIgnoreCase("PY-PET");
 			boolean merox = vertical.getName().equalsIgnoreCase("MEROX");
 		    boolean hasSuperType = hasSuperType(vertical.getName(), plant.getName());
 		
@@ -5328,7 +5330,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			innerHeaders.add("Type");
 			innerHeaders.add("SAP MAT Code");
 			innerHeaders.add("Particulars");
-			if(polyester) {
+			if(polyester || pypet) {
 				innerHeaders.add("UOM / MT");
 			} else {
 				innerHeaders.add("UOM");

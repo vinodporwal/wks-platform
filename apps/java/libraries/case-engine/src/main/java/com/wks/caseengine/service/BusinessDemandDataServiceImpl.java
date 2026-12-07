@@ -715,7 +715,9 @@ public AOPMessageVM getBusinessDemandMode(String year, UUID plantFKId) {
 		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
 		boolean showProductionTarget = vertical.getName().equalsIgnoreCase("MEG");
 		boolean pe = vertical.getName().equalsIgnoreCase("PE");
-		boolean lockNonEditable = pe || showProductionTarget;
+		boolean pp = vertical.getName().equalsIgnoreCase("PP");
+		boolean meg = vertical.getName().equalsIgnoreCase("MEG");
+		boolean lockNonEditable = pe || meg || pp;
 		 if(vertical.getName().equalsIgnoreCase("Cracker") && site.getName().equalsIgnoreCase("HMD") ) {  
 			// seperate export method to handle ON/OFF values
 			return exportBusinessDemandV2(year, plantId, isAfterSave, dtoList);

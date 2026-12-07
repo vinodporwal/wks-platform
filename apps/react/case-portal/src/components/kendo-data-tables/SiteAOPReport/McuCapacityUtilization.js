@@ -69,21 +69,21 @@ export default function MCUCapacityUtilization({
     {
       field: 'prevAop',
       title: `FY${prev} AOP`,
-      editable: false,
+      editable: true,
       type: 'number',
       minWidth: 150,
     },
     {
       field: 'prevActualValue',
       title: `FY${prev} Actual`,
-      editable: false,
+      editable: true,
       type: 'number',
       minWidth: 150,
     },
     {
       field: 'aop',
       title: `FY${next} AOP`,
-      editable: false,
+      editable: true,
       type: 'number',
       minWidth: 150,
     },
@@ -159,6 +159,8 @@ export default function MCUCapacityUtilization({
       const payload = data.map((row) => {
         const { idFromApi, sno, ...rest } = row
         return {
+          ...row,
+          prevActual: rest.prevActualValue,
           remarks: rest.remarks,
           id:
             idFromApi !== undefined

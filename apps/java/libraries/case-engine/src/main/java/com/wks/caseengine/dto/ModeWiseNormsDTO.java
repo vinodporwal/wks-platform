@@ -44,6 +44,8 @@ public class ModeWiseNormsDTO {
     private String sapMaterialCode;
     private String method;
     private Double wtAverage;
+    private String saveStatus;
+    private String errDescription;
    
     
 }
