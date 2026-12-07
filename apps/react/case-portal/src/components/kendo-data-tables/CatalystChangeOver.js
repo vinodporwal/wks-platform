@@ -61,11 +61,6 @@ const CatalystChangeOver = ({
   const valueFormat = ValueFormatterProduction()
   const CatalystChangeOverColumns = [
     {
-      field: 'id',
-      hidden: true,
-      isVisible: false,
-    },
-    {
       field: 'parameter',
       title: 'Parameter',
       editable: true,
@@ -185,6 +180,12 @@ const CatalystChangeOver = ({
         setRows((prevRows) =>
           prevRows.filter((row) => row.id !== deleteIdLocal),
         )
+        setModifiedCells((prev) => {
+          if (!prev || !(deleteIdLocal in prev)) return prev
+          const updated = { ...prev }
+          delete updated[deleteIdLocal]
+          return updated
+        })
       } else {
         await CatalystChangeOverApiDataService.deleteCatalystChangeOver(
           idFromApi,
