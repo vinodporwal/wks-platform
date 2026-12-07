@@ -135,6 +135,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 			Boolean elastomer = vertical.getName().equalsIgnoreCase("Elastomer") && site.getName().equalsIgnoreCase("JMD") && plant.getName().equalsIgnoreCase("HIIR");
 			boolean staple = vertical.getName().equalsIgnoreCase("STAPLE");
 			boolean filament = vertical.getName().equalsIgnoreCase("Filament");
+			boolean pyPet = vertical.getName().equalsIgnoreCase("PY-PET");
 			boolean ptapmdpia = vertical.getName().equalsIgnoreCase("PTA") && site.getName().equalsIgnoreCase("PMD") && plant.getName().equalsIgnoreCase("PIA");
 			if(elastomerHmdSbr || pvc) {
 				withGrade=true;
@@ -143,7 +144,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				objList = getShutdownConsumptionData( plantId,year, storedProcedure);
 				return getShutdownGradeData(objList, plantId, year,gradeId);
 			}
-			else if (( vertical.getName().equalsIgnoreCase("PCG") || vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("Chemical") || vertical.getName().equalsIgnoreCase("AROMATICS") || vertical.getName().equalsIgnoreCase("ELASTOMER") || vertical.getName().equalsIgnoreCase("MEG") || vertical.getName().equalsIgnoreCase("PTA") || vertical.getName().equalsIgnoreCase("Staple") || vertical.getName().equalsIgnoreCase("Filament")|| vertical.getName().equalsIgnoreCase("RefineryUtility")) && (!withGrade)) {
+			else if (( vertical.getName().equalsIgnoreCase("PCG") || vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("Chemical") || vertical.getName().equalsIgnoreCase("AROMATICS") || vertical.getName().equalsIgnoreCase("ELASTOMER") || vertical.getName().equalsIgnoreCase("MEG") || vertical.getName().equalsIgnoreCase("PTA") || vertical.getName().equalsIgnoreCase("Staple") || vertical.getName().equalsIgnoreCase("Filament")|| pyPet || vertical.getName().equalsIgnoreCase("RefineryUtility")) && (!withGrade)) {
 				//objList = getShutdownNormsMEG(year, plant.getId(), "vwScrnShutdownNorms");
 				// view converted to sp
 				String storedProcedure = verticalName + "_" + site.getName() + "_GetShutdownnorms";
@@ -206,7 +207,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				shutdownNormsValueDTO.setUOM(row[28] != null ? row[28].toString() : null);
 				shutdownNormsValueDTO.setIsEditable(row[29] != null ? Boolean.valueOf(row[29].toString()) : false);
 				shutdownNormsValueDTO.setProductName(row[30] != null ? row[30].toString() : null);
-				if(staple || filament || ptapmdpia){
+				if(staple || filament || pyPet || ptapmdpia){
 					shutdownNormsValueDTO.setSapCode(row[31] != null ? row[31].toString() : "");
 					}
 				shutdownNormsValueDTOList.add(shutdownNormsValueDTO);
@@ -948,6 +949,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 
 		boolean filament = vertical.getName().equalsIgnoreCase("Filament");
 		boolean staple = vertical.getName().equalsIgnoreCase("Staple");
+		boolean pyPet = vertical.getName().equalsIgnoreCase("PY-PET");
 		boolean refineryUtility = vertical.getName().equalsIgnoreCase("RefineryUtility");
 		
 	
@@ -1061,7 +1063,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 		}
 
 			// sp call for filament and staple
-			if(filament || staple) { 
+			if(filament || staple || pyPet) { 
 				String storedProcedure = vertical.getName() + "_" + site.getName() + "_CalculateTotalShutdownNorms";
 
 				String callSql = "{call " + "[" + storedProcedure + "]" + "(?, ?)}";
