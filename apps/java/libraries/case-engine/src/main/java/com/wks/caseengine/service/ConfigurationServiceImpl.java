@@ -269,6 +269,14 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 					cell.setCellStyle(Utility.createBoldBorderedStyle(workbook));
 				}
 			}
+			// Column layout: [Category] Type Particulars UOM <12 months> Remarks
+			boolean categoryPresent = (verticalName.equalsIgnoreCase("PE") || verticalName.equalsIgnoreCase("PET")
+					|| verticalName.equalsIgnoreCase("PP") || verticalName.equalsIgnoreCase("VCM")
+					|| verticalName.equalsIgnoreCase("Chemical") || verticalName.equalsIgnoreCase("PTA")
+					|| verticalName.equalsIgnoreCase("AROMATICS") || verticalName.equalsIgnoreCase("ELASTOMER") || pvc || bru)
+					&& !isChemical && !ischemicalAndVmd;
+			final int monthStartColIndex = categoryPresent ? 4 : 3;
+			final int remarksColIdx = monthStartColIndex + monthsList.size();
 			for (List<Object> rowData : rows) {
 				boolean isRowEditable = true;
 				if (isEditable.get(currentRow - 1) != null) {
@@ -289,7 +297,9 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 					} else {
 						cell.setCellValue("");
 					}
-					if (isRowEditable) {
+					// Only month columns and the Remarks column are editable
+					boolean isEditableColumn = col >= monthStartColIndex && col <= remarksColIdx;
+					if (isRowEditable && isEditableColumn) {
 						cell.setCellStyle(unlockedStyle);
 					} else {
 						cell.setCellStyle(lockedStyle);
@@ -351,6 +361,9 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 			sheet.setColumnHidden(16, true);
 			sheet.setColumnHidden(17, true);
 		}
+
+		// Locked cells only take effect when the sheet is protected
+		sheet.protectSheet("password");
 
 			try {
 
@@ -4464,7 +4477,10 @@ else {
 		final int REMARK_COL_INDEX = 4;
 		final int REMARK_COL_WIDTH_CHARS = 50;
 
-		CellStyle dataStyle = Utility.createBorderedStyle(workbook);
+		final int VALUE_COL_INDEX = 3;
+		// Only Value and Remark are editable; everything else is locked
+		CellStyle dataStyle = Utility.createBorderedLockedNoFillStyle(workbook);
+		CellStyle valueStyle = Utility.createBorderedUnlockedStyle(workbook);
 		CellStyle remarkStyle = Utility.createBorderedWrapUnlockedStyle(workbook);
 
 		// Initialise max-width tracker with header label lengths
@@ -4508,7 +4524,7 @@ else {
 					cell.setCellStyle(remarkStyle);
 					remarkText = strValue;
 				} else {
-					cell.setCellStyle(dataStyle);
+					cell.setCellStyle(col == VALUE_COL_INDEX ? valueStyle : dataStyle);
 					if (col < maxColWidths.length) {
 						maxColWidths[col] = Math.max(maxColWidths[col], strValue.length());
 					}
@@ -4533,6 +4549,8 @@ else {
 		}
 
 		sheet.setColumnHidden(5, true);
+		// Enable sheet protection so locked cells cannot be edited
+		sheet.protectSheet("");
 						try {
 
 				ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
