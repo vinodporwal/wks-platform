@@ -980,9 +980,38 @@ public AOPMessageVM saveTankConfiguration(List<TankConfigurationDTO> tankConfigu
 				throw new IllegalArgumentException("Duplicate data found for the same normParameterId, plantId and aopYear");
 			}
 
-			if(count == 0) {
-				throw new IllegalArgumentException("Data not found for the given normParameterId, plantId and aopYear");
-			  }
+			if (count == 0) {
+				String insertSql = "INSERT INTO TankConfiguration "
+						+ "(id, norm_paramter_id, plantId, aopYear, volume, "
+						+ "april, may, june, july, august, september, october, november, december, "
+						+ "january, february, march, remarks, modifiedOn, modifiedBy) "
+						+ "VALUES (:id, :normParameterId, :plantId, :aopYear, :volume, "
+						+ ":apr, :may, :jun, :jul, :aug, :sep, :oct, :nov, :dec, "
+						+ ":jan, :feb, :mar, :remarks, :modifiedOn, :modifiedBy)";
+				Query insertQuery = entityManager.createNativeQuery(insertSql);
+				insertQuery.setParameter("id", UUID.randomUUID());
+				insertQuery.setParameter("normParameterId", UUID.fromString(dto.getNormParameterFKId()));
+				insertQuery.setParameter("plantId", UUID.fromString(plantId));
+				insertQuery.setParameter("aopYear", aopYear);
+				insertQuery.setParameter("volume", dto.getVolume());
+				insertQuery.setParameter("apr", dto.getApr());
+				insertQuery.setParameter("may", dto.getMay());
+				insertQuery.setParameter("jun", dto.getJun());
+				insertQuery.setParameter("jul", dto.getJul());
+				insertQuery.setParameter("aug", dto.getAug());
+				insertQuery.setParameter("sep", dto.getSep());
+				insertQuery.setParameter("oct", dto.getOct());
+				insertQuery.setParameter("nov", dto.getNov());
+				insertQuery.setParameter("dec", dto.getDec());
+				insertQuery.setParameter("jan", dto.getJan());
+				insertQuery.setParameter("feb", dto.getFeb());
+				insertQuery.setParameter("mar", dto.getMar());
+				insertQuery.setParameter("remarks", dto.getRemarks());
+				insertQuery.setParameter("modifiedOn", modifiedOn);
+				insertQuery.setParameter("modifiedBy", modifiedBy);
+				insertQuery.executeUpdate();
+				continue;
+			}
 
 				String updateSql = "UPDATE TankConfiguration "
 						+ "SET volume = :volume, "
@@ -2345,16 +2374,17 @@ continue;
 			}
 
 		//	DAYS validation for aromatics PMD
-			if(aromaticsPmd) {
-			String uomValidationError = validateDaysUOM(configurationDTO, year);
 
-			if (uomValidationError != null) {
-				configurationDTO.setSaveStatus("Failed");
-				configurationDTO.setErrDescription(uomValidationError);
-				failedList.add(configurationDTO);
-				continue;
-			}
-		}
+		// 	if(aromaticsPmd) {
+		// 	String uomValidationError = validateDaysUOM(configurationDTO, year);
+
+		// 	if (uomValidationError != null) {
+		// 		configurationDTO.setSaveStatus("Failed");
+		// 		configurationDTO.setErrDescription(uomValidationError);
+		// 		failedList.add(configurationDTO);
+		// 		continue;
+		// 	}
+		// }
 
              // apr value should not be greater than may value
 			 if(isMinMax) {
