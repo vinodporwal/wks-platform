@@ -23,6 +23,7 @@ import com.wks.caseengine.cpp.entity.CppStgHeatRate;
 import com.wks.caseengine.cpp.entity.HRSGHeatRateLookup;
 import com.wks.caseengine.cpp.entity.PowerGenerationAsset;
 import com.wks.caseengine.cpp.entity.STGExtractionLookup;
+import com.wks.caseengine.entity.Plants;
 import com.wks.caseengine.cpp.repository.CppAuxBoilerHeatRateRepository;
 import com.wks.caseengine.cpp.repository.CppCCPPHeatRateRepository;
 import com.wks.caseengine.cpp.repository.CppGtHeatRateRepository;
@@ -33,7 +34,9 @@ import com.wks.caseengine.cpp.repository.JMDHRSGHeatRateLookupRepository;
 import com.wks.caseengine.cpp.repository.JMDHeatRateRepository;
 import com.wks.caseengine.cpp.repository.JMDSTGExtractionLookupRepository;
 import com.wks.caseengine.cpp.repository.PowerGenerationAssetRepository;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.cpp.service.JMDHeatRateService;
+import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -112,8 +115,138 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
     @Autowired
     private com.wks.caseengine.repository.PlantsRepository plantsRepository;
 
-    
-    
+    @Autowired
+    private SiteRepository siteRepository;
+
+    @Autowired
+    private CPPCarryForwardService cppCarryForwardService;
+
+    /**
+     * Resolves the site/vertical once from the supplied CPP plant IDs (all
+     * plants in a request belong to the same site/vertical) and runs the
+     * heat-rate carry-forward SP a single time for that pair.
+     */
+    private void ensureHeatRateCarryForward(List<UUID> plantIds, String year) {
+        if (plantIds == null || plantIds.isEmpty() || year == null || year.isBlank()) {
+            return;
+        }
+        for (Plants plant : plantsRepository.findAllById(plantIds)) {
+            if (plant == null || plant.getSiteFkId() == null || plant.getVerticalFKId() == null) {
+                continue;
+            }
+            if (plant.getSourceName() != null && !plant.getSourceName().isBlank()) {
+                continue;
+            }
+            cppCarryForwardService.ensureHeatRateYearData(
+                    plant.getSiteFkId(), plant.getVerticalFKId(), year);
+            return;
+        }
+    }
+
+    /**
+     * Returns true when the plants in the request belong to the HMD site.
+     * Used to gate HMD-only columns such as STG CondensingPower.
+     */
+    private boolean isHmdSite(List<UUID> plantIds) {
+        if (plantIds == null || plantIds.isEmpty()) {
+            return false;
+        }
+        try {
+            for (Plants plant : plantsRepository.findAllById(plantIds)) {
+                if (plant == null || plant.getSiteFkId() == null) {
+                    continue;
+                }
+                return siteRepository.findById(plant.getSiteFkId())
+                        .map(site -> "HMD".equalsIgnoreCase(site.getName()))
+                        .orElse(false);
+            }
+        } catch (Exception e) {
+            logger.warn("[HMD Check] Could not resolve site for plantIds {}: {}", plantIds, e.getMessage());
+        }
+        return false;
+    }
+
+    /**
+     * Calls CPP_CalculateSTGConsumptionPower once per STG asset and returns the
+     * constant CondensingPower value for the asset + financial year.
+     * Returns null when the SP fails or yields no row.
+     */
+    private Double fetchSTGCondensingPower(UUID assetId, String startDate, String endDate, String financialYear) {
+        if (assetId == null) {
+            return null;
+        }
+        logger.info("[JMDHeatRate] Executing CPP_CalculateSTGConsumptionPower - AssetId: {}, StartDate: {}, EndDate: {}, FinancialYear: {}",
+                assetId, startDate, endDate, financialYear);
+        final Double[] result = new Double[1];
+        try {
+            jdbcTemplate.query(
+                    "EXEC [dbo].[CPP_CalculateSTGConsumptionPower] " +
+                            "@AssetId = ?, @StartDate = ?, @EndDate = ?, @FinancialYear = ?",
+                    rs -> {
+                        double value = rs.getDouble("CondensingPower");
+                        result[0] = rs.wasNull() ? null : value;
+                    },
+                    assetId.toString(), startDate, endDate, financialYear);
+        } catch (Exception e) {
+            logger.warn("[JMDHeatRate] CPP_CalculateSTGConsumptionPower failed for assetId {}: {}",
+                    assetId, e.getMessage());
+        }
+        logger.info("[JMDHeatRate] CPP_CalculateSTGConsumptionPower response for assetId {}: CondensingPower = {}",
+                assetId, result[0]);
+        return result[0];
+    }
+
+    /**
+     * Populates condensingPower on every DTO for HMD sites. The SP returns a
+     * single constant value per asset, so it is applied to all rows.
+     */
+    private void applyCondensingPowerIfHmd(List<STGHeatRateDTO> dtos, String assetId,
+                                           String startDate, String endDate, String financialYear,
+                                           List<UUID> plantIds) {
+        if (dtos == null || dtos.isEmpty() || !isHmdSite(plantIds)) {
+            return;
+        }
+        logger.info("[JMDHeatRate] HMD site detected for plantIds {} - resolving CondensingPower for assetId: {}",
+                plantIds, assetId);
+        try {
+            Double condensingPower = fetchSTGCondensingPower(UUID.fromString(assetId), startDate, endDate, financialYear);
+            if (condensingPower != null) {
+                dtos.forEach(dto -> dto.setCondensingPower(condensingPower));
+            }
+        } catch (IllegalArgumentException e) {
+            logger.warn("[JMDHeatRate] Invalid assetId for CondensingPower lookup: {}", assetId);
+        }
+    }
+
+    /**
+     * Export fallback: fills condensingPower on DTOs that don't already carry
+     * it (e.g. failed rows re-exported after import), fetching the SP value
+     * once per distinct asset.
+     */
+    private void ensureCondensingPowerForExport(List<STGHeatRateDTO> dtos, String startDate, String endDate,
+                                                String financialYear, List<UUID> plantIds) {
+        if (dtos == null || dtos.isEmpty() || !isHmdSite(plantIds)) {
+            return;
+        }
+        Map<String, Double> cache = new HashMap<>();
+        for (STGHeatRateDTO dto : dtos) {
+            if (dto == null || dto.getCondensingPower() != null || dto.getAssetFkId() == null) {
+                continue;
+            }
+            String key = dto.getAssetFkId();
+            Double value = cache.computeIfAbsent(key, k -> {
+                try {
+                    return fetchSTGCondensingPower(UUID.fromString(k), startDate, endDate, financialYear);
+                } catch (IllegalArgumentException e) {
+                    return null;
+                }
+            });
+            if (value != null) {
+                dto.setCondensingPower(value);
+            }
+        }
+    }
+
     
     // ============================================================
     // DROPDOWN METHODS (multi-plant)
@@ -197,6 +330,15 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
             List<CppGtHeatRate> entities = cppGtHeatRateRepository.findByAssetFkIdAndFinancialYearNative(assetId, year);
             if (entities == null) {
                 entities = new java.util.ArrayList<>();
+            }
+            if (entities.isEmpty()) {
+                // No rows for this asset/year — carry forward from the
+                // previous financial year (idempotent per asset+load).
+                ensureHeatRateCarryForward(plantIds, year);
+                entities = cppGtHeatRateRepository.findByAssetFkIdAndFinancialYearNative(assetId, year);
+                if (entities == null) {
+                    entities = new java.util.ArrayList<>();
+                }
             }
             
             List<CppGtHeatRate> prevEntities = new java.util.ArrayList<>();
@@ -320,6 +462,13 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
             if (entities == null) {
                 entities = new java.util.ArrayList<>();
             }
+            if (entities.isEmpty()) {
+                ensureHeatRateCarryForward(plantIds, year);
+                entities = cppHrsgHeatRateRepository.findByAssetFkIdAndFinancialYearNative(assetId, year);
+                if (entities == null) {
+                    entities = new java.util.ArrayList<>();
+                }
+            }
             
             List<CppHrsgHeatRate> prevEntities = new java.util.ArrayList<>();
             if (prevYear != null) {
@@ -439,6 +588,13 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
             if (entities == null) {
                 entities = new java.util.ArrayList<>();
             }
+            if (entities.isEmpty()) {
+                ensureHeatRateCarryForward(plantIds, year);
+                entities = cppAuxBoilerHeatRateRepository.findByAssetFkIdAndFinancialYearNative(assetId, year);
+                if (entities == null) {
+                    entities = new java.util.ArrayList<>();
+                }
+            }
             
             List<CppAuxBoilerHeatRate> prevEntities = new java.util.ArrayList<>();
             if (prevYear != null) {
@@ -554,6 +710,13 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
             List<CppCCPPHeatRate> entities = cppCCPPHeatRateRepository.findByAssetFkIdAndFinancialYearNative(assetId, year);
             if (entities == null) {
                 entities = new java.util.ArrayList<>();
+            }
+            if (entities.isEmpty()) {
+                ensureHeatRateCarryForward(plantIds, year);
+                entities = cppCCPPHeatRateRepository.findByAssetFkIdAndFinancialYearNative(assetId, year);
+                if (entities == null) {
+                    entities = new java.util.ArrayList<>();
+                }
             }
             
             List<CppCCPPHeatRate> prevEntities = new java.util.ArrayList<>();
@@ -858,9 +1021,9 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
     private Map<UUID, String> getPlantNameMap(List<UUID> plantIds) {
         Map<UUID, String> map = new HashMap<>();
         try {
-            List<com.wks.caseengine.entity.Plants> plants = plantsRepository.findAllById(plantIds);
+            List<Plants> plants = plantsRepository.findAllById(plantIds);
             if (plants != null) {
-                for (com.wks.caseengine.entity.Plants p : plants) {
+                for (Plants p : plants) {
                     String name = p.getName() != null ? p.getName() : p.getDisplayName();
                     map.put(p.getId(), name);
                 }
@@ -992,9 +1155,9 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
 
             Map<String, UUID> plantLookup = new HashMap<>();
             try {
-                List<com.wks.caseengine.entity.Plants> plants = plantsRepository.findAllById(plantIds);
+                List<Plants> plants = plantsRepository.findAllById(plantIds);
                 if (plants != null) {
-                    for (com.wks.caseengine.entity.Plants p : plants) {
+                    for (Plants p : plants) {
                         for (String candidate : new String[]{p.getName(), p.getDisplayName(), p.getSourceName()}) {
                             if (candidate != null && !candidate.trim().isEmpty()) {
                                 plantLookup.putIfAbsent(candidate.trim().toLowerCase(), p.getId());
@@ -1190,6 +1353,10 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
             if (dtoList == null) {
                 dtoList = new java.util.ArrayList<>();
             }
+            boolean isHmd = isHmdSite(plantIds);
+            if (isHmd) {
+                ensureCondensingPowerForExport(dtoList, startDate, endDate, year, plantIds);
+            }
             try (Workbook workbook = new XSSFWorkbook();
                  ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
 
@@ -1200,13 +1367,22 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                 List<String> headerList = new java.util.ArrayList<>(java.util.Arrays.asList(
                     "CPP Plant", "Equipment Type", "CPP Utility", "STG Load (MW)", "OEM HR",
                     "PREVIOUS YEAR BUDGET HR", "PROPOSED HR (Based On Actual Data)",
-                    "Final HR", "Remark", "Selected Heat Rate", "Id", "Asset Id", "_hash"
+                    "Final HR"
+                ));
+                if (isHmd) {
+                    headerList.add("CondensingPower");
+                }
+                headerList.addAll(java.util.Arrays.asList(
+                    "Remark", "Selected Heat Rate", "Id", "Asset Id", "_hash"
                 ));
 
                 if (isAfterSave) {
                     headerList.add("Status");
                     headerList.add("Error Description");
                 }
+
+                int remarkCol = isHmd ? 9 : 8;
+                int hiddenStartCol = remarkCol + 1;
 
                 int rowNum = 0;
                 Row headerRow = sheet.createRow(rowNum++);
@@ -1215,10 +1391,10 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     cell.setCellValue(headerList.get(i));
                     cell.setCellStyle(headerStyle);
                 }
-                sheet.setColumnHidden(9, true);
-                sheet.setColumnHidden(10, true);
-                sheet.setColumnHidden(11, true);
-                sheet.setColumnHidden(12, true);
+                sheet.setColumnHidden(hiddenStartCol, true);
+                sheet.setColumnHidden(hiddenStartCol + 1, true);
+                sheet.setColumnHidden(hiddenStartCol + 2, true);
+                sheet.setColumnHidden(hiddenStartCol + 3, true);
                 for (STGHeatRateDTO dto : dtoList) {
                     Row row = sheet.createRow(rowNum++);
                     int colNum = 0;
@@ -1232,6 +1408,10 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     row.createCell(colNum++).setCellValue(dto.getProposedHeatRate() != null ? dto.getProposedHeatRate() : 0.0);
                     row.createCell(colNum++).setCellValue(dto.getFinalHeatRate() != null ? dto.getFinalHeatRate() : 0.0);
 
+                    if (isHmd) {
+                        row.createCell(colNum++).setCellValue(dto.getCondensingPower() != null ? dto.getCondensingPower() : 0.0);
+                    }
+
                     Cell remarkCell = row.createCell(colNum++);
                     remarkCell.setCellValue(dto.getRemarks() != null ? dto.getRemarks() : "");
                     remarkCell.setCellStyle(remarksStyle);
@@ -1240,7 +1420,7 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     row.createCell(colNum++).setCellValue(dto.getId() != null ? dto.getId() : "");
                     row.createCell(colNum++).setCellValue(dto.getAssetFkId() != null ? dto.getAssetFkId() : "");
 
-                    // col 12 – row hash (hidden, used for change detection at import time)
+                    // col - row hash (hidden, used for change detection at import time)
                     // For error files (isAfterSave) preserve the hash embedded in the uploaded file
                     String stgRowHash = dto.getRowHash() != null ? dto.getRowHash() : computeStgRowHash(dto);
                     row.createCell(colNum++).setCellValue(stgRowHash != null ? stgRowHash : "");
@@ -1251,18 +1431,18 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     }
 
                     for (int c = 0; c < colNum; c++) {
-                        if (c != 8) {
+                        if (c != remarkCol) {
                             row.getCell(c).setCellStyle(dataStyle);
                         }
                     }
                 }
 
                 for (int i = 0; i < headerList.size(); i++) {
-                    if (i == 8) {
+                    if (i == remarkCol) {
                         sheet.setColumnWidth(i, 8000);
                         continue;
                     }
-                    if (i >= 9 && i <= 12) {
+                    if (i >= hiddenStartCol && i <= hiddenStartCol + 3) {
                         continue;
                     }
                     sheet.autoSizeColumn(i);
@@ -1373,28 +1553,44 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
 
             Iterator<Row> rowIterator = sheet.iterator();
 
-            if (rowIterator.hasNext())
-                rowIterator.next();
+            // Resolve columns by header name so optional columns (e.g.
+            // CondensingPower on HMD) don't shift the fixed positions.
+            Map<String, Integer> headerIndex = new HashMap<>();
+            if (rowIterator.hasNext()) {
+                Row headerRow = rowIterator.next();
+                for (Cell cell : headerRow) {
+                    if (cell.getCellType() == CellType.STRING) {
+                        String header = cell.getStringCellValue();
+                        if (header != null && !header.trim().isEmpty()) {
+                            headerIndex.put(header.trim().toLowerCase(), cell.getColumnIndex());
+                        }
+                    }
+                }
+            }
 
             while (rowIterator.hasNext()) {
                 Row row = rowIterator.next();
 
                 STGHeatRateDTO dto = new STGHeatRateDTO();
                 try {
-                    dto.setCppPlantName(getStringCellValue(row.getCell(0), dto));
-                    dto.setEquipType(getStringCellValue(row.getCell(1), dto));
-                    dto.setCppUtility(getStringCellValue(row.getCell(2), dto));
-                    dto.setStgLoad(getNumericCellValue(row.getCell(3), dto));
-                    dto.setOemHeatRate(getNumericCellValue(row.getCell(4), dto));
-                    dto.setPreviousYearHeatRate(getNumericCellValue(row.getCell(5), dto));
-                    dto.setProposedHeatRate(getNumericCellValue(row.getCell(6), dto));
-                    dto.setFinalHeatRate(getNumericCellValue(row.getCell(7), dto));
-                    dto.setRemarks(getStringCellValue(row.getCell(8), dto));
+                    dto.setCppPlantName(getStringCellValue(row.getCell(headerCol(headerIndex, "cpp plant", 0)), dto));
+                    dto.setEquipType(getStringCellValue(row.getCell(headerCol(headerIndex, "equipment type", 1)), dto));
+                    dto.setCppUtility(getStringCellValue(row.getCell(headerCol(headerIndex, "cpp utility", 2)), dto));
+                    dto.setStgLoad(getNumericCellValue(row.getCell(headerCol(headerIndex, "stg load (mw)", 3)), dto));
+                    dto.setOemHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "oem hr", 4)), dto));
+                    dto.setPreviousYearHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "previous year budget hr", 5)), dto));
+                    dto.setProposedHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "proposed hr (based on actual data)", 6)), dto));
+                    dto.setFinalHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "final hr", 7)), dto));
+                    Integer condensingCol = headerIndex.get("condensingpower");
+                    if (condensingCol != null) {
+                        dto.setCondensingPower(getNumericCellValue(row.getCell(condensingCol), dto));
+                    }
+                    dto.setRemarks(getStringCellValue(row.getCell(headerCol(headerIndex, "remark", 8)), dto));
                     dto.setFinancialYear(year);
-                    dto.setSelectedHeatRate(getStringCellValue(row.getCell(9), dto));
-                    dto.setId(getStringCellValue(row.getCell(10), dto));
-                    dto.setAssetFkId(getStringCellValue(row.getCell(11), dto));
-                    dto.setRowHash(getStringCellValue(row.getCell(12), dto));
+                    dto.setSelectedHeatRate(getStringCellValue(row.getCell(headerCol(headerIndex, "selected heat rate", 9)), dto));
+                    dto.setId(getStringCellValue(row.getCell(headerCol(headerIndex, "id", 10)), dto));
+                    dto.setAssetFkId(getStringCellValue(row.getCell(headerCol(headerIndex, "asset id", 11)), dto));
+                    dto.setRowHash(getStringCellValue(row.getCell(headerCol(headerIndex, "_hash", 12)), dto));
                 }
                 catch (Exception e) {
                     e.printStackTrace();
@@ -1409,6 +1605,11 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
         }
 
         return stgHeatRateDTOs;
+    }
+
+    private static int headerCol(Map<String, Integer> headerIndex, String headerName, int fallback) {
+        Integer idx = headerIndex.get(headerName);
+        return idx != null ? idx : fallback;
     }
 
     private AOPMessageVM saveSTGHeatRateAllData(List<STGHeatRateDTO> dtoList, String year, List<UUID> plantIds) {
@@ -1447,9 +1648,9 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
 
             Map<String, UUID> plantLookup = new HashMap<>();
             try {
-                List<com.wks.caseengine.entity.Plants> plants = plantsRepository.findAllById(plantIds);
+                List<Plants> plants = plantsRepository.findAllById(plantIds);
                 if (plants != null) {
-                    for (com.wks.caseengine.entity.Plants p : plants) {
+                    for (Plants p : plants) {
                         for (String candidate : new String[]{p.getName(), p.getDisplayName(), p.getSourceName()}) {
                             if (candidate != null && !candidate.trim().isEmpty()) {
                                 plantLookup.putIfAbsent(candidate.trim().toLowerCase(), p.getId());
@@ -1913,9 +2114,9 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
 
             Map<String, UUID> plantLookup = new HashMap<>();
             try {
-                List<com.wks.caseengine.entity.Plants> plants = plantsRepository.findAllById(plantIds);
+                List<Plants> plants = plantsRepository.findAllById(plantIds);
                 if (plants != null) {
-                    for (com.wks.caseengine.entity.Plants p : plants) {
+                    for (Plants p : plants) {
                         for (String candidate : new String[]{p.getName(), p.getDisplayName(), p.getSourceName()}) {
                             if (candidate != null && !candidate.trim().isEmpty()) {
                                 plantLookup.putIfAbsent(candidate.trim().toLowerCase(), p.getId());
@@ -2365,9 +2566,9 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
 
             Map<String, UUID> plantLookup = new HashMap<>();
             try {
-                List<com.wks.caseengine.entity.Plants> plants = plantsRepository.findAllById(plantIds);
+                List<Plants> plants = plantsRepository.findAllById(plantIds);
                 if (plants != null) {
-                    for (com.wks.caseengine.entity.Plants p : plants) {
+                    for (Plants p : plants) {
                         for (String candidate : new String[]{p.getName(), p.getDisplayName(), p.getSourceName()}) {
                             if (candidate != null && !candidate.trim().isEmpty()) {
                                 plantLookup.putIfAbsent(candidate.trim().toLowerCase(), p.getId());
@@ -2841,26 +3042,42 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
 
 	        Iterator<Row> rowIterator = sheet.iterator();
 
-	        if (rowIterator.hasNext())
-	            rowIterator.next();  
+	        // Resolve columns by header name so optional columns (e.g.
+	        // CondensingPower on HMD) don't shift the fixed positions.
+	        Map<String, Integer> headerIndex = new HashMap<>();
+	        if (rowIterator.hasNext()) {
+	            Row headerRow = rowIterator.next();
+	            for (Cell cell : headerRow) {
+	                if (cell.getCellType() == CellType.STRING) {
+	                    String header = cell.getStringCellValue();
+	                    if (header != null && !header.trim().isEmpty()) {
+	                        headerIndex.put(header.trim().toLowerCase(), cell.getColumnIndex());
+	                    }
+	                }
+	            }
+	        }
 
 	        while (rowIterator.hasNext()) {
 	            Row row = rowIterator.next();
-	            
+
 	            STGHeatRateDTO dto = new STGHeatRateDTO();
 	            try {
-	                dto.setEquipType(getStringCellValue(row.getCell(0), dto));
-	                dto.setCppUtility(getStringCellValue(row.getCell(1), dto));
-	                dto.setStgLoad(getNumericCellValue(row.getCell(2), dto));
-	                dto.setOemHeatRate(getNumericCellValue(row.getCell(3), dto));
-	                dto.setPreviousYearHeatRate(getNumericCellValue(row.getCell(4), dto));
-	                dto.setProposedHeatRate(getNumericCellValue(row.getCell(5), dto));
-	                dto.setFinalHeatRate(getNumericCellValue(row.getCell(6), dto));
-	                dto.setRemarks(getStringCellValue(row.getCell(7), dto));
+	                dto.setEquipType(getStringCellValue(row.getCell(headerCol(headerIndex, "equipment type", 0)), dto));
+	                dto.setCppUtility(getStringCellValue(row.getCell(headerCol(headerIndex, "cpp utility", 1)), dto));
+	                dto.setStgLoad(getNumericCellValue(row.getCell(headerCol(headerIndex, "stg load (mw)", 2)), dto));
+	                dto.setOemHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "oem hr", 3)), dto));
+	                dto.setPreviousYearHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "previous year budget hr", 4)), dto));
+	                dto.setProposedHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "proposed hr (based on actual data)", 5)), dto));
+	                dto.setFinalHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "final hr", 6)), dto));
+	                Integer condensingCol = headerIndex.get("condensingpower");
+	                if (condensingCol != null) {
+	                    dto.setCondensingPower(getNumericCellValue(row.getCell(condensingCol), dto));
+	                }
+	                dto.setRemarks(getStringCellValue(row.getCell(headerCol(headerIndex, "remark", 7)), dto));
 	                dto.setFinancialYear(year);
-	                dto.setSelectedHeatRate(getStringCellValue(row.getCell(8), dto));
-	                dto.setId(getStringCellValue(row.getCell(9), dto));
-	              } 
+	                dto.setSelectedHeatRate(getStringCellValue(row.getCell(headerCol(headerIndex, "selected heat rate", 8)), dto));
+	                dto.setId(getStringCellValue(row.getCell(headerCol(headerIndex, "id", 9)), dto));
+	              }
 	              catch (Exception e) {
 	                e.printStackTrace();
 	                dto.setErrDescription(e.getMessage());
@@ -4120,23 +4337,63 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
             if (dtoList == null) {
                 dtoList = new java.util.ArrayList<>();
             }
-            try (Workbook workbook = new XSSFWorkbook(); 
+            boolean isHmd = isHmdSite(plantIds);
+            if (isHmd) {
+                // Single-asset export: the SP value is constant for the asset,
+                // so fetch once and fill any rows missing it (e.g. error files).
+                Double resolvedCondensingPower = assetId != null
+                        ? fetchSTGCondensingPower(assetId, startDate, endDate, year) : null;
+                if (resolvedCondensingPower == null && !dtoList.isEmpty()
+                        && dtoList.get(0) != null && dtoList.get(0).getId() != null) {
+                    // Error-file path may pass a heat-rate row Id as assetId;
+                    // resolve the real asset from the first row's record Id.
+                    try {
+                        UUID resolvedAssetId = cppStgHeatRateRepository
+                                .findById(UUID.fromString(dtoList.get(0).getId()))
+                                .map(CppStgHeatRate::getAssetFkId)
+                                .orElse(null);
+                        if (resolvedAssetId != null) {
+                            resolvedCondensingPower = fetchSTGCondensingPower(resolvedAssetId, startDate, endDate, year);
+                        }
+                    } catch (Exception e) {
+                        logger.warn("[JMDHeatRate] Could not resolve STG asset for CondensingPower: {}", e.getMessage());
+                    }
+                }
+                final Double condensingPower = resolvedCondensingPower;
+                if (condensingPower != null) {
+                    dtoList.forEach(dto -> {
+                        if (dto != null && dto.getCondensingPower() == null) {
+                            dto.setCondensingPower(condensingPower);
+                        }
+                    });
+                }
+            }
+            try (Workbook workbook = new XSSFWorkbook();
                  ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
-                 
+
                 Sheet sheet = workbook.createSheet("Heat Rate");
                  CellStyle headerStyle = createHeaderStyle(workbook);
                 CellStyle dataStyle = createDataStyle(workbook);
                 CellStyle remarksStyle = createRemarksStyle(workbook);
                 List<String> headerList = new java.util.ArrayList<>(java.util.Arrays.asList(
-                    "Equipment Type", "CPP Utility", "STG Load (MW)", "OEM HR", 
-                    "PREVIOUS YEAR BUDGET HR", "PROPOSED HR (Based On Actual Data)", 
-                    "Final HR", "Remark", "Selected Heat Rate", "Id"
+                    "Equipment Type", "CPP Utility", "STG Load (MW)", "OEM HR",
+                    "PREVIOUS YEAR BUDGET HR", "PROPOSED HR (Based On Actual Data)",
+                    "Final HR"
+                ));
+                if (isHmd) {
+                    headerList.add("CondensingPower");
+                }
+                headerList.addAll(java.util.Arrays.asList(
+                    "Remark", "Selected Heat Rate", "Id"
                 ));
 
                 if (isAfterSave) {
                     headerList.add("Status");
                     headerList.add("Error Description");
                 }
+
+                int remarkCol = isHmd ? 8 : 7;
+                int hiddenStartCol = remarkCol + 1;
 
                 int rowNum = 0;
                 Row headerRow = sheet.createRow(rowNum++);
@@ -4145,8 +4402,8 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     cell.setCellValue(headerList.get(i));
                     cell.setCellStyle(headerStyle);
                 }
-                sheet.setColumnHidden(8, true);
-                sheet.setColumnHidden(9, true);
+                sheet.setColumnHidden(hiddenStartCol, true);
+                sheet.setColumnHidden(hiddenStartCol + 1, true);
                 for (STGHeatRateDTO dto : dtoList) {
                     Row row = sheet.createRow(rowNum++);
                     int colNum = 0;
@@ -4158,7 +4415,11 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     row.createCell(colNum++).setCellValue(dto.getPreviousYearHeatRate() != null ? dto.getPreviousYearHeatRate() : 0.0);
                     row.createCell(colNum++).setCellValue(dto.getProposedHeatRate() != null ? dto.getProposedHeatRate() : 0.0);
                     row.createCell(colNum++).setCellValue(dto.getFinalHeatRate() != null ? dto.getFinalHeatRate() : 0.0);
-                    
+
+                    if (isHmd) {
+                        row.createCell(colNum++).setCellValue(dto.getCondensingPower() != null ? dto.getCondensingPower() : 0.0);
+                    }
+
                     Cell remarkCell = row.createCell(colNum++);
                     remarkCell.setCellValue(dto.getRemarks() != null ? dto.getRemarks() : "");
                     remarkCell.setCellStyle(remarksStyle);
@@ -4172,16 +4433,19 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     }
 
                     for (int c = 0; c < colNum; c++) {
-                        if (c != 8) { 
+                        if (c != remarkCol) {
                             row.getCell(c).setCellStyle(dataStyle);
                         }
                     }
                 }
 
-                
+
                 for (int i = 0; i < headerList.size(); i++) {
-                    if (i == 8) {
-                        sheet.setColumnWidth(i, 8000); 
+                    if (i == remarkCol) {
+                        sheet.setColumnWidth(i, 8000);
+                        continue;
+                    }
+                    if (i >= hiddenStartCol && i <= hiddenStartCol + 1) {
                         continue;
                     }
                     sheet.autoSizeColumn(i);
@@ -4562,12 +4826,16 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
         logger.info("[JMDHeatRate] getSTGHeatRate - assetId: {}, aopYear: {}, startDate: {}, endDate: {}, plantIds: {}", assetId, aopYear, startDate, endDate, plantIds);
         AOPMessageVM vm = new AOPMessageVM();
         try {
-            List<STGHeatRateDTO> result;
-            if (startDate != null && !startDate.trim().isEmpty() && endDate != null && !endDate.trim().isEmpty()) {
-                result = getSTGHeatRateWithProposed(assetId, aopYear, startDate, endDate, plantIds);
-            } else {
-                result = getSTGHeatRateByAssetId(assetId, aopYear);
+            List<STGHeatRateDTO> result = getSTGHeatRateInternal(assetId, aopYear, startDate, endDate, plantIds);
+            if (result.isEmpty()) {
+                // No rows for this asset/year — carry forward from the
+                // previous financial year (idempotent per asset+load).
+                ensureHeatRateCarryForward(plantIds, aopYear);
+                result = getSTGHeatRateInternal(assetId, aopYear, startDate, endDate, plantIds);
             }
+            // HMD-only: attach the constant CondensingPower from
+            // CPP_CalculateSTGConsumptionPower to every row of this asset.
+            applyCondensingPowerIfHmd(result, assetId, startDate, endDate, aopYear, plantIds);
             logger.info("[JMDHeatRate] getSTGHeatRate - returning {} records", result.size());
             vm.setCode(200);
             vm.setMessage("Success");
@@ -4579,6 +4847,13 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
             vm.setData(null);
         }
         return vm;
+    }
+
+    private List<STGHeatRateDTO> getSTGHeatRateInternal(String assetId, String aopYear, String startDate, String endDate, List<UUID> plantIds) {
+        if (startDate != null && !startDate.trim().isEmpty() && endDate != null && !endDate.trim().isEmpty()) {
+            return getSTGHeatRateWithProposed(assetId, aopYear, startDate, endDate, plantIds);
+        }
+        return getSTGHeatRateByAssetId(assetId, aopYear);
     }
 
     private List<STGHeatRateDTO> getSTGHeatRateByAssetId(String assetId, String financialYear) {

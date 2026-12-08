@@ -34,6 +34,7 @@ const STGHeatRate = ({ startDate, endDate, dateLoading }) => {
   const PLANT_ID = plantObject?.id
   const AOP_YEAR = year?.selectedYear
   const valueFormat = ValueFormatterPhaseTwo()
+  const IS_HMD_SITE = siteObject?.name?.toLowerCase() === 'hmd'
 
   const PLANT_ID_LIST = plantObject?.id
 
@@ -118,6 +119,19 @@ const STGHeatRate = ({ startDate, endDate, dateLoading }) => {
       format: customValueFormat(1),
       editable: true,
     },
+    ...(IS_HMD_SITE
+      ? [
+          {
+            field: 'condensingPower',
+            title: 'Condensing Power',
+            widthT: 180,
+            minWidth: 180,
+            type: 'number1',
+            format: customValueFormat(6),
+            editable: false,
+          },
+        ]
+      : []),
 
     {
       field: 'remarks',
