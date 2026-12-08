@@ -1370,7 +1370,7 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     "Final HR"
                 ));
                 if (isHmd) {
-                    headerList.add("CondensingPower");
+                    headerList.add("Net sp. stm cond. power");
                 }
                 headerList.addAll(java.util.Arrays.asList(
                     "Remark", "Selected Heat Rate", "Id", "Asset Id", "_hash"
@@ -1581,7 +1581,13 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     dto.setPreviousYearHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "previous year budget hr", 5)), dto));
                     dto.setProposedHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "proposed hr (based on actual data)", 6)), dto));
                     dto.setFinalHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "final hr", 7)), dto));
-                    Integer condensingCol = headerIndex.get("condensingpower");
+                    Integer condensingCol = headerIndex.get("net sp. stm cond. power");
+                    if (condensingCol == null) {
+                        condensingCol = headerIndex.get("condensing power");
+                    }
+                    if (condensingCol == null) {
+                        condensingCol = headerIndex.get("condensingpower");
+                    }
                     if (condensingCol != null) {
                         dto.setCondensingPower(getNumericCellValue(row.getCell(condensingCol), dto));
                     }
@@ -3069,7 +3075,13 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
 	                dto.setPreviousYearHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "previous year budget hr", 4)), dto));
 	                dto.setProposedHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "proposed hr (based on actual data)", 5)), dto));
 	                dto.setFinalHeatRate(getNumericCellValue(row.getCell(headerCol(headerIndex, "final hr", 6)), dto));
-	                Integer condensingCol = headerIndex.get("condensingpower");
+	                Integer condensingCol = headerIndex.get("net sp. stm cond. power");
+	                if (condensingCol == null) {
+	                    condensingCol = headerIndex.get("condensing power");
+	                }
+	                if (condensingCol == null) {
+	                    condensingCol = headerIndex.get("condensingpower");
+	                }
 	                if (condensingCol != null) {
 	                    dto.setCondensingPower(getNumericCellValue(row.getCell(condensingCol), dto));
 	                }
@@ -4381,7 +4393,7 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                     "Final HR"
                 ));
                 if (isHmd) {
-                    headerList.add("CondensingPower");
+                    headerList.add("Net sp. stm cond. power");
                 }
                 headerList.addAll(java.util.Arrays.asList(
                     "Remark", "Selected Heat Rate", "Id"

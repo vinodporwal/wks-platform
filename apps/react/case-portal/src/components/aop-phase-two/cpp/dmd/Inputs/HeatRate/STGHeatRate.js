@@ -123,7 +123,7 @@ const STGHeatRate = ({ startDate, endDate, dateLoading }) => {
       ? [
           {
             field: 'condensingPower',
-            title: 'Condensing Power',
+            title: 'Net sp. stm cond. power',
             widthT: 180,
             minWidth: 180,
             type: 'number1',
