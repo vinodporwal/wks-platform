@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Box } from '@mui/material'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
@@ -34,8 +34,14 @@ const JWAvgNorms = () => {
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
   const [currentRowId, setCurrentRowId] = useState(null)
-
-  const columns = [
+ 
+  const vertical = verticalObject?.name?.toLowerCase()?.trim()
+  
+  const isRemarkDisplay = useMemo(() => {
+    if (vertical === 'hydrotreater') return true
+    return false
+  }, [vertical])
+  const columns = useMemo(() => [
     {
       field: 'plantName',
       title: 'Unit',
@@ -106,9 +112,9 @@ const JWAvgNorms = () => {
       minWidth: 180,
       type: 'textarea',
       editable: !READ_ONLY,
-      hidden: true,
+      hidden: !isRemarkDisplay,
     },
-  ]
+  ], [isRemarkDisplay])
 
   useEffect(() => {
     if (PLANT_ID && AOP_YEAR) {
