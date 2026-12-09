@@ -2108,88 +2108,72 @@ public AOPMessageVM importExcelLineWise(String year, UUID plantFKId, MultipartFi
 	}
 	
 	@Override
+	@Transactional
 	public List<BusinessDemandDataDTO> saveBusinessDemandData(List<BusinessDemandDataDTO> businessDemandDataDTOList) {
+		
 		String year=null;
 		UUID plantId=null;
+		UUID normParameterId=null;
+	
 		List<BusinessDemandDataDTO> failedList = new ArrayList<>();
 		try {
 			for (BusinessDemandDataDTO businessDemandDataDTO : businessDemandDataDTOList) {
-				plantId=UUID.fromString(businessDemandDataDTO.getPlantId());
+				plantId = UUID.fromString(businessDemandDataDTO.getPlantId());
+				normParameterId = UUID.fromString(businessDemandDataDTO.getNormParameterId());
+				year = businessDemandDataDTO.getYear();
+
 				if (businessDemandDataDTO.getSaveStatus() != null
 						&& businessDemandDataDTO.getSaveStatus().equalsIgnoreCase("Failed")) {
 					failedList.add(businessDemandDataDTO);
 					continue;
 				}
 
+				Optional<BusinessDemand> existingBusinessDemand = businessDemandDataRepository.findByNormParameterIdAndYear(normParameterId, year);
 
+				BusinessDemand businessDemandEntity;
 
-				BusinessDemand businessDemand = new BusinessDemand();
-				businessDemand.setApril(businessDemandDataDTO.getApril());
-				businessDemand.setAug(businessDemandDataDTO.getAug());
-				businessDemand.setAvgTph(businessDemandDataDTO.getAvgTph());
-				businessDemand.setDec(businessDemandDataDTO.getDec());
-				businessDemand.setFeb(businessDemandDataDTO.getFeb());
-
-				if (businessDemandDataDTO.getId() == null || businessDemandDataDTO.getId().contains("#")) {
-					businessDemand.setId(null);
-					businessDemand.setCreatedOn(new Date());
-				} else {
-					businessDemand.setId(UUID.fromString(businessDemandDataDTO.getId()));
-					businessDemand.setModifiedOn(new Date());
+				if(existingBusinessDemand.isPresent()) { 
+					businessDemandEntity = existingBusinessDemand.get();
+					businessDemandEntity.setModifiedOn(new Date());
 
 					//remark validation
-				BusinessDemand existingBusinessDemand = businessDemandDataRepository.findById(businessDemand.getId()).get();
-				   if(existingBusinessDemand == null) { 
-					throw new RuntimeException("Business demand data not found");
-				   }
-    
-				 Double  existingAprilValue = existingBusinessDemand.getApril() != null ? existingBusinessDemand.getApril() : 0.0;
-				 String existingRemark = existingBusinessDemand.getRemark();
-
-				 Double newAprilValue = businessDemandDataDTO.getApril();
-				 String newRemark = businessDemandDataDTO.getRemark();
-
-				     if(!Objects.equals(existingAprilValue, newAprilValue) && Objects.equals(existingRemark, newRemark)) {  
-  
-						 businessDemandDataDTO.setSaveStatus("Failed");
-						 businessDemandDataDTO.setErrDescription("Please update remark");
-						 failedList.add(businessDemandDataDTO);
-						 continue;
-					 }
-				}
-
-				businessDemand.setJan(businessDemandDataDTO.getJan());
-				businessDemand.setJuly(businessDemandDataDTO.getJuly());
-				businessDemand.setJune(businessDemandDataDTO.getJune());
-				businessDemand.setMarch(businessDemandDataDTO.getMarch());
-				businessDemand.setMay(businessDemandDataDTO.getMay());
-				businessDemand.setUpdatedBy(Utility.getUserName());
-				if (businessDemandDataDTO.getNormParameterId() != null
-						&& !businessDemandDataDTO.getNormParameterId().isEmpty()) {
-					businessDemand.setNormParameterId(UUID.fromString(businessDemandDataDTO.getNormParameterId()));
-				}
-
-				businessDemand.setNov(businessDemandDataDTO.getNov());
-				businessDemand.setOct(businessDemandDataDTO.getOct());
-				
-				if (businessDemandDataDTO.getPlantId() != null && !businessDemandDataDTO.getPlantId().isEmpty()) {
-					businessDemand.setPlantId(UUID.fromString(businessDemandDataDTO.getPlantId()));
-					businessDemand.setRemark(businessDemandDataDTO.getRemark());
-					businessDemand.setSep(businessDemandDataDTO.getSep());
-					businessDemand.setYear(businessDemandDataDTO.getYear());
-					year=businessDemandDataDTO.getYear();
-					
-					if (businessDemandDataDTO.getSiteFKId() != null) {
-						businessDemand.setSiteFKId(UUID.fromString(businessDemandDataDTO.getSiteFKId()));
+					boolean isRemarkValid = isRemarkvalid(businessDemandEntity, businessDemandDataDTO);
+					if(!isRemarkValid) {
+						businessDemandDataDTO.setSaveStatus("Failed");
+						businessDemandDataDTO.setErrDescription("Please update remark");
+						failedList.add(businessDemandDataDTO);
+						continue;
 					}
-					if (businessDemandDataDTO.getVerticalFKId() != null) {
-						businessDemand.setVerticalFKId(UUID.fromString(businessDemandDataDTO.getVerticalFKId()));
-					}
-					
-					businessDemandDataRepository.save(businessDemand);
+
+				} else {
+					businessDemandEntity = new BusinessDemand();
+					businessDemandEntity.setCreatedOn(new Date());
+					businessDemandEntity.setNormParameterId(normParameterId);
+					businessDemandEntity.setPlantId(plantId);
+					businessDemandEntity.setSiteFKId(UUID.fromString(businessDemandDataDTO.getSiteFKId()));
+					businessDemandEntity.setVerticalFKId(UUID.fromString(businessDemandDataDTO.getVerticalFKId()));
+					businessDemandEntity.setYear(year);
+				}
+				businessDemandEntity.setApril(businessDemandDataDTO.getApril());
+				businessDemandEntity.setMay(businessDemandDataDTO.getMay());
+				businessDemandEntity.setJune(businessDemandDataDTO.getJune());
+				businessDemandEntity.setJuly(businessDemandDataDTO.getJuly());
+				businessDemandEntity.setAug(businessDemandDataDTO.getAug());
+				businessDemandEntity.setSep(businessDemandDataDTO.getSep());
+				businessDemandEntity.setOct(businessDemandDataDTO.getOct());
+				businessDemandEntity.setNov(businessDemandDataDTO.getNov());
+				businessDemandEntity.setDec(businessDemandDataDTO.getDec());
+				businessDemandEntity.setJan(businessDemandDataDTO.getJan());
+				businessDemandEntity.setFeb(businessDemandDataDTO.getFeb());
+				businessDemandEntity.setMarch(businessDemandDataDTO.getMarch());
+				businessDemandEntity.setAvgTph(businessDemandDataDTO.getAvgTph());
+				businessDemandEntity.setRemark(businessDemandDataDTO.getRemark());
+				businessDemandEntity.setUpdatedBy(Utility.getUserName());
+
+				businessDemandDataRepository.save(businessDemandEntity);
 
 				}
-			} 
+
 			
 			Plants plant = plantsRepository.findById((plantId))
 					.orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
@@ -2227,6 +2211,21 @@ public AOPMessageVM importExcelLineWise(String year, UUID plantFKId, MultipartFi
 			ex.printStackTrace();
 			throw new RuntimeException("Failed to save data", ex);
 		}
+	}
+
+	private boolean isRemarkvalid(BusinessDemand existingBusinessDemand, BusinessDemandDataDTO businessDemandDataDTO) {
+	
+	            Double  existingAprilValue = existingBusinessDemand.getApril() != null ? existingBusinessDemand.getApril() : 0.0;
+				 String existingRemark = existingBusinessDemand.getRemark();
+
+				 Double newAprilValue = businessDemandDataDTO.getApril();
+				 String newRemark = businessDemandDataDTO.getRemark();
+
+				     if(!Objects.equals(existingAprilValue, newAprilValue) && Objects.equals(existingRemark, newRemark)) {  
+  
+						return false;
+					 }
+					 return true;
 	}
 
 	@Override

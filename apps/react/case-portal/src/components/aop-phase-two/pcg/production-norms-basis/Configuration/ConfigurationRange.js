@@ -46,6 +46,221 @@ const parseConfig = (config) => {
   catch { return null }
 }
 
+const normalizeOption = (opt) => {
+  if (opt && typeof opt === 'object') {
+    const resolvedLabel =
+      opt.label ??
+      opt.lable ??
+      opt.Label ??
+      opt.Lable ??
+      opt.name ??
+      opt.value ??
+      opt.Value ??
+      ''
+    const resolvedValue = opt.value ?? opt.Value ?? opt.id ?? resolvedLabel
+    return {
+      ...opt,
+      label: String(resolvedLabel),
+      value: resolvedValue,
+    }
+  }
+  return typeof opt === 'string' ? opt.trim() : opt
+}
+
+const normalizeOptionList = (arr) =>
+  arr
+    .map(normalizeOption)
+    .filter((opt) => {
+      if (opt === null || opt === undefined || opt === '') return false
+      if (typeof opt === 'object') {
+        return opt.label !== '' || (opt.value !== '' && opt.value !== undefined && opt.value !== null)
+      }
+      return true
+    })
+
+const extractBracketedOptionsString = (str) => {
+  const keyMatch = /["']?options["']?\s*:\s*/i.exec(str)
+  if (!keyMatch) return null
+
+  const startIdx = keyMatch.index + keyMatch[0].length
+  if (str[startIdx] !== '[') return null
+
+  let depth = 0
+  let inQuote = null
+  let escaped = false
+
+  for (let i = startIdx; i < str.length; i++) {
+    const ch = str[i]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (ch === '\\') {
+      escaped = true
+      continue
+    }
+    if (inQuote) {
+      if (ch === inQuote) inQuote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      inQuote = ch
+      continue
+    }
+    if (ch === '[') {
+      depth++
+    } else if (ch === ']') {
+      depth--
+      if (depth === 0) {
+        return str.slice(startIdx, i + 1)
+      }
+    }
+  }
+
+  return null
+}
+
+const coercePseudoJsonToJson = (raw) => {
+  let out = ''
+  let i = 0
+
+  // Convert single-quoted string literals to double-quoted JSON strings
+  while (i < raw.length) {
+    const ch = raw[i]
+    if (ch === '"') {
+      out += ch
+      i++
+      while (i < raw.length) {
+        const inner = raw[i]
+        out += inner
+        if (inner === '\\' && i + 1 < raw.length) {
+          out += raw[i + 1]
+          i += 2
+          continue
+        }
+        i++
+        if (inner === '"') break
+      }
+    } else if (ch === "'") {
+      out += '"'
+      i++
+      while (i < raw.length) {
+        const inner = raw[i]
+        if (inner === '\\' && i + 1 < raw.length) {
+          out += raw[i + 1] === "'" ? "'" : raw[i] + raw[i + 1]
+          i += 2
+          continue
+        }
+        if (inner === "'") {
+          i++
+          break
+        }
+        out += inner === '"' ? '\\"' : inner
+        i++
+      }
+      out += '"'
+    } else {
+      out += ch
+      i++
+    }
+  }
+
+  // Quote unquoted object keys outside double-quoted strings (e.g., {label: "Yes", value: "yes"})
+  let quotedKeys = ''
+  i = 0
+  while (i < out.length) {
+    const ch = out[i]
+    if (ch === '"') {
+      quotedKeys += ch
+      i++
+      while (i < out.length) {
+        const inner = out[i]
+        quotedKeys += inner
+        if (inner === '\\' && i + 1 < out.length) {
+          quotedKeys += out[i + 1]
+          i += 2
+          continue
+        }
+        i++
+        if (inner === '"') break
+      }
+      continue
+    }
+    const keySlice = out.slice(i)
+    const keyMatch = /^([A-Za-z_$][A-Za-z0-9_$]*)(\s*:)/.exec(keySlice)
+    if (keyMatch && (i === 0 || /[\s{,]/.test(out[i - 1]))) {
+      quotedKeys += `"${keyMatch[1]}"${keyMatch[2]}`
+      i += keyMatch[0].length
+      continue
+    }
+    quotedKeys += ch
+    i++
+  }
+
+  return quotedKeys
+}
+
+const parseOptionsArray = (rawArray) => {
+  if (Array.isArray(rawArray)) {
+    return normalizeOptionList(rawArray)
+  }
+  if (typeof rawArray !== 'string') return null
+
+  const trimmed = rawArray.trim()
+  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return null
+
+  try {
+    const parsed = JSON.parse(trimmed)
+    if (Array.isArray(parsed)) return normalizeOptionList(parsed)
+  } catch {
+    try {
+      const coerced = JSON.parse(coercePseudoJsonToJson(trimmed))
+      if (Array.isArray(coerced)) return normalizeOptionList(coerced)
+    } catch {
+      // Fallback for unquoted plain string lists like [Inline, Bypass]
+      const inner = trimmed.slice(1, -1).trim()
+      if (!inner) return []
+      return normalizeOptionList(
+        inner.split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, '').trim()),
+      )
+    }
+  }
+
+  return null
+}
+
+const resolveDropdownOptions = (dependentAttributeConfig, fallbackOptions = []) => {
+  if (dependentAttributeConfig) {
+    if (typeof dependentAttributeConfig === 'string') {
+      const trimmed = dependentAttributeConfig.trim()
+      if (trimmed) {
+        try {
+          const parsedJson = JSON.parse(trimmed)
+          if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+            const jsonOpts = parseOptionsArray(parsedJson.options ?? parsedJson.Options)
+            if (jsonOpts) return jsonOpts
+          }
+        } catch {
+          // Pseudo-JSON string like "[IsCheckBoxVisible:true,\"options\":[\"option1\" , \"option2\"]]"
+        }
+
+        const rawArrayStr = extractBracketedOptionsString(trimmed)
+        if (rawArrayStr) {
+          const parsedOpts = parseOptionsArray(rawArrayStr)
+          if (parsedOpts) return parsedOpts
+        }
+      }
+    } else if (typeof dependentAttributeConfig === 'object') {
+      const objOpts = parseOptionsArray(
+        dependentAttributeConfig.options ?? dependentAttributeConfig.Options,
+      )
+      if (objOpts) return objOpts
+    }
+  }
+
+  return Array.isArray(fallbackOptions) ? normalizeOptionList(fallbackOptions) : []
+}
+
 const resolveHideCheckbox = (dependentAttributeConfig, fallbackHideCheckbox) => {
   if (dependentAttributeConfig) {
     if (typeof dependentAttributeConfig === 'string') {
@@ -114,7 +329,13 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
           configItem.hideCheckbox ??
           configItem.hideCheckBox ??
           false
+          
         const hideCheckbox = resolveHideCheckbox(apiItem.dependentAttributeConfig, fallbackHideCheckbox)
+        const fallbackOptions =
+          Array.isArray(apiItem.options) && apiItem.options.length
+            ? apiItem.options
+            : (configItem.options || [])
+        const resolvedOptions = resolveDropdownOptions(apiItem.dependentAttributeConfig, fallbackOptions)
 
         return {
           ...configItem, ...apiItem,
@@ -130,7 +351,7 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
             : undefined,
           type: configItem.type || 'number1',
           dataType: apiItem.dataType || configItem.type || 'number1',
-          options: configItem.options || []
+          options: resolvedOptions
         }
       }) : FILTER_CONFIG
 

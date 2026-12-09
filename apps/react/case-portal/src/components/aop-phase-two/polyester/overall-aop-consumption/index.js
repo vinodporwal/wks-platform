@@ -224,7 +224,7 @@ const OverallAopConsumption = () => {
         const verticalWiseAPI = {
           'staple (psf)':OverallAopConsumptionApiService.getOverallAopConsumptionYTD,
           'filament (pfy)':OverallAopConsumptionApiService.getOverallAopConsumptionYTD,
-          'pet-py':OverallAopConsumptionApiService.getOverallAopConsumption,
+          'pet-py':OverallAopConsumptionApiService.getOverallAopConsumptionYTD,
         }
         const response =
           await verticalWiseAPI[VERTICAL_NAME?.toLowerCase()](keycloak, PLANT_ID, AOP_YEAR,
@@ -419,7 +419,7 @@ const OverallAopConsumption = () => {
       const verticalWiseAPI = {
         'staple (psf)':OverallAopConsumptionApiService.exportOverallAopConsumptionYTD,
         'filament (pfy)':OverallAopConsumptionApiService.exportOverallAopConsumptionYTD,
-        'pet-py':OverallAopConsumptionApiService.exportOverallAopConsumption,
+        'pet-py':OverallAopConsumptionApiService.exportOverallAopConsumptionYTD,
       }
       const EXCEL_EXPORT_TITLE = `${VERTICAL_NAME}_${SITE_NAME}_${PLANT_NAME}`
       await verticalWiseAPI[VERTICAL_NAME?.toLowerCase()](

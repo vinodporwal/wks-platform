@@ -3,11 +3,13 @@ package com.wks.caseengine.cpp.serviceimpl;
 import com.wks.caseengine.cpp.dto.AssetCapacityRequestDTO;
 import com.wks.caseengine.cpp.dto.CPPAssetCapacityProjection;
 import com.wks.caseengine.cpp.dto.CPPAssetCapacityResponseDto;
+import com.wks.caseengine.cpp.dto.CPPAssetOperationalHoursResponseDto;
 import com.wks.caseengine.cpp.entity.CPPPowerAssetCapacity;
 import com.wks.caseengine.cpp.entity.CPPSteamAssetCapacity;
 import com.wks.caseengine.cpp.repository.CPPPowerAssetCapacityRepository;
 import com.wks.caseengine.cpp.repository.CPPSteamAssetCapacityRepository;
 import com.wks.caseengine.cpp.service.JMDAssetCapacityService;
+import com.wks.caseengine.cpp.service.JMDAssetsService;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +50,17 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
     @Autowired
     @Qualifier("db1JdbcTemplate")
     private JdbcTemplate db1JdbcTemplate;
+
+    @Autowired
+    private JMDAssetsService jmdAssetsService;
+
+    // Month order matches the UI grid (Apr → Mar) for the Man. Load warning.
+    private static final String[] MAN_LOAD_MONTH_PREFIXES = {
+            "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "jan", "feb", "mar"
+    };
+    private static final String[] MAN_LOAD_MONTH_NAMES = {
+            "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"
+    };
 
     @Override
     public AOPMessageVM getAssetCapacitiesForPlants(List<UUID> plantIds, String aopYear) {
@@ -768,7 +781,7 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
             if (powerCapacities == null) powerCapacities = new ArrayList<>();
             powerCapacities.sort(Comparator.comparing(CPPAssetCapacityResponseDto::getPlantName)
                     .thenComparing(CPPAssetCapacityResponseDto::getAssetName));
-            return generateAssetCapacityExcel(powerCapacities, "Power Asset Capacity", aopYear, !isDmdSite(plantIds));
+            return generateAssetCapacityExcel(powerCapacities, "Power Asset Capacity", aopYear, !isDmdSite(plantIds), plantIds);
         } catch (Exception e) {
             logger.error("[Export Power Capacity] Error: {}", e.getMessage(), e);
             return null;
@@ -788,14 +801,14 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
             if (steamCapacities == null) steamCapacities = new ArrayList<>();
             steamCapacities.sort(Comparator.comparing(CPPAssetCapacityResponseDto::getPlantName)
                     .thenComparing(CPPAssetCapacityResponseDto::getAssetName));
-            return generateAssetCapacityExcel(steamCapacities, "Steam Asset Capacity", aopYear, !isDmdSite(plantIds));
+            return generateAssetCapacityExcel(steamCapacities, "Steam Asset Capacity", aopYear, !isDmdSite(plantIds), plantIds);
         } catch (Exception e) {
             logger.error("[Export Steam Capacity] Error: {}", e.getMessage(), e);
             return null;
         }
     }
 
-    private byte[] generateAssetCapacityExcel(List<CPPAssetCapacityResponseDto> dataList, String sheetName, String aopYear, boolean includeManLoad) throws Exception {
+    private byte[] generateAssetCapacityExcel(List<CPPAssetCapacityResponseDto> dataList, String sheetName, String aopYear, boolean includeManLoad, List<UUID> plantIds) throws Exception {
         logger.info("[Excel Generation] Creating {} with {} records, includeManLoad: {}", sheetName, dataList != null ? dataList.size() : 0, includeManLoad);
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet(sheetName);
@@ -805,6 +818,25 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
         String startYearSuffix = aopYear.substring(2, 4);
         String endYearSuffix = aopYear.substring(5, 7);
 
+        // Operational hours per asset — same source the UI uses for the
+        // Man. Load warning icon/tooltip (Power + Import merged, Steam separate).
+        Map<UUID, CPPAssetOperationalHoursResponseDto> powerOpHoursByAsset = new HashMap<>();
+        Map<UUID, CPPAssetOperationalHoursResponseDto> steamOpHoursByAsset = new HashMap<>();
+        if (includeManLoad && plantIds != null && !plantIds.isEmpty()) {
+            try {
+                AOPMessageVM opResponse = jmdAssetsService.getOperationalHoursForPlants(plantIds, aopYear);
+                Map<String, Object> opData = opResponse != null
+                        ? castToMap(opResponse.getData()) : null;
+                if (opData != null) {
+                    putOpHoursByAsset(opData.get("PowerOperationalHours"), powerOpHoursByAsset);
+                    putOpHoursByAsset(opData.get("ImportOperationalHours"), powerOpHoursByAsset);
+                    putOpHoursByAsset(opData.get("SteamOperationalHours"), steamOpHoursByAsset);
+                }
+            } catch (Exception e) {
+                logger.error("[Excel Generation] Failed to fetch operational hours for status column: {}", e.getMessage(), e);
+            }
+        }
+
         int currentRow = 0;
         int col = 0;
 
@@ -812,6 +844,9 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
         String[] staticHeaders = {"Asset Name", "Asset Type", "Plant Name", "Fixed Min", "Fixed Max", "UOM"};
         for (String h : staticHeaders) {
             createCell(headerRow, col++, h, headerStyle);
+        }
+        if (includeManLoad) {
+            createCell(headerRow, col++, "Status", headerStyle);
         }
 
         String[] months = {"Apr-" + startYearSuffix, "May-" + startYearSuffix, "Jun-" + startYearSuffix,
@@ -847,6 +882,14 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
             setNumericCell(row, col++, dto.getFixedMin(), dataStyle);
             setNumericCell(row, col++, dto.getFixedMax(), dataStyle);
             createCell(row, col++, dto.getUom(), dataStyle);
+            if (includeManLoad) {
+                Map<UUID, CPPAssetOperationalHoursResponseDto> opHoursByAsset =
+                        "Steam".equalsIgnoreCase(dto.getAssetCategory())
+                                ? steamOpHoursByAsset : powerOpHoursByAsset;
+                createCell(row, col++,
+                        buildManLoadWarningText(dto, opHoursByAsset, startYearSuffix, endYearSuffix),
+                        dataStyle);
+            }
 
             setNumericCell(row, col++, dto.getAprMin(), dataStyle);
                 setNumericCell(row, col++, dto.getAprMax(), dataStyle);
@@ -951,7 +994,7 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
                 sheetLabel = "Asset Capacity";
             }
 
-            return generateAssetCapacityExcel(combined, sheetLabel, aopYear, !isDmdSite(plantIds));
+            return generateAssetCapacityExcel(combined, sheetLabel, aopYear, !isDmdSite(plantIds), plantIds);
         } catch (Exception e) {
             logger.error("[Export Unified Capacity] Error: {}", e.getMessage(), e);
             return null;
@@ -1285,6 +1328,7 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
 
             // Detect whether the sheet contains "Man Load" columns (absent for DMD exports)
             boolean hasManLoad = false;
+            int statusColIndex = -1;
             Row headerRow = sheet.getRow(0);
             if (headerRow != null) {
                 for (int i = 0; i < headerRow.getLastCellNum(); i++) {
@@ -1292,11 +1336,13 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
                     if (headerVal != null
                             && headerVal.toLowerCase().replace(".", "").contains("man load")) {
                         hasManLoad = true;
-                        break;
+                    }
+                    if (headerVal != null && headerVal.trim().equalsIgnoreCase("status")) {
+                        statusColIndex = i;
                     }
                 }
             }
-            logger.info("[IMPORT] Man Load columns present in file: {}", hasManLoad);
+            logger.info("[IMPORT] Man Load columns present in file: {}, Status column index: {}", hasManLoad, statusColIndex);
 
             for (int i = 1; i <= sheet.getLastRowNum(); i++) {
                 Row row = sheet.getRow(i);
@@ -1320,6 +1366,10 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
                 dto.setFixedMin(getCellDoubleValue(row, col++));
                 dto.setFixedMax(getCellDoubleValue(row, col++));
                 dto.setUom(getCellValue(row, col++));
+                // Skip the export-only "Status" warning column if present
+                if (statusColIndex >= 0 && col == statusColIndex) {
+                    col++;
+                }
 
                 dto.setAprMin(getCellDoubleValue(row, col++));
                 dto.setAprMax(getCellDoubleValue(row, col++));
@@ -1520,6 +1570,81 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
 
             workbook.write(outputStream);
             return outputStream.toByteArray();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> castToMap(Object data) {
+        return data instanceof Map ? (Map<String, Object>) data : null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void putOpHoursByAsset(Object listObj,
+            Map<UUID, CPPAssetOperationalHoursResponseDto> target) {
+        if (!(listObj instanceof List)) return;
+        for (CPPAssetOperationalHoursResponseDto dto
+                : (List<CPPAssetOperationalHoursResponseDto>) listObj) {
+            if (dto != null && dto.getAssetFkId() != null) {
+                target.put(dto.getAssetFkId(), dto);
+            }
+        }
+    }
+
+    // Mirrors ManLoadWarningCell.js: warns when Man. Load = 1 for a month where
+    // the asset has 0 operational hours (null hours count as 0, same as UI).
+    private String buildManLoadWarningText(CPPAssetCapacityResponseDto dto,
+            Map<UUID, CPPAssetOperationalHoursResponseDto> opHoursByAsset,
+            String startYearSuffix, String endYearSuffix) {
+        CPPAssetOperationalHoursResponseDto opRecord = dto.getAssetFkId() != null
+                ? opHoursByAsset.get(dto.getAssetFkId()) : null;
+        if (opRecord == null) return null;
+
+        List<String> zeroMonths = new ArrayList<>();
+        for (int i = 0; i < MAN_LOAD_MONTH_PREFIXES.length; i++) {
+            Integer manLoad = getCapacityManLoad(dto, MAN_LOAD_MONTH_PREFIXES[i]);
+            Double opHrs = getOperationalHours(opRecord, MAN_LOAD_MONTH_PREFIXES[i]);
+            if (manLoad != null && manLoad == 1 && (opHrs == null || opHrs == 0.0)) {
+                String suffix = i < 9 ? startYearSuffix : endYearSuffix;
+                zeroMonths.add(MAN_LOAD_MONTH_NAMES[i] + "-" + suffix);
+            }
+        }
+        if (zeroMonths.isEmpty()) return null;
+        return "Man. Load = 1 but 0 operational hours in: " + String.join(", ", zeroMonths);
+    }
+
+    private Integer getCapacityManLoad(CPPAssetCapacityResponseDto dto, String prefix) {
+        switch (prefix) {
+            case "apr": return dto.getAprManLoad();
+            case "may": return dto.getMayManLoad();
+            case "jun": return dto.getJunManLoad();
+            case "jul": return dto.getJulManLoad();
+            case "aug": return dto.getAugManLoad();
+            case "sep": return dto.getSepManLoad();
+            case "oct": return dto.getOctManLoad();
+            case "nov": return dto.getNovManLoad();
+            case "dec": return dto.getDecManLoad();
+            case "jan": return dto.getJanManLoad();
+            case "feb": return dto.getFebManLoad();
+            case "mar": return dto.getMarManLoad();
+            default: return null;
+        }
+    }
+
+    private Double getOperationalHours(CPPAssetOperationalHoursResponseDto dto, String prefix) {
+        switch (prefix) {
+            case "apr": return dto.getApr();
+            case "may": return dto.getMay();
+            case "jun": return dto.getJun();
+            case "jul": return dto.getJul();
+            case "aug": return dto.getAug();
+            case "sep": return dto.getSep();
+            case "oct": return dto.getOct();
+            case "nov": return dto.getNov();
+            case "dec": return dto.getDec();
+            case "jan": return dto.getJan();
+            case "feb": return dto.getFeb();
+            case "mar": return dto.getMar();
+            default: return null;
         }
     }
 
