@@ -269,6 +269,14 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 					cell.setCellStyle(Utility.createBoldBorderedStyle(workbook));
 				}
 			}
+			// Column layout: [Category] Type Particulars UOM <12 months> Remarks
+			boolean categoryPresent = (verticalName.equalsIgnoreCase("PE") || verticalName.equalsIgnoreCase("PET")
+					|| verticalName.equalsIgnoreCase("PP") || verticalName.equalsIgnoreCase("VCM")
+					|| verticalName.equalsIgnoreCase("Chemical") || verticalName.equalsIgnoreCase("PTA")
+					|| verticalName.equalsIgnoreCase("AROMATICS") || verticalName.equalsIgnoreCase("ELASTOMER") || pvc || bru)
+					&& !isChemical && !ischemicalAndVmd;
+			final int monthStartColIndex = categoryPresent ? 4 : 3;
+			final int remarksColIdx = monthStartColIndex + monthsList.size();
 			for (List<Object> rowData : rows) {
 				boolean isRowEditable = true;
 				if (isEditable.get(currentRow - 1) != null) {
@@ -289,7 +297,9 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 					} else {
 						cell.setCellValue("");
 					}
-					if (isRowEditable) {
+					// Only month columns and the Remarks column are editable
+					boolean isEditableColumn = col >= monthStartColIndex && col <= remarksColIdx;
+					if (isRowEditable && isEditableColumn) {
 						cell.setCellStyle(unlockedStyle);
 					} else {
 						cell.setCellStyle(lockedStyle);
@@ -351,6 +361,9 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 			sheet.setColumnHidden(16, true);
 			sheet.setColumnHidden(17, true);
 		}
+
+		// Locked cells only take effect when the sheet is protected
+		sheet.protectSheet("password");
 
 			try {
 
@@ -980,9 +993,38 @@ public AOPMessageVM saveTankConfiguration(List<TankConfigurationDTO> tankConfigu
 				throw new IllegalArgumentException("Duplicate data found for the same normParameterId, plantId and aopYear");
 			}
 
-			if(count == 0) {
-				throw new IllegalArgumentException("Data not found for the given normParameterId, plantId and aopYear");
-			  }
+			if (count == 0) {
+				String insertSql = "INSERT INTO TankConfiguration "
+						+ "(id, norm_paramter_id, plantId, aopYear, volume, "
+						+ "april, may, june, july, august, september, october, november, december, "
+						+ "january, february, march, remarks, modifiedOn, modifiedBy) "
+						+ "VALUES (:id, :normParameterId, :plantId, :aopYear, :volume, "
+						+ ":apr, :may, :jun, :jul, :aug, :sep, :oct, :nov, :dec, "
+						+ ":jan, :feb, :mar, :remarks, :modifiedOn, :modifiedBy)";
+				Query insertQuery = entityManager.createNativeQuery(insertSql);
+				insertQuery.setParameter("id", UUID.randomUUID());
+				insertQuery.setParameter("normParameterId", UUID.fromString(dto.getNormParameterFKId()));
+				insertQuery.setParameter("plantId", UUID.fromString(plantId));
+				insertQuery.setParameter("aopYear", aopYear);
+				insertQuery.setParameter("volume", dto.getVolume());
+				insertQuery.setParameter("apr", dto.getApr());
+				insertQuery.setParameter("may", dto.getMay());
+				insertQuery.setParameter("jun", dto.getJun());
+				insertQuery.setParameter("jul", dto.getJul());
+				insertQuery.setParameter("aug", dto.getAug());
+				insertQuery.setParameter("sep", dto.getSep());
+				insertQuery.setParameter("oct", dto.getOct());
+				insertQuery.setParameter("nov", dto.getNov());
+				insertQuery.setParameter("dec", dto.getDec());
+				insertQuery.setParameter("jan", dto.getJan());
+				insertQuery.setParameter("feb", dto.getFeb());
+				insertQuery.setParameter("mar", dto.getMar());
+				insertQuery.setParameter("remarks", dto.getRemarks());
+				insertQuery.setParameter("modifiedOn", modifiedOn);
+				insertQuery.setParameter("modifiedBy", modifiedBy);
+				insertQuery.executeUpdate();
+				continue;
+			}
 
 				String updateSql = "UPDATE TankConfiguration "
 						+ "SET volume = :volume, "
@@ -2345,16 +2387,17 @@ continue;
 			}
 
 		//	DAYS validation for aromatics PMD
-			if(aromaticsPmd) {
-			String uomValidationError = validateDaysUOM(configurationDTO, year);
 
-			if (uomValidationError != null) {
-				configurationDTO.setSaveStatus("Failed");
-				configurationDTO.setErrDescription(uomValidationError);
-				failedList.add(configurationDTO);
-				continue;
-			}
-		}
+		// 	if(aromaticsPmd) {
+		// 	String uomValidationError = validateDaysUOM(configurationDTO, year);
+
+		// 	if (uomValidationError != null) {
+		// 		configurationDTO.setSaveStatus("Failed");
+		// 		configurationDTO.setErrDescription(uomValidationError);
+		// 		failedList.add(configurationDTO);
+		// 		continue;
+		// 	}
+		// }
 
              // apr value should not be greater than may value
 			 if(isMinMax) {
@@ -4434,7 +4477,10 @@ else {
 		final int REMARK_COL_INDEX = 4;
 		final int REMARK_COL_WIDTH_CHARS = 50;
 
-		CellStyle dataStyle = Utility.createBorderedStyle(workbook);
+		final int VALUE_COL_INDEX = 3;
+		// Only Value and Remark are editable; everything else is locked
+		CellStyle dataStyle = Utility.createBorderedLockedNoFillStyle(workbook);
+		CellStyle valueStyle = Utility.createBorderedUnlockedStyle(workbook);
 		CellStyle remarkStyle = Utility.createBorderedWrapUnlockedStyle(workbook);
 
 		// Initialise max-width tracker with header label lengths
@@ -4478,7 +4524,7 @@ else {
 					cell.setCellStyle(remarkStyle);
 					remarkText = strValue;
 				} else {
-					cell.setCellStyle(dataStyle);
+					cell.setCellStyle(col == VALUE_COL_INDEX ? valueStyle : dataStyle);
 					if (col < maxColWidths.length) {
 						maxColWidths[col] = Math.max(maxColWidths[col], strValue.length());
 					}
@@ -4503,6 +4549,8 @@ else {
 		}
 
 		sheet.setColumnHidden(5, true);
+		// Enable sheet protection so locked cells cannot be edited
+		sheet.protectSheet("");
 						try {
 
 				ByteArrayOutputStream outputStream = new ByteArrayOutputStream();

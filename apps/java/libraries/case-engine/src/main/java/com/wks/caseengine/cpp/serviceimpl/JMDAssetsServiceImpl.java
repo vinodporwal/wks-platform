@@ -487,9 +487,10 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
     }
 
     /**
-     * Returns true when the given site is HMD. On HMD, HRSG operational hours are
-     * maintained independently of their linked GT (no GT→HRSG sync, HRSG rows are
-     * editable). All other sites keep the one-way GT→HRSG synchronization.
+     * Returns true when the given site is HMD. On HMD, HRSG rows follow the GT→HRSG
+     * sync like every other site, but they remain editable so a manually saved
+     * (grid or Excel) value acts as an override until the next GT save.
+     * All other sites keep the one-way GT→HRSG synchronization with read-only HRSGs.
      */
     private boolean isHmdSite(UUID siteFkId) {
         if (siteFkId == null) {
@@ -873,8 +874,9 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
                 var linkedAsset = cppSteamGenerationAssetRepository.findById(steamAssetId);
                 if (linkedAsset.isPresent()) {
                     CppSteamGenerationAsset steamAsset = linkedAsset.get();
-                    // HMD exception: HRSGs keep independent operational hours —
-                    // they are editable and NOT overwritten by GT sync.
+                    // HMD exception: HRSG rows stay editable so users can override the
+                    // GT-synced values. GT→HRSG sync still runs when the GT is saved;
+                    // a directly-saved HRSG value survives until the next GT save.
                     boolean hmdSite = isHmdSiteOrPlant(entity.getSiteFkId(), entity.getPlantFkId());
                     if (steamAsset.getLinkedPowerAssetFkId() != null && !hmdSite) {
                         logger.info("[POST Service - Steam] Skipping HRSG {} (linked to GT {}) — values controlled by GT sync",
@@ -882,7 +884,7 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
                         return true; // return true so it's not counted as skipped/failed
                     }
                     if (hmdSite && steamAsset.getLinkedPowerAssetFkId() != null) {
-                        logger.info("[POST Service - Steam] Saving HRSG {} independently (HMD site) — linked to GT {}",
+                        logger.info("[POST Service - Steam] Saving HRSG {} override (HMD site) — linked to GT {}",
                                 steamAssetId, steamAsset.getLinkedPowerAssetFkId());
                     }
                     if (steamAsset.getLinkedSteamAssetFkId() != null) {
@@ -994,12 +996,6 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
                             steamRepository.findBySteamAssetFkIdAndPlantFkIdAndAopYear(hrsgId, plantId, financialYear);
                     if (hrsgOpt.isPresent()) {
                         CPPSteamAssetsOperationalHours hrsg = hrsgOpt.get();
-                        // HMD exception: HRSG operational hours are independent of GT
-                        if (isHmdSiteOrPlant(hrsg.getSiteFkId(), hrsg.getPlantFkId())) {
-                            logger.info("[Sync] Skipping HRSG {} — HMD site keeps operational hours independent of GT {}",
-                                    hrsgId, gtAssetId);
-                            continue;
-                        }
                         hrsg.setApr(sourceApr); hrsg.setMay(sourceMay); hrsg.setJun(sourceJun);
                         hrsg.setJul(sourceJul); hrsg.setAug(sourceAug); hrsg.setSep(sourceSep);
                         hrsg.setOct(sourceOct); hrsg.setNov(sourceNov); hrsg.setDec(sourceDec);
@@ -1358,7 +1354,7 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
             // Only editable cells stay white/unlocked — everything else is
             // greyed/locked so users can see at a glance what can be changed.
             // Linked (dependent) assets have NO editable cells, so their entire
-            // row is greyed — except HMD HRSGs, which keep independent hours.
+            // row is greyed — except HMD HRSGs, which stay editable for overrides.
             String hmdCacheKey = dto.getSiteFkId() + "|" + dto.getPlantFkId();
             boolean isHmd = siteHmdCache.computeIfAbsent(hmdCacheKey,
                     k -> isHmdSiteOrPlant(dto.getSiteFkId(), dto.getPlantFkId()));

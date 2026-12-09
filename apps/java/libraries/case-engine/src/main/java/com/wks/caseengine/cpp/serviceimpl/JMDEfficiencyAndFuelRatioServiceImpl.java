@@ -1379,12 +1379,14 @@ public class JMDEfficiencyAndFuelRatioServiceImpl implements JMDEfficiencyAndFue
 
         for (PowerGenerationAsset asset : powerGenerationAssetRepository.findByCppPlantFkIdIn(plantIds)) {
             seeds.add(newEfficiencySeed(asset.getCppPlantFkId(), asset.getAssetId(),
-                    asset.getAssetName(), "Power", "STG".equalsIgnoreCase(asset.getAssetType()), aopYear));
+                    asset.getAssetName(), efficiencyType(asset.getAssetName(), "Power"),
+                    "STG".equalsIgnoreCase(asset.getAssetType()), aopYear));
         }
 
         for (CppSteamGenerationAsset asset : cppSteamGenerationAssetRepository.findByCppPlantFkIdIn(plantIds)) {
             seeds.add(newEfficiencySeed(asset.getCppPlantFkId(), asset.getAssetId(),
-                    asset.getAssetName(), "Steam", "CCPP".equalsIgnoreCase(asset.getAssetType()), aopYear));
+                    asset.getAssetName(), efficiencyType(asset.getAssetName(), "Steam"),
+                    "CCPP".equalsIgnoreCase(asset.getAssetType()), aopYear));
         }
 
         if (seeds.isEmpty()) {
@@ -1396,6 +1398,12 @@ public class JMDEfficiencyAndFuelRatioServiceImpl implements JMDEfficiencyAndFue
         logger.info("[Efficiency] GET - seeded {} asset rows for {}", seeds.size(), aopYear);
 
         return efficiencyRepository.findByCppPlantFkIdInAndAopYearOrderByAssetName(plantIds, aopYear);
+    }
+
+    private String efficiencyType(String assetName, String defaultType) {
+        return assetName != null && assetName.toLowerCase().contains("turbine")
+                ? "Turbine Efficiency Factor"
+                : defaultType;
     }
 
     private CPPEfficiency newEfficiencySeed(UUID cppPlantFkId, UUID assetFkId,
