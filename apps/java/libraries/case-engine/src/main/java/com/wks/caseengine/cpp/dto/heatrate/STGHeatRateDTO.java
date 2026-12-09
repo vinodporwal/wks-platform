@@ -20,6 +20,7 @@ public class STGHeatRateDTO {
     private Double oemHeatRate;
     private String selectedHeatRate;
     private Double proposedHeatRate;
+    private Double condensingPower;
     private String saveStatus;
     private String errDescription;
     private String financialYear;

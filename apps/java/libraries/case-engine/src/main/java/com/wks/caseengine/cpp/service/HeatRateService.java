@@ -56,6 +56,42 @@ public class HeatRateService {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private CPPCarryForwardService cppCarryForwardService;
+
+    /**
+     * Resolves site/vertical from the asset and runs the heat-rate
+     * carry-forward SP once. GT/STG assets resolve via
+     * PowerGenerationAssets.CPPPLANT_FK_Id; NMD HRSG assets resolve via
+     * SteamGenerationAssets.LinkedPowerAssetId -> PowerGenerationAssets.
+     */
+    private void ensureHeatRateCarryForward(String assetId, String financialYear, boolean hrsgAsset) {
+        try {
+            UUID assetUUID = UUID.fromString(assetId);
+            String sql = hrsgAsset
+                    ? "SELECT TOP 1 p.CPPPLANT_FK_Id FROM SteamGenerationAssets s WITH(NOLOCK) " +
+                      "INNER JOIN PowerGenerationAssets p WITH(NOLOCK) ON s.LinkedPowerAssetId = p.AssetId " +
+                      "WHERE s.AssetId = ?"
+                    : "SELECT TOP 1 CPPPLANT_FK_Id FROM PowerGenerationAssets WITH(NOLOCK) WHERE AssetId = ?";
+            String cppPlantId = jdbcTemplate.query(sql,
+                    rs -> rs.next() ? rs.getString(1) : null, assetUUID);
+            if (cppPlantId == null || cppPlantId.isBlank()) {
+                return;
+            }
+            java.util.Map<String, Object> plant = jdbcTemplate.queryForMap(
+                    "SELECT Site_FK_Id, Vertical_FK_Id FROM Plants WITH(NOLOCK) " +
+                    "WHERE Id = ? AND SourceName IS NULL",
+                    UUID.fromString(cppPlantId));
+            cppCarryForwardService.ensureHeatRateYearData(
+                    (UUID) plant.get("Site_FK_Id"),
+                    (UUID) plant.get("Vertical_FK_Id"),
+                    financialYear);
+        } catch (Exception e) {
+            logger.warn("Heat-rate carry-forward failed for assetId={}, year={}: {}",
+                    assetId, financialYear, e.getMessage());
+        }
+    }
+
     // original
     public List<Object[]> getAssetNamesByCppIdAndAssetType(String cppId) {
        
@@ -123,6 +159,11 @@ public class HeatRateService {
         List<com.wks.caseengine.cpp.dto.heatrate.HRSGHeatRateProjection> projections = 
             heatRateRepository.findHrsgHeatRateByAssetId(assetUUID, financialYear, previousFinancialYear);
         logger.info("Repository returned {} projection records", projections != null ? projections.size() : 0);
+
+        if (projections == null || projections.isEmpty()) {
+            ensureHeatRateCarryForward(assetId, financialYear, true);
+            projections = heatRateRepository.findHrsgHeatRateByAssetId(assetUUID, financialYear, previousFinancialYear);
+        }
         
         if (projections != null && !projections.isEmpty()) {
             com.wks.caseengine.cpp.dto.heatrate.HRSGHeatRateProjection firstProj = projections.get(0);
@@ -355,6 +396,11 @@ public class HeatRateService {
 
         List<HeatRateProjection> projections = heatRateRepository.findGtHeatRateByAssetId(assetUUID, financialYear, previousFinancialYear);
         logger.info("Repository returned {} projection records", projections != null ? projections.size() : 0);
+
+        if (projections == null || projections.isEmpty()) {
+            ensureHeatRateCarryForward(assetId, financialYear, false);
+            projections = heatRateRepository.findGtHeatRateByAssetId(assetUUID, financialYear, previousFinancialYear);
+        }
         
         if (projections != null && !projections.isEmpty()) {
             HeatRateProjection firstProj = projections.get(0);
@@ -527,6 +573,11 @@ public class HeatRateService {
         if (assetId != null && !assetId.trim().isEmpty()) {
             projections = heatRateRepository.findStgHeatRateByAssetIdAndFinancialYear(
                     UUID.fromString(assetId), financialYear, previousFinancialYear);
+            if (projections == null || projections.isEmpty()) {
+                ensureHeatRateCarryForward(assetId, financialYear, false);
+                projections = heatRateRepository.findStgHeatRateByAssetIdAndFinancialYear(
+                        UUID.fromString(assetId), financialYear, previousFinancialYear);
+            }
         } else {
             projections = heatRateRepository.findStgHeatRateByFinancialYear(financialYear, previousFinancialYear);
         }
