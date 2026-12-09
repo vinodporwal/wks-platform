@@ -204,6 +204,7 @@ export default function RelPerf() {
         id: item?.id || index,
         idFromAPI: item?.id,
         rowNo: index + 1,
+        isEditable: true,
         originalRemark: item?.remarks || '',
       }))
 
@@ -221,6 +222,7 @@ export default function RelPerf() {
         id: item?.id || index,
         idFromAPI: item?.id,
         originalRemark: item?.remarks || '',
+        isEditable: true,
         rowNo: index + 1,
       }))
 
@@ -238,6 +240,7 @@ export default function RelPerf() {
         id: item?.id || index,
         idFromAPI: item?.id,
         originalRemark: item?.remarks || '',
+        isEditable: true,
         targetDate: toDateObject(item?.targetDate) || '',
       }))
 
@@ -264,6 +267,7 @@ export default function RelPerf() {
         id: item?.id || index,
         idFromAPI: item?.id,
         originalRemark: item?.remarks || '',
+        isEditable: true,
         targetDate: toDateObject(item?.targetDate) || '',
       }))
 
@@ -281,6 +285,7 @@ export default function RelPerf() {
         id: item?.id || index,
         idFromAPI: item?.id,
         originalRemark: item?.remarks || '',
+        isEditable: true,
         rowNo: index + 1,
       }))
 

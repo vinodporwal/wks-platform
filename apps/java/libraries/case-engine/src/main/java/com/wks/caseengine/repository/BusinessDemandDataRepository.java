@@ -1,5 +1,6 @@
 package com.wks.caseengine.repository;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -56,4 +57,7 @@ public interface BusinessDemandDataRepository extends JpaRepository<BusinessDema
 			SELECT [Id], [DisplayName] , [PLANT_FK_ID] FROM [dbo].[vwScrnMEGBusinessDemand] WHERE [PLANT_FK_ID]= :plantId """, nativeQuery = true)
 List<Object[]> getAllBusinessDemandData(@Param("plantId") String plantId);
 
+  // get business demand data by normParameterId and year
+
+  Optional<BusinessDemand> findByNormParameterIdAndYear(UUID normParameterId, String year);
 }

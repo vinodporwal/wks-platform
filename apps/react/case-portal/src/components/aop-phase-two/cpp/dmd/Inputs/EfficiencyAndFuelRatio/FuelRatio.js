@@ -79,6 +79,10 @@ const FuelRatio = () => {
     'mar',
   ]
 
+  const PERCENTAGE_FIELDS = MONTH_FIELDS.map(
+    (mon) => `percentageByWt${mon.charAt(0).toUpperCase() + mon.slice(1)}`,
+  )
+
   const baseColumns = [
     {
       field: 'fuelName',
@@ -162,10 +166,12 @@ const FuelRatio = () => {
         ...row,
         id: row.id || `row_${index}`,
         remarks: row.remarks || '',
-        // First row (e.g. BIOMASS) is manually editable; the remaining
-        // rows (e.g. COAL) are locked and auto-calculate Percentage By Wt
-        // as 100 minus the editable rows' total for each month.
-        isEditable: index === 0,
+        // First row (e.g. BIOMASS) is fully editable; the remaining rows
+        // (e.g. COAL) stay editable except Percentage By Wt, which is
+        // auto-calculated as 100 minus the editable rows' total per month.
+        autoCalcPercentage: index !== 0,
+        isEditable: true,
+        nonEditableFields: index !== 0 ? PERCENTAGE_FIELDS : undefined,
       }))
       setRows(rowsWithId)
       setOriginalRows(rowsWithId)
@@ -233,20 +239,30 @@ const FuelRatio = () => {
     }
 
     // Validation: if any GCV or PercentageByWt value is updated, remarks
-    // must be filled and different from the original remarks
-    const fieldsToCheck = MONTH_FIELDS.map((mon) => {
-      const monCap = mon.charAt(0).toUpperCase() + mon.slice(1)
-      return [`gcv${monCap}`, `percentageByWt${monCap}`]
-    }).flat()
-
-    // Non-editable rows are auto-calculated, so remarks validation only
-    // applies to rows the user can actually edit.
-    const validationError = validateNestedRowDataWithRemarks(
-      data.filter((row) => row.isEditable !== false),
-      originalRows,
-      fieldsToCheck,
-      'fuelName',
+    // must be filled and different from the original remarks. Auto rows
+    // only validate GCV edits — their Percentage By Wt changes are
+    // auto-calculated and must not require remarks.
+    const gcvFields = MONTH_FIELDS.map(
+      (mon) => `gcv${mon.charAt(0).toUpperCase() + mon.slice(1)}`,
     )
+    const fieldsToCheck = [...gcvFields, ...PERCENTAGE_FIELDS]
+
+    const manualRows = data.filter((row) => !row.autoCalcPercentage)
+    const autoRowsData = data.filter((row) => row.autoCalcPercentage)
+
+    const validationError =
+      validateNestedRowDataWithRemarks(
+        manualRows,
+        originalRows,
+        fieldsToCheck,
+        'fuelName',
+      ) ||
+      validateNestedRowDataWithRemarks(
+        autoRowsData,
+        originalRows,
+        gcvFields,
+        'fuelName',
+      )
 
     if (validationError) {
       setSnackbarOpen(true)
@@ -260,7 +276,7 @@ const FuelRatio = () => {
 
     try {
       const payload = data.map((item) => {
-        const { inEdit, isNew, isEditable, ...rest } = item
+        const { inEdit, isNew, isEditable, autoCalcPercentage, nonEditableFields, ...rest } = item
         return {
           ...rest,
           id: isNew ? null : rest.id,
@@ -302,7 +318,7 @@ const FuelRatio = () => {
     (e, setRowsState, setModifiedCellsState) => {
       const { dataItem, field, value } = e
       if (!dataItem || !field) return
-      if (dataItem.isEditable === false) return
+      if (dataItem.autoCalcPercentage) return
       if (!/^percentageByWt[A-Z][a-z]{2}$/.test(field)) return
 
       const numericValue = Number(value)
@@ -315,8 +331,8 @@ const FuelRatio = () => {
         return
       }
 
-      const editableRows = rows.filter((row) => row.isEditable !== false)
-      const autoRows = rows.filter((row) => row.isEditable === false)
+      const editableRows = rows.filter((row) => !row.autoCalcPercentage)
+      const autoRows = rows.filter((row) => row.autoCalcPercentage)
       if (!editableRows.length || !autoRows.length) return
 
       const monthSum = editableRows.reduce((sum, row) => {
