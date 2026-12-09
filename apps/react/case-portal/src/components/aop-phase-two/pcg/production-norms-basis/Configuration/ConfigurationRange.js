@@ -539,6 +539,7 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
         customItemChange={handleCustomItemChange}
         externalCustomModifiedCells={customModifiedCells}
         externalSetCustomModifiedCells={setCustomModifiedCells}
+        pagable={false}
         paginationConfig={{ threshold: 100, buttonCount: 5, pageSizes: [10, 20, 50, 100], defaultPageSize: 100 }}
       />
     </Box>
