@@ -7,17 +7,18 @@ import java.util.UUID;
  * Shared carry-forward support for CPP year-based data.
  *
  * When a GET API finds no data for the requested financial year, this service
- * invokes dbo.CPP_CarryForwardNormsData once per distinct (Site, Vertical)
- * resolved from the supplied CPP plant IDs. The SP copies the previous
- * financial year's CPPNorms / CPPMonthWisePrice / NormsMonthDetail rows and
- * is idempotent — it skips any table that already has target-year data.
+ * invokes the carry-forward stored procedures once per distinct
+ * (Site, Vertical) resolved from the supplied CPP plant IDs. Both SPs copy
+ * the previous financial year's rows and are idempotent — they skip any
+ * (asset, load) / header that already has target-year data.
  */
 public interface CPPCarryForwardService {
 
     /**
-     * Runs the carry-forward stored procedure for every distinct
+     * Runs dbo.CPP_CarryForwardNormsData for every distinct
      * (Site_FK_Id, Vertical_FK_Id) pair found on the given CPP plant IDs
-     * (Plants rows with SourceName IS NULL).
+     * (Plants rows with SourceName IS NULL). Copies CPPNorms /
+     * CPPMonthWisePrice / NormsMonthDetail.
      *
      * @param cppPlantIds CPP plant IDs (Plants.Id where SourceName IS NULL)
      * @param aopYear     target financial year, e.g. "2026-27"
@@ -27,4 +28,20 @@ public interface CPPCarryForwardService {
      *         empty result).
      */
     boolean ensureYearData(List<UUID> cppPlantIds, String aopYear);
+
+    /**
+     * Runs dbo.CPP_CarryForwardHeatRateData once for the given site/vertical.
+     * Copies CPP_GTHeatRate / CPP_STGHeatRate / CPP_HRSGHeatRate /
+     * CPP_AUXBoilerHeatRate / CPP_CCPPHeatRate for every CPP plant under
+     * that site/vertical. Idempotent per (asset, load) — existing
+     * target-year rows are skipped.
+     *
+     * @param siteId      site ID (Plants.Site_FK_Id of the CPP plant)
+     * @param verticalId  vertical ID (Plants.Vertical_FK_Id of the CPP plant)
+     * @param aopYear     target financial year, e.g. "2026-27"
+     * @return true when the SP executed successfully; false on failure or
+     *         invalid input (callers should then return the original
+     *         empty result).
+     */
+    boolean ensureHeatRateYearData(UUID siteId, UUID verticalId, String aopYear);
 }
