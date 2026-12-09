@@ -246,4 +246,12 @@ Optional<NormAttributeTransactions> findByNormParameterFKIdAndAOPMonthAndAuditYe
             String auditYear
     );
 
+	@Query(value = "SELECT * FROM NormAttributeTransactions " +
+	"WHERE NormParameter_FK_Id = :normParameterFKId " +
+	"AND AuditYear = :auditYear", nativeQuery = true)
+List<NormAttributeTransactions> findByNormParameterFKIdAndAuditYearAnyMonth(
+ @Param("normParameterFKId") UUID normParameterFKId,
+ @Param("auditYear") String auditYear
+);
+
 }
