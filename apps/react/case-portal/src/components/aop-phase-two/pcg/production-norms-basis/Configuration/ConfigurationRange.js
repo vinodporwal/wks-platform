@@ -366,11 +366,16 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
       let formattedData = res.map((item, index) => {
         const config = parseConfig(item.config)
         const mappingKeys = config?.valueMapping ? Object.keys(config.valueMapping) : []
-        const type = item.dataType || (mappingKeys.length ? 'dropdown' : undefined)
+        const type = item.dataType || item.type || (mappingKeys.length ? 'dropdown' : undefined)
+        const isTargetDropdown = ['dropdown', 'select'].includes(String(type || '').toLowerCase())
+        const nonEditableFields = isTargetDropdown
+          ? Array.from(new Set([...(item.nonEditableFields || []), 'range']))
+          : item.nonEditableFields
 
         return {
           ...item,
           config, type,
+          nonEditableFields,
           options: item.options?.length ? item.options : mappingKeys,
           remarks: item.remarks || '',
           id: item.id || index + 1,
