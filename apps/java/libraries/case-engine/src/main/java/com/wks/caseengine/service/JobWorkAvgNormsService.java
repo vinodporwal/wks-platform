@@ -15,4 +15,6 @@ public interface JobWorkAvgNormsService {
     byte[] exportJobWorkAvgNormsExcel(UUID plantId, String aopYear);
     byte[] exportJobWorkAvgNormsExcel(UUID plantId, String aopYear, boolean isAfterSave, List<JobWorkAvgNormsDTO> list);
     AOPMessageVM importJobWorkAvgNormsExcel(UUID plantId, String aopYear, MultipartFile file);
+    byte[] exportJobWorkAvgNormsWithRemarksExcel(UUID plantId, String aopYear, boolean isAfterSave, List<JobWorkAvgNormsDTO> list);
+    AOPMessageVM importJobWorkAvgNormsWithRemarksExcel(UUID plantId, String aopYear, MultipartFile file);
 }

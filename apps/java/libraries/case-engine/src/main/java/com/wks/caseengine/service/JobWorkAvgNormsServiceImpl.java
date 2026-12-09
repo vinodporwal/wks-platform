@@ -178,6 +178,13 @@ public class JobWorkAvgNormsServiceImpl implements JobWorkAvgNormsService {
 
     @Override
     public byte[] exportJobWorkAvgNormsExcel(UUID plantId, String aopYear, boolean isAfterSave, List<JobWorkAvgNormsDTO> dtoList) {
+
+        boolean isJobWorkAvgWithRemarks = isJobWorkAvgWithRemarks(plantId);
+
+        if(isJobWorkAvgWithRemarks) { 
+            return exportJobWorkAvgNormsWithRemarksExcel(plantId, aopYear, isAfterSave, dtoList);
+        }
+
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Job Work Avg Norms");
 
@@ -326,6 +333,13 @@ public class JobWorkAvgNormsServiceImpl implements JobWorkAvgNormsService {
     @Override
     @Transactional
     public AOPMessageVM importJobWorkAvgNormsExcel(UUID plantId, String aopYear, MultipartFile file) {
+
+        boolean isJobWorkAvgWithRemarks = isJobWorkAvgWithRemarks(plantId);
+
+        if(isJobWorkAvgWithRemarks) { 
+            return importJobWorkAvgNormsWithRemarksExcel(plantId, aopYear, file);
+        }
+
         if (file == null || file.isEmpty()) {
             return AOPMessageVM.builder()
                 .code(400)
@@ -552,6 +566,369 @@ public class JobWorkAvgNormsServiceImpl implements JobWorkAvgNormsService {
         }
     }
 
+    @Override
+    public byte[] exportJobWorkAvgNormsWithRemarksExcel(UUID plantId, String aopYear, boolean isAfterSave, List<JobWorkAvgNormsDTO> dtoList) {
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("Job Work Avg Norms");
+
+            Font headerFont = workbook.createFont();
+            headerFont.setBold(true);
+            headerFont.setColor(IndexedColors.BLACK.getIndex());
+
+            CellStyle headerStyle = workbook.createCellStyle();
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            headerStyle.setBorderTop(BorderStyle.THIN);
+            headerStyle.setBorderBottom(BorderStyle.THIN);
+            headerStyle.setBorderLeft(BorderStyle.THIN);
+            headerStyle.setBorderRight(BorderStyle.THIN);
+
+            CellStyle greyLockedStyle = workbook.createCellStyle();
+            greyLockedStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            greyLockedStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            greyLockedStyle.setLocked(true);
+            greyLockedStyle.setBorderTop(BorderStyle.THIN);
+            greyLockedStyle.setBorderBottom(BorderStyle.THIN);
+            greyLockedStyle.setBorderLeft(BorderStyle.THIN);
+            greyLockedStyle.setBorderRight(BorderStyle.THIN);
+
+            CellStyle whiteEditableStyle = workbook.createCellStyle();
+            whiteEditableStyle.setFillForegroundColor(IndexedColors.WHITE.getIndex());
+            whiteEditableStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            whiteEditableStyle.setLocked(false);
+            whiteEditableStyle.setAlignment(HorizontalAlignment.RIGHT);
+            whiteEditableStyle.setBorderTop(BorderStyle.THIN);
+            whiteEditableStyle.setBorderBottom(BorderStyle.THIN);
+            whiteEditableStyle.setBorderLeft(BorderStyle.THIN);
+            whiteEditableStyle.setBorderRight(BorderStyle.THIN);
+
+            // Remarks: editable text cell (left aligned)
+            CellStyle remarksEditableStyle = workbook.createCellStyle();
+            remarksEditableStyle.setFillForegroundColor(IndexedColors.WHITE.getIndex());
+            remarksEditableStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            remarksEditableStyle.setLocked(false);
+            remarksEditableStyle.setAlignment(HorizontalAlignment.LEFT);
+            remarksEditableStyle.setBorderTop(BorderStyle.THIN);
+            remarksEditableStyle.setBorderBottom(BorderStyle.THIN);
+            remarksEditableStyle.setBorderLeft(BorderStyle.THIN);
+            remarksEditableStyle.setBorderRight(BorderStyle.THIN);
+
+            List<String> headerNames = new ArrayList<>(Arrays.asList(
+                "Unit",
+                "SAP MAT Code",
+                "Cat-Chem Material Description",
+                "UOM",
+                "JW Avg Norms",
+                "Material Group",
+                "Group Name",
+                "Remarks"
+            ));
+
+            if (isAfterSave) {
+                headerNames.add("Status");
+                headerNames.add("Error Description");
+            }
+
+            Row headerRow = sheet.createRow(0);
+            for (int i = 0; i < headerNames.size(); i++) {
+                Cell cell = headerRow.createCell(i);
+                cell.setCellValue(headerNames.get(i));
+                cell.setCellStyle(headerStyle);
+            }
+
+            if (!isAfterSave || dtoList == null) {
+                AOPMessageVM response = getJobWorkAvgNormsData(plantId, aopYear);
+                @SuppressWarnings("unchecked")
+                List<JobWorkAvgNormsDTO> list = (List<JobWorkAvgNormsDTO>) response.getData();
+                dtoList = list;
+            }
+
+            int rowIdx = 1;
+            if (dtoList != null) {
+                for (JobWorkAvgNormsDTO dto : dtoList) {
+                    Row row = sheet.createRow(rowIdx++);
+
+                    Cell c0 = row.createCell(0);
+                    c0.setCellValue(dto.getPlantName() != null ? dto.getPlantName() : "");
+                    c0.setCellStyle(greyLockedStyle);
+
+                    Cell c1 = row.createCell(1);
+                    c1.setCellValue(dto.getSapMatCode() != null ? dto.getSapMatCode() : "");
+                    c1.setCellStyle(greyLockedStyle);
+
+                    Cell c2 = row.createCell(2);
+                    c2.setCellValue(dto.getMaterialDisplayName() != null ? dto.getMaterialDisplayName() : (dto.getMaterialName() != null ? dto.getMaterialName() : ""));
+                    c2.setCellStyle(greyLockedStyle);
+
+                    Cell c3 = row.createCell(3);
+                    c3.setCellValue(dto.getUom() != null ? dto.getUom() : "");
+                    c3.setCellStyle(greyLockedStyle);
+
+                    Cell c4 = row.createCell(4);
+                    if (dto.getValue() != null) {
+                        c4.setCellValue(dto.getValue());
+                    } else {
+                        c4.setCellValue("");
+                    }
+                    c4.setCellStyle(whiteEditableStyle);
+
+                    boolean hasGroup = dto.getGroupFkId() != null || (dto.getGroupDisplayName() != null && !dto.getGroupDisplayName().trim().isEmpty());
+                    Cell c5 = row.createCell(5);
+                    c5.setCellValue(hasGroup ? "YES" : "NO");
+                    c5.setCellStyle(greyLockedStyle);
+
+                    Cell c6 = row.createCell(6);
+                    c6.setCellValue(dto.getGroupDisplayName() != null ? dto.getGroupDisplayName() : "");
+                    c6.setCellStyle(greyLockedStyle);
+
+                    // 7: Remarks (White & Editable)
+                    Cell c7 = row.createCell(7);
+                    c7.setCellValue(dto.getRemarks() != null ? dto.getRemarks() : "");
+                    c7.setCellStyle(remarksEditableStyle);
+
+                    if (isAfterSave) {
+                        Cell c8 = row.createCell(8);
+                        String statusStr = dto.getSaveStatus() != null ? dto.getSaveStatus() : (dto.getStatus() != null ? dto.getStatus() : "");
+                        c8.setCellValue(statusStr);
+                        c8.setCellStyle(greyLockedStyle);
+
+                        Cell c9 = row.createCell(9);
+                        String errStr = dto.getErrDescription() != null ? dto.getErrDescription() : (dto.getErrorDescription() != null ? dto.getErrorDescription() : "");
+                        c9.setCellValue(errStr);
+                        c9.setCellStyle(greyLockedStyle);
+                    }
+                }
+            }
+
+            for (int i = 0; i < headerNames.size(); i++) {
+                sheet.autoSizeColumn(i);
+            }
+
+            if (!isAfterSave) {
+                // Locked cells are read-only; JW Avg Norms and Remarks remain editable
+                sheet.protectSheet("");
+            }
+
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to export Job Work Avg Norms excel with remarks: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM importJobWorkAvgNormsWithRemarksExcel(UUID plantId, String aopYear, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return AOPMessageVM.builder()
+                .code(400)
+                .message("Please select an Excel file to import.")
+                .build();
+        }
+
+        try (InputStream is = file.getInputStream(); Workbook workbook = WorkbookFactory.create(is)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null || sheet.getPhysicalNumberOfRows() == 0) {
+                return AOPMessageVM.builder()
+                    .code(400)
+                    .message("The Excel file has no sheets or rows.")
+                    .build();
+            }
+
+            AOPMessageVM response = getJobWorkAvgNormsData(plantId, aopYear);
+            @SuppressWarnings("unchecked")
+            List<JobWorkAvgNormsDTO> existingList = (List<JobWorkAvgNormsDTO>) response.getData();
+
+            Map<String, JobWorkAvgNormsDTO> matCodeMap = new HashMap<>();
+            if (existingList != null) {
+                for (JobWorkAvgNormsDTO dto : existingList) {
+                    if (dto.getSapMatCode() != null) {
+                        matCodeMap.put(dto.getSapMatCode().trim().toLowerCase(), dto);
+                    }
+                }
+            }
+
+            List<JobWorkAvgNormsDTO> importedList = new ArrayList<>();
+            List<JobWorkAvgNormsDTO> toSaveList = new ArrayList<>();
+            List<JobWorkAvgNormsDTO> failedList = new ArrayList<>();
+
+            int unitCol = 0;
+            int sapMatCol = 1;
+            int descCol = 2;
+            int uomCol = 3;
+            int valCol = 4;
+            int matGroupCol = 5;
+            int groupNameCol = 6;
+            int remarksCol = 7;
+
+            Row headerRow = sheet.getRow(0);
+            if (headerRow != null) {
+                int totalCols = headerRow.getLastCellNum();
+                for (int c = 0; c < totalCols; c++) {
+                    String h = getCellValueAsString(headerRow.getCell(c));
+                    if (h != null) {
+                        String hClean = h.trim().toLowerCase();
+                        if (hClean.contains("sap") && hClean.contains("mat")) {
+                            sapMatCol = c;
+                        } else if (hClean.contains("cat-chem") || hClean.contains("description")) {
+                            descCol = c;
+                        } else if (hClean.equals("uom")) {
+                            uomCol = c;
+                        } else if (hClean.contains("jw") || (hClean.contains("avg") && hClean.contains("norm"))) {
+                            valCol = c;
+                        } else if (hClean.contains("material group")) {
+                            matGroupCol = c;
+                        } else if (hClean.contains("group name")) {
+                            groupNameCol = c;
+                        } else if (hClean.contains("remark")) {
+                            remarksCol = c;
+                        } else if (hClean.equals("unit")) {
+                            unitCol = c;
+                        }
+                    }
+                }
+            }
+
+            int lastRow = sheet.getLastRowNum();
+            for (int r = 1; r <= lastRow; r++) {
+                Row row = sheet.getRow(r);
+                if (row == null) continue;
+
+                String plantName = getCellValueAsString(row.getCell(unitCol));
+                String sapMatCode = getCellValueAsString(row.getCell(sapMatCol));
+                String matDescription = getCellValueAsString(row.getCell(descCol));
+                String uom = getCellValueAsString(row.getCell(uomCol));
+                String groupName = getCellValueAsString(row.getCell(groupNameCol));
+                String remarks = getCellValueAsString(row.getCell(remarksCol));
+                if (remarks != null && remarks.trim().isEmpty()) {
+                    remarks = null;
+                }
+
+                Cell valCell = row.getCell(valCol);
+                String valStr = getCellValueAsString(valCell);
+                if ((sapMatCode == null || sapMatCode.trim().isEmpty())
+                        && (matDescription == null || matDescription.trim().isEmpty())
+                        && (valStr == null || valStr.trim().isEmpty())
+                        && remarks == null) {
+                    continue;
+                }
+
+                JobWorkAvgNormsDTO dto = new JobWorkAvgNormsDTO();
+                dto.setPlantName(plantName);
+                dto.setSapMatCode(sapMatCode);
+                dto.setMaterialDisplayName(matDescription);
+                dto.setUom(uom);
+                dto.setGroupDisplayName(groupName);
+                dto.setRemarks(remarks);
+                dto.setAopYear(aopYear);
+
+                JobWorkAvgNormsDTO matchDto = sapMatCode != null ? matCodeMap.get(sapMatCode.trim().toLowerCase()) : null;
+
+                if (matchDto == null) {
+                    dto.setSaveStatus("Failed");
+                    dto.setStatus("Failed");
+                    dto.setErrDescription("SAP MAT Code '" + (sapMatCode != null ? sapMatCode : "") + "' not found in master data for plant.");
+                    dto.setErrorDescription(dto.getErrDescription());
+                    failedList.add(dto);
+                    importedList.add(dto);
+                    continue;
+                }
+
+                dto.setMaterialId(matchDto.getMaterialId());
+                dto.setPlantId(matchDto.getPlantId());
+                dto.setPlantName(matchDto.getPlantName());
+                dto.setGroupFkId(matchDto.getGroupFkId());
+                dto.setGroupDisplayName(matchDto.getGroupDisplayName());
+                dto.setMaterialDisplayName(matchDto.getMaterialDisplayName());
+                if (dto.getUom() == null || dto.getUom().trim().isEmpty()) {
+                    dto.setUom(matchDto.getUom());
+                }
+
+                Double value = null;
+                String errorMsg = null;
+
+                if (valCell != null && valCell.getCellType() != CellType.BLANK) {
+                    if (valCell.getCellType() == CellType.NUMERIC) {
+                        value = valCell.getNumericCellValue();
+                    } else if (valCell.getCellType() == CellType.STRING) {
+                        String str = valCell.getStringCellValue().trim();
+                        if (!str.isEmpty()) {
+                            try {
+                                value = Double.parseDouble(str);
+                            } catch (NumberFormatException nfe) {
+                                errorMsg = "Invalid number format for JW Avg Norms: '" + str + "'";
+                            }
+                        }
+                    } else if (valCell.getCellType() == CellType.FORMULA) {
+                        try {
+                            value = valCell.getNumericCellValue();
+                        } catch (Exception e) {
+                            try {
+                                value = Double.parseDouble(valCell.getStringCellValue().trim());
+                            } catch (Exception ex) {
+                                errorMsg = "Invalid formula value for JW Avg Norms.";
+                            }
+                        }
+                    } else {
+                        errorMsg = "Invalid cell data format for JW Avg Norms.";
+                    }
+                    if (errorMsg == null && value != null && value < 0) {
+                        errorMsg = "JW Avg Norms value cannot be negative.";
+                    }
+                }
+
+                dto.setValue(value);
+
+                if (errorMsg != null) {
+                    dto.setSaveStatus("Failed");
+                    dto.setStatus("Failed");
+                    dto.setErrDescription(errorMsg);
+                    dto.setErrorDescription(errorMsg);
+                    failedList.add(dto);
+                } else {
+                    dto.setSaveStatus("Success");
+                    dto.setStatus("Success");
+                    toSaveList.add(dto);
+                }
+
+                importedList.add(dto);
+            }
+
+            if (importedList.isEmpty()) {
+                return AOPMessageVM.builder()
+                    .code(400)
+                    .message("No records found in Excel file.")
+                    .build();
+            }
+
+            AOPMessageVM aopMessageVM = new AOPMessageVM();
+
+            if (!failedList.isEmpty()) {
+                if (!toSaveList.isEmpty()) {
+                    saveJobWorkAvgNormsData(toSaveList);
+                }
+
+                byte[] fileByteArray = exportJobWorkAvgNormsWithRemarksExcel(plantId, aopYear, true, importedList);
+                String base64File = Base64.getEncoder().encodeToString(fileByteArray);
+
+                aopMessageVM.setData(base64File);
+                aopMessageVM.setCode(400);
+                aopMessageVM.setMessage("Import failed with " + failedList.size() + " validation errors. Please check the downloaded error file.");
+            } else {
+                saveJobWorkAvgNormsData(toSaveList);
+                aopMessageVM.setCode(200);
+                aopMessageVM.setMessage("Successfully imported " + toSaveList.size() + " Job Work Avg Norms records.");
+            }
+
+            return aopMessageVM;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to import Job Work Avg Norms excel with remarks: " + e.getMessage(), e);
+        }
+    }
+
     private String getCellValueAsString(Cell cell) {
         if (cell == null) return null;
         if (cell.getCellType() == CellType.STRING) {
@@ -574,4 +951,16 @@ public class JobWorkAvgNormsServiceImpl implements JobWorkAvgNormsService {
         }
         return null;
     }
-}
+
+    private boolean isJobWorkAvgWithRemarks(UUID plantId) { 
+        Plants plants = plantsRepository.findById(plantId).get();
+        String verticalName = verticalRepository.findById(plants.getVerticalFKId()).get().getName();
+        String siteName = siteRepository.findById(plants.getSiteFkId()).get().getName();
+
+        boolean vgoht = verticalName.equalsIgnoreCase("VGOHT");
+
+        return vgoht;
+    }
+
+ }
+
