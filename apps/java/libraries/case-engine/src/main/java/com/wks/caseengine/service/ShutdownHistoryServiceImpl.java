@@ -1927,12 +1927,19 @@ public class ShutdownHistoryServiceImpl implements ShutdownHistoryService{
 			if (value.isEmpty()) continue;
 			try {
 				if ("StartDate".equalsIgnoreCase(name)) {
+					// if condition to use first StartDate in case of duplicate StartDate
+					if(configStartDate == null) {
 					configStartDate = LocalDate.parse(value, configFmt);
+					}
 				} else if ("EndDate".equalsIgnoreCase(name)) {
-					configEndDate = LocalDate.parse(value, configFmt);
+					// if condition to use first EndDate in case of duplicate EndDate
+					if(configEndDate == null) {
+						configEndDate = LocalDate.parse(value, configFmt);
+					}
 				}
 			} catch (Exception ignored) {}
 		}
+
 
 		if (configStartDate == null || configEndDate == null) {
 			dto.setSaveStatus("Failed");
@@ -1967,7 +1974,10 @@ public class ShutdownHistoryServiceImpl implements ShutdownHistoryService{
 		boolean maintEndDateTimeChanged   = !Objects.equals(
 				sldToLocalDate(existing.getMaintEndDateTime()),   sldToLocalDate(incoming.getMaintEndDateTime()));
 		boolean durationChanged           = !Objects.equals(existing.getDurationInMins(), incoming.getDurationInMins());
-		boolean maintForMonthChanged      = !Objects.equals(existing.getMaintForMonth(),  incoming.getMaintForMonth());
+		boolean maintForMonthChanged = false;
+		if(incoming.getMaintForMonth() != null) {
+		   maintForMonthChanged      = !Objects.equals(existing.getMaintForMonth(),  incoming.getMaintForMonth());
+		}
 		boolean rateChanged               = !Objects.equals(existing.getRate(),           incoming.getRate());
 
 		boolean anyBusinessFieldChanged = descriptionChanged || maintStartDateTimeChanged || maintEndDateTimeChanged
