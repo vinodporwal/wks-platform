@@ -7,8 +7,10 @@ import com.wks.caseengine.cpp.dto.SRMappingDTO;
 import com.wks.caseengine.cpp.dto.UtilityPlantProjection;
 import com.wks.caseengine.cpp.entity.CPPImportPower;
 import com.wks.caseengine.cpp.entity.CPPPowerSourceOperationHours;
+import com.wks.caseengine.cpp.entity.CPPProcessUnitAllocation;
 import com.wks.caseengine.cpp.repository.CPPImportPowerRepository;
 import com.wks.caseengine.cpp.repository.CPPPowerSourceOperationHoursRepository;
+import com.wks.caseengine.cpp.repository.CPPProcessUnitAllocationRepository;
 import com.wks.caseengine.cpp.service.CPPImportPowerService;
 import com.wks.caseengine.cpp.service.CPPSRMappingService;
 import com.wks.caseengine.dto.AddImportPowerSourceRequestDTO;
@@ -67,6 +69,9 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
 
     @Autowired
     private CPPSRMappingService cppSRMappingService;
+
+    @Autowired
+    private CPPProcessUnitAllocationRepository processUnitAllocationRepository;
 
     /** SAP material code identifying the 'Power_dis' utility norm on a Utility plant. */
     private static final String POWER_DIS_SAP_CODE = "310027910";
@@ -184,8 +189,10 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
         dto.setUtilityPlantName(projection.getUtilityPlantName());
         dto.setUtilityCostCenterId(projection.getUtilityCostCenterId());
         dto.setUtilityCostCenterName(projection.getUtilityCostCenterName());
+        dto.setUtilityCostCenterCode(projection.getUtilityCostCenterCode());
         dto.setMaterialCostCenterId(projection.getMaterialCostCenterId());
         dto.setMaterialCostCenterName(projection.getMaterialCostCenterName());
+        dto.setMaterialCostCenterCode(projection.getMaterialCostCenterCode());
 
         return dto;
     }
@@ -232,7 +239,13 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
      * are skipped so hidden sources are not resurrected.
      */
     private void carryForwardImportedPowerPlans(List<UUID> plantIds, String previousYear, String aopYear) {
-        List<CPPImportPower> prevRecords = repository.findByCppPlantFkIdInAndAopYear(plantIds, previousYear);
+        // Skip sources soft-deleted (IsDeleted = 1) in the previous year — a
+        // per-year deletion must not resurrect the source in the new year.
+        List<CPPImportPower> prevRecords = repository
+                .findByCppPlantFkIdInAndAopYear(plantIds, previousYear)
+                .stream()
+                .filter(r -> !Boolean.TRUE.equals(r.getIsDeleted()))
+                .collect(Collectors.toList());
         if (prevRecords.isEmpty()) {
             logger.info("[GET Service] No previous-year records found in {} for plantIds: {}", previousYear, plantIds);
             return;
@@ -294,6 +307,11 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                 String key = src.getCppPlantFkId() + "|" + src.getNormParameterFkId();
                 CPPImportPower existing = existingByKey.get(key);
                 if (existing != null) {
+                    // A soft-deleted row for this year acts as a tombstone —
+                    // it blocks carry-forward resurrection and needs no op-hours.
+                    if (Boolean.TRUE.equals(existing.getIsDeleted())) {
+                        continue;
+                    }
                     // Same source + year already exists — don't duplicate the plan row,
                     // only backfill op-hours if the target year is missing them
                     if (existingOpHourTargets.add(existing.getId())) {
@@ -392,6 +410,7 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                 .collect(Collectors.toSet());
 
         List<CPPImportPower> uncovered = targetSources.stream()
+                .filter(s -> !Boolean.TRUE.equals(s.getIsDeleted()))
                 .filter(s -> !covered.contains(s.getId()))
                 .collect(Collectors.toList());
         if (uncovered.isEmpty()) return;
@@ -845,7 +864,9 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
         createCell(headerRow, col++, "Procurement Plant", headerStyle);
         createCell(headerRow, col++, "Plant Name", headerStyle);
         createCell(headerRow, col++, "Utility", headerStyle);
+        createCell(headerRow, col++, "Utility Cost Center", headerStyle);
         createCell(headerRow, col++, "Material", headerStyle);
+        createCell(headerRow, col++, "Material Cost Center", headerStyle);
         createCell(headerRow, col++, "UOM", headerStyle);
 
         String[] months = {"Apr-" + startYearSuffix, "May-" + startYearSuffix, "Jun-" + startYearSuffix, "Jul-" + startYearSuffix,
@@ -880,7 +901,9 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
             createCell(row, col++, dto.getProcurementPlant(), dataStyle);
             createCell(row, col++, dto.getPlantName(), dataStyle);
             createCell(row, col++, formatCodeName(dto.getUtilityCode(), dto.getUtilityName()), dataStyle);
+            createCell(row, col++, formatCodeName(dto.getUtilityCostCenterCode(), dto.getUtilityCostCenterName()), dataStyle);
             createCell(row, col++, formatCodeName(dto.getMaterialCode(), dto.getMaterialName()), dataStyle);
+            createCell(row, col++, formatCodeName(dto.getMaterialCostCenterCode(), dto.getMaterialCostCenterName()), dataStyle);
             createCell(row, col++, dto.getUom(), dataStyle);
 
             setNumericCell(row, col++, dto.getApr() != null ? dto.getApr().doubleValue() : null, dataStyle);
@@ -940,25 +963,27 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
             // col 0  = Procurement Plant
             // col 1  = Plant Name
             // col 2  = Utility
-            // col 3  = Material
-            // col 4  = UOM
-            // col 5  = Apr
-            // col 6  = May
-            // col 7  = Jun
-            // col 8  = Jul
-            // col 9  = Aug
-            // col 10 = Sep
-            // col 11 = Oct
-            // col 12 = Nov
-            // col 13 = Dec
-            // col 14 = Jan
-            // col 15 = Feb
-            // col 16 = Mar
-            // col 17 = Remarks
-            // col 18 = id (hidden)
-            // col 19 = importPlantFkId (hidden)
-            // col 20 = cppPlantFkId (hidden)
-            // col 21 = normParameterFkId (hidden)
+            // col 3  = Utility Cost Center
+            // col 4  = Material
+            // col 5  = Material Cost Center
+            // col 6  = UOM
+            // col 7  = Apr
+            // col 8  = May
+            // col 9  = Jun
+            // col 10 = Jul
+            // col 11 = Aug
+            // col 12 = Sep
+            // col 13 = Oct
+            // col 14 = Nov
+            // col 15 = Dec
+            // col 16 = Jan
+            // col 17 = Feb
+            // col 18 = Mar
+            // col 19 = Remarks
+            // col 20 = id (hidden)
+            // col 21 = importPlantFkId (hidden)
+            // col 22 = cppPlantFkId (hidden)
+            // col 23 = normParameterFkId (hidden)
 
             for (int i = 1; i <= sheet.getLastRowNum(); i++) {
                 Row row = sheet.getRow(i);
@@ -982,25 +1007,27 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                 dto.setProcurementPlant(getCellValue(row, 0));
                 dto.setPlantName(getCellValue(row, 1));
                 dto.setUtilityName(getCellValue(row, 2));
-                dto.setMaterialName(getCellValue(row, 3));
-                dto.setUom(getCellValue(row, 4));
+                dto.setUtilityCostCenterName(getCellValue(row, 3));
+                dto.setMaterialName(getCellValue(row, 4));
+                dto.setMaterialCostCenterName(getCellValue(row, 5));
+                dto.setUom(getCellValue(row, 6));
 
-                dto.setApr(getCellBigDecimalValue(row, 5));
-                dto.setMay(getCellBigDecimalValue(row, 6));
-                dto.setJun(getCellBigDecimalValue(row, 7));
-                dto.setJul(getCellBigDecimalValue(row, 8));
-                dto.setAug(getCellBigDecimalValue(row, 9));
-                dto.setSep(getCellBigDecimalValue(row, 10));
-                dto.setOct(getCellBigDecimalValue(row, 11));
-                dto.setNov(getCellBigDecimalValue(row, 12));
-                dto.setDec(getCellBigDecimalValue(row, 13));
-                dto.setJan(getCellBigDecimalValue(row, 14));
-                dto.setFeb(getCellBigDecimalValue(row, 15));
-                dto.setMar(getCellBigDecimalValue(row, 16));
+                dto.setApr(getCellBigDecimalValue(row, 7));
+                dto.setMay(getCellBigDecimalValue(row, 8));
+                dto.setJun(getCellBigDecimalValue(row, 9));
+                dto.setJul(getCellBigDecimalValue(row, 10));
+                dto.setAug(getCellBigDecimalValue(row, 11));
+                dto.setSep(getCellBigDecimalValue(row, 12));
+                dto.setOct(getCellBigDecimalValue(row, 13));
+                dto.setNov(getCellBigDecimalValue(row, 14));
+                dto.setDec(getCellBigDecimalValue(row, 15));
+                dto.setJan(getCellBigDecimalValue(row, 16));
+                dto.setFeb(getCellBigDecimalValue(row, 17));
+                dto.setMar(getCellBigDecimalValue(row, 18));
 
-                dto.setRemarks(getCellValue(row, 17));
+                dto.setRemarks(getCellValue(row, 19));
 
-                String idStr = getCellValue(row, 18);
+                String idStr = getCellValue(row, 20);
                 if (idStr != null && !idStr.trim().isEmpty()) {
                     try {
                         dto.setId(UUID.fromString(idStr));
@@ -1009,7 +1036,7 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                     }
                 }
 
-                String importPlantFkIdStr = getCellValue(row, 19);
+                String importPlantFkIdStr = getCellValue(row, 21);
                 if (importPlantFkIdStr != null && !importPlantFkIdStr.trim().isEmpty()) {
                     try {
                         dto.setImportPlantFkId(UUID.fromString(importPlantFkIdStr));
@@ -1018,7 +1045,7 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                     }
                 }
 
-                String cppPlantFkIdStr = getCellValue(row, 20);
+                String cppPlantFkIdStr = getCellValue(row, 22);
                 if (cppPlantFkIdStr != null && !cppPlantFkIdStr.trim().isEmpty()) {
                     try {
                         dto.setCppPlantFkId(UUID.fromString(cppPlantFkIdStr));
@@ -1027,7 +1054,7 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                     }
                 }
 
-                String normParameterFkIdStr = getCellValue(row, 21);
+                String normParameterFkIdStr = getCellValue(row, 23);
                 if (normParameterFkIdStr != null && !normParameterFkIdStr.trim().isEmpty()) {
                     try {
                         dto.setNormParameterFkId(UUID.fromString(normParameterFkIdStr));
@@ -1123,7 +1150,8 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
             CellStyle errorStyle = createErrorCellStyle(workbook);
 
             Row headerRow = sheet.createRow(0);
-            String[] headers = {"Procurement Plant", "Plant Name", "Utility", "Material", "UOM",
+            String[] headers = {"Procurement Plant", "Plant Name", "Utility", "Utility Cost Center",
+                    "Material", "Material Cost Center", "UOM",
                     "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar",
                     "Remarks", "id", "importPlantFkId", "cppPlantFkId", "normParameterFkId", "Status", "Comment"};
 
@@ -1142,38 +1170,40 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                 createCell(row, 0, dto.getProcurementPlant(), dataStyle);
                 createCell(row, 1, dto.getPlantName(), dataStyle);
                 createCell(row, 2, formatCodeName(dto.getUtilityCode(), dto.getUtilityName()), dataStyle);
-                createCell(row, 3, formatCodeName(dto.getMaterialCode(), dto.getMaterialName()), dataStyle);
-                createCell(row, 4, dto.getUom(), dataStyle);
+                createCell(row, 3, formatCodeName(dto.getUtilityCostCenterCode(), dto.getUtilityCostCenterName()), dataStyle);
+                createCell(row, 4, formatCodeName(dto.getMaterialCode(), dto.getMaterialName()), dataStyle);
+                createCell(row, 5, formatCodeName(dto.getMaterialCostCenterCode(), dto.getMaterialCostCenterName()), dataStyle);
+                createCell(row, 6, dto.getUom(), dataStyle);
 
-                setNumericCell(row, 5, dto.getApr() != null ? dto.getApr().doubleValue() : null, dataStyle);
-                setNumericCell(row, 6, dto.getMay() != null ? dto.getMay().doubleValue() : null, dataStyle);
-                setNumericCell(row, 7, dto.getJun() != null ? dto.getJun().doubleValue() : null, dataStyle);
-                setNumericCell(row, 8, dto.getJul() != null ? dto.getJul().doubleValue() : null, dataStyle);
-                setNumericCell(row, 9, dto.getAug() != null ? dto.getAug().doubleValue() : null, dataStyle);
-                setNumericCell(row, 10, dto.getSep() != null ? dto.getSep().doubleValue() : null, dataStyle);
-                setNumericCell(row, 11, dto.getOct() != null ? dto.getOct().doubleValue() : null, dataStyle);
-                setNumericCell(row, 12, dto.getNov() != null ? dto.getNov().doubleValue() : null, dataStyle);
-                setNumericCell(row, 13, dto.getDec() != null ? dto.getDec().doubleValue() : null, dataStyle);
-                setNumericCell(row, 14, dto.getJan() != null ? dto.getJan().doubleValue() : null, dataStyle);
-                setNumericCell(row, 15, dto.getFeb() != null ? dto.getFeb().doubleValue() : null, dataStyle);
-                setNumericCell(row, 16, dto.getMar() != null ? dto.getMar().doubleValue() : null, dataStyle);
+                setNumericCell(row, 7, dto.getApr() != null ? dto.getApr().doubleValue() : null, dataStyle);
+                setNumericCell(row, 8, dto.getMay() != null ? dto.getMay().doubleValue() : null, dataStyle);
+                setNumericCell(row, 9, dto.getJun() != null ? dto.getJun().doubleValue() : null, dataStyle);
+                setNumericCell(row, 10, dto.getJul() != null ? dto.getJul().doubleValue() : null, dataStyle);
+                setNumericCell(row, 11, dto.getAug() != null ? dto.getAug().doubleValue() : null, dataStyle);
+                setNumericCell(row, 12, dto.getSep() != null ? dto.getSep().doubleValue() : null, dataStyle);
+                setNumericCell(row, 13, dto.getOct() != null ? dto.getOct().doubleValue() : null, dataStyle);
+                setNumericCell(row, 14, dto.getNov() != null ? dto.getNov().doubleValue() : null, dataStyle);
+                setNumericCell(row, 15, dto.getDec() != null ? dto.getDec().doubleValue() : null, dataStyle);
+                setNumericCell(row, 16, dto.getJan() != null ? dto.getJan().doubleValue() : null, dataStyle);
+                setNumericCell(row, 17, dto.getFeb() != null ? dto.getFeb().doubleValue() : null, dataStyle);
+                setNumericCell(row, 18, dto.getMar() != null ? dto.getMar().doubleValue() : null, dataStyle);
 
-                createCell(row, 17, dto.getRemarks(), remarksStyle);
-                createCell(row, 18, dto.getId() != null ? dto.getId().toString() : "", dataStyle);
-                createCell(row, 19, dto.getImportPlantFkId() != null ? dto.getImportPlantFkId().toString() : "", dataStyle);
-                createCell(row, 20, dto.getCppPlantFkId() != null ? dto.getCppPlantFkId().toString() : "", dataStyle);
-                createCell(row, 21, dto.getNormParameterFkId() != null ? dto.getNormParameterFkId().toString() : "", dataStyle);
-                createCell(row, 22, "Failed", errorStyle);
-                createCell(row, 23, failureReason, errorStyle);
+                createCell(row, 19, dto.getRemarks(), remarksStyle);
+                createCell(row, 20, dto.getId() != null ? dto.getId().toString() : "", dataStyle);
+                createCell(row, 21, dto.getImportPlantFkId() != null ? dto.getImportPlantFkId().toString() : "", dataStyle);
+                createCell(row, 22, dto.getCppPlantFkId() != null ? dto.getCppPlantFkId().toString() : "", dataStyle);
+                createCell(row, 23, dto.getNormParameterFkId() != null ? dto.getNormParameterFkId().toString() : "", dataStyle);
+                createCell(row, 24, "Failed", errorStyle);
+                createCell(row, 25, failureReason, errorStyle);
             }
 
-            sheet.setColumnHidden(18, true);
-            sheet.setColumnHidden(19, true);
             sheet.setColumnHidden(20, true);
             sheet.setColumnHidden(21, true);
+            sheet.setColumnHidden(22, true);
+            sheet.setColumnHidden(23, true);
 
             for (int i = 0; i < headers.length; i++) {
-                if (i == 17 || i == 23) {
+                if (i == 19 || i == 25) {
                     sheet.setColumnWidth(i, 8000);
                     continue;
                 }
@@ -1420,6 +1450,8 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
             CPPImportPower savedImportPower;
             if (duplicateOpt.isPresent()) {
                 CPPImportPower existing = duplicateOpt.get();
+                // Revive a row soft-deleted for this year (IsDeleted = 1)
+                existing.setIsDeleted(false);
                 existing.setUtilityNormParameterFkId(powerDisNormId);
                 existing.setUtilityCostCenterFkId(request.getUtilityCostCenter());
                 existing.setMaterialCostCenterFkId(request.getMaterialCostCenter());
@@ -1573,8 +1605,14 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
             logger.info("[UPDATE Source] Step 2 done - NormParameters {} updated successfully", saved.getId());
 
             // Re-resolve the Power_dis utility norm from the selected Utility plant
-            // and persist it on the linked CPPImportPower row.
-            CPPImportPower importPower = repository.findByNormParameterFkId(normParameterId);
+            // and persist it on the linked CPPImportPower row. The same norm can
+            // have rows for multiple years — pick the latest non-deleted one.
+            CPPImportPower importPower = repository.findByNormParameterFkId(normParameterId)
+                    .stream()
+                    .filter(r -> !Boolean.TRUE.equals(r.getIsDeleted()))
+                    .max(Comparator.comparing(CPPImportPower::getUpdatedDate,
+                            Comparator.nullsFirst(Comparator.naturalOrder())))
+                    .orElse(null);
             if (importPower != null) {
                 // Resolve Power_dis once — used for both the FK update and the SR mapping DTO
                 NormParameters powerDisNorm = findPowerDisNorm(request.getUtilityPlant()).orElse(null);
@@ -1671,13 +1709,12 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                 return response;
             }
 
-            // Tombstone: mark the norm invisible so the zero-seed and grid
-            // queries (both filter isVisible = 1) treat the source as deleted.
-            // The norm row itself is kept and revived on re-add.
-            norm.setIsVisible(false);
-            normParametersRepository.save(norm);
-            logger.info("[DELETE Source] NormParameters {} marked as not visible", normParameterId);
-
+            // Year-scoped soft delete: CPPImportPower rows for this AOP year are
+            // flagged IsDeleted = 1 (hidden from the grid query and skipped by
+            // carry-forward, but kept as a tombstone so the source is not
+            // resurrected). NormParameters is NOT touched — the same source is
+            // shared across financial years, so hiding it would delete it for
+            // every year. The norm row itself is kept and revived on re-add.
             // Only the CPPImportPower entries (and their children) for this
             // AOP year are removed — all matching rows, since legacy duplicates
             // for the same norm+year may exist.
@@ -1685,15 +1722,35 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                     .findByNormParameterFkIdAndAopYear(normParameterId, aopYear);
             if (!importPowers.isEmpty()) {
                 for (CPPImportPower importPower : importPowers) {
+                    // Clean child rows even for already soft-deleted sources so
+                    // legacy orphans (op-hours / allocations) are removed on retry
                     powerSourceOperationHoursRepository.deleteByAssetFkId(importPower.getId());
                     logger.info("[DELETE Source] CPPPowerSourceOperationHours deleted for PowerSource_FK_Id: {}", importPower.getId());
+
+                    // Fetch and remove process-unit allocation rows for this
+                    // source+year so no orphans remain after the source is deleted
+                    List<CPPProcessUnitAllocation> allocations =
+                            processUnitAllocationRepository.findAllocationsBySourceAndYear(
+                                    importPower.getId(), normParameterId, aopYear);
+                    if (!allocations.isEmpty()) {
+                        processUnitAllocationRepository.deleteAllocationsBySourceAndYear(
+                                importPower.getId(), normParameterId, aopYear);
+                        logger.info("[DELETE Source] Deleted {} CPPProcessUnitAllocation row(s) for PowerSource_FK_Id: {}, aopYear={}",
+                                allocations.size(), importPower.getId(), aopYear);
+                    }
+
+                    if (Boolean.TRUE.equals(importPower.getIsDeleted())) {
+                        continue;
+                    }
 
                     // Mirror the add flow: clear the linked SR mapping entry using the
                     // same deleteSRMapping path as the Sender/Receiver Mapping screen
                     deleteLinkedSrMapping(importPower, normParameterId);
 
-                    repository.delete(importPower);
-                    logger.info("[DELETE Source] CPPImportPower {} deleted for normParameterId={} aopYear={}",
+                    importPower.setIsDeleted(true);
+                    importPower.setUpdatedDate(LocalDateTime.now());
+                    repository.save(importPower);
+                    logger.info("[DELETE Source] CPPImportPower {} soft-deleted for normParameterId={} aopYear={}",
                             importPower.getId(), normParameterId, aopYear);
                 }
             } else {

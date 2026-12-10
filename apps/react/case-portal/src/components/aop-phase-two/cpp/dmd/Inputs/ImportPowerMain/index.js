@@ -5,13 +5,20 @@ import ProcessUnitGrid from './ProcessUnitGrid'
 
 const ImportPower = () => {
   const [importData, setImportData] = useState([])
+  const [allocationRefreshKey, setAllocationRefreshKey] = useState(0)
   return (
     <Box>
       <Stack sx={{ mb: 4 }}>
-        <ImportPowerGrid setImportData={setImportData} />
+        <ImportPowerGrid
+          setImportData={setImportData}
+          onSourceDeleted={() => setAllocationRefreshKey((k) => k + 1)}
+        />
       </Stack>
       <Stack sx={{ mb: 2 }}>
-        <ProcessUnitGrid importData={importData} />
+        <ProcessUnitGrid
+          importData={importData}
+          refreshKey={allocationRefreshKey}
+        />
       </Stack>
     </Box>
   )

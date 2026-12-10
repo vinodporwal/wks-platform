@@ -44,6 +44,8 @@ public interface CPPImportPowerProjection {
     String getUtilityPlantName();
     UUID getUtilityCostCenterId();
     String getUtilityCostCenterName();
+    String getUtilityCostCenterCode();
     UUID getMaterialCostCenterId();
     String getMaterialCostCenterName();
+    String getMaterialCostCenterCode();
 }
