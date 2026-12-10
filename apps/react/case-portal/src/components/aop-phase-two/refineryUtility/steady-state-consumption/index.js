@@ -70,6 +70,43 @@ const THREE_DECIMAL_NORM_TYPESSMD = [
     'Catalyst & Chemicals',
     'Stores & Spares'
 ].map(normalizeKey)
+
+const resolveValueFormat = (dependantAttributeConfig, fallbackDecimals = 5) => {
+  if (dependantAttributeConfig === null || dependantAttributeConfig === undefined) {
+    return fallbackDecimals
+  }
+
+  if (typeof dependantAttributeConfig === 'string') {
+    const trimmed = dependantAttributeConfig.trim()
+    if (!trimmed) return fallbackDecimals
+
+    const match = trimmed.match(/["']?\bValueFormat\b["']?\s*:\s*["']?(\d+)["']?/i)
+    if (match) {
+      const parsed = parseInt(match[1], 10)
+      if (!isNaN(parsed)) return Math.max(0, Math.min(parsed, 20))
+    }
+    return fallbackDecimals
+  }
+
+  if (Array.isArray(dependantAttributeConfig)) {
+    for (const item of dependantAttributeConfig) {
+      const resolved = resolveValueFormat(item, null)
+      if (resolved !== null) return resolved
+    }
+    return fallbackDecimals
+  }
+
+  if (typeof dependantAttributeConfig === 'object') {
+    const rawVal =
+      dependantAttributeConfig.ValueFormat ?? dependantAttributeConfig.valueFormat
+    if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
+      const parsed = Number(rawVal)
+      if (!isNaN(parsed)) return Math.max(0, Math.min(Math.trunc(parsed), 20))
+    }
+  }
+
+  return fallbackDecimals
+}
 const SteadyStateConsumption = () => {  
   const keycloak = useSession()
   const dataGridStore = useSelector((state) => state.dataGridStore)
@@ -217,6 +254,13 @@ const SteadyStateConsumption = () => {
       if (val === null || val === undefined || val === '') return ''
       const num = parseFloat(val)
       if (isNaN(num)) return val
+
+      const dynamicDecimals = resolveValueFormat(
+        row?.dependantAttributeConfig ?? row?.dependentAttributeConfig,
+      )
+      if (dynamicDecimals !== null) {
+        return num.toFixed(dynamicDecimals)
+      }
 
       if (isDtaUnitPlant) {
         return num.toFixed(2)
