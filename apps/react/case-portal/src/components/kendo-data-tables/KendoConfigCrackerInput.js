@@ -172,7 +172,12 @@ const CrackerConfig = () => {
       saveWithRemark: true,
       saveBtn: true,
       allAction: lowerVertName === 'cracker',
-      showCalculate: IS_CRACKER_HMD || IS_CRACKER_C2,
+      showCalculate:
+        IS_CRACKER_HMD ||
+        IS_CRACKER_C2 ||
+        (lowerVertName === 'cracker' &&
+          SITE_NAME === 'VMD' &&
+          currentTabDisplay === 'Recovery'),
       showCalculateVisibility: true,
       modes: modes,
       uploadExcelBtn:
