@@ -204,6 +204,15 @@ const OverallAopConsumptionCoker = () => {
           PLANT_ID,
           AOP_YEAR,
         )
+      const PIGGING_ROW_NAME = 'Pigging (P)/Non-Pigging (NP)'
+      const PIGGING_VALUE_MAP = {
+        4: 'P-4',
+        5: 'P-5',
+        1: 'NP',
+        2: 'P',
+        0: 'NR',
+      }
+
       const data =
         response?.data?.aopConsumptionNormDTOList?.map((item) => {
           const monthFields = [
@@ -221,6 +230,26 @@ const OverallAopConsumptionCoker = () => {
             'march',
           ]
 
+          const isPiggingRow = item?.productName?.trim() === PIGGING_ROW_NAME
+          const transformedItem = { ...item }
+
+          if (isPiggingRow) {
+            monthFields.forEach((field) => {
+              const rawVal = transformedItem[field]
+              if (rawVal !== null && rawVal !== undefined && rawVal !== '') {
+                const numericKey = Number(rawVal)
+                if (
+                  Object.prototype.hasOwnProperty.call(
+                    PIGGING_VALUE_MAP,
+                    numericKey,
+                  )
+                ) {
+                  transformedItem[field] = PIGGING_VALUE_MAP[numericKey]
+                }
+              }
+            })
+          }
+
           const monthValues = monthFields.map((field) => {
             const val = item[field]
             return val !== null && val !== undefined && !isNaN(val)
@@ -232,7 +261,7 @@ const OverallAopConsumptionCoker = () => {
           const avgNorms = sum / 12
 
           return {
-            ...item,
+            ...transformedItem,
             avgNorms,
             isEditable: false,
           }
