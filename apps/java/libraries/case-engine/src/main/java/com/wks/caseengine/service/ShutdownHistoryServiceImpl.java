@@ -1927,12 +1927,19 @@ public class ShutdownHistoryServiceImpl implements ShutdownHistoryService{
 			if (value.isEmpty()) continue;
 			try {
 				if ("StartDate".equalsIgnoreCase(name)) {
+					// if condition to use first StartDate in case of duplicate StartDate
+					if(configStartDate == null) {
 					configStartDate = LocalDate.parse(value, configFmt);
+					}
 				} else if ("EndDate".equalsIgnoreCase(name)) {
-					configEndDate = LocalDate.parse(value, configFmt);
+					// if condition to use first EndDate in case of duplicate EndDate
+					if(configEndDate == null) {
+						configEndDate = LocalDate.parse(value, configFmt);
+					}
 				}
 			} catch (Exception ignored) {}
 		}
+
 
 		if (configStartDate == null || configEndDate == null) {
 			dto.setSaveStatus("Failed");
@@ -1961,20 +1968,23 @@ public class ShutdownHistoryServiceImpl implements ShutdownHistoryService{
 	}
 
 	private void validateSlowdownRemark(SlowdownHistoryConfig existing, SlowdownHistoryConfigDTO incoming) {
-		boolean descriptionChanged        = !Objects.equals(existing.getDescription(),   incoming.getDescription());
+		boolean descriptionChanged        = !Objects.equals(existing.getDescription().trim(),   incoming.getDescription().trim());
 		boolean maintStartDateTimeChanged = !Objects.equals(
 				sldToLocalDate(existing.getMaintStartDateTime()), sldToLocalDate(incoming.getMaintStartDateTime()));
 		boolean maintEndDateTimeChanged   = !Objects.equals(
 				sldToLocalDate(existing.getMaintEndDateTime()),   sldToLocalDate(incoming.getMaintEndDateTime()));
 		boolean durationChanged           = !Objects.equals(existing.getDurationInMins(), incoming.getDurationInMins());
-		boolean maintForMonthChanged      = !Objects.equals(existing.getMaintForMonth(),  incoming.getMaintForMonth());
+		boolean maintForMonthChanged = false;
+		if(incoming.getMaintForMonth() != null) {
+		   maintForMonthChanged      = !Objects.equals(existing.getMaintForMonth(),  incoming.getMaintForMonth());
+		}
 		boolean rateChanged               = !Objects.equals(existing.getRate(),           incoming.getRate());
 
 		boolean anyBusinessFieldChanged = descriptionChanged || maintStartDateTimeChanged || maintEndDateTimeChanged
 				|| durationChanged || maintForMonthChanged || rateChanged;
 
-		String existingRemarks = existing.getRemarks() != null ? existing.getRemarks() : "";
-		String incomingRemarks = incoming.getRemarks()  != null ? incoming.getRemarks()  : "";
+		String existingRemarks = existing.getRemarks() != null ? existing.getRemarks().trim() : "";
+		String incomingRemarks = incoming.getRemarks()  != null ? incoming.getRemarks().trim()  : "";
 		boolean remarkChanged  = !existingRemarks.equals(incomingRemarks);
 
 		if (anyBusinessFieldChanged && !remarkChanged) {
@@ -2287,9 +2297,25 @@ public class ShutdownHistoryServiceImpl implements ShutdownHistoryService{
 				}
 
 				// DurationInMins is derived from MaintStartDateTime and MaintEndDateTime
-				if (startDate != null && endDate != null) {
-					long diffMillis = endDate.getTime() - startDate.getTime();
-					dto.setDurationInMins((int) (diffMillis / (1000 * 60)));
+                // if (startDate != null && endDate != null) {
+                //  long diffMillis = endDate.getTime() - startDate.getTime();
+                //  dto.setDurationInMins((int) (diffMillis / (1000 * 60)));
+                // }
+
+
+				// Col 3 – Duration in "hours:minutes" format (e.g. 18:15) ? minutes
+				if (!durationStr.isEmpty()) {
+					java.util.regex.Matcher m = java.util.regex.Pattern
+							.compile("^(\\d+):([0-5]?\\d)(?::[0-5]?\\d)?$").matcher(durationStr);
+					if (m.matches()) {
+						try {
+							dto.setDurationInMins(Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2)));
+						} catch (NumberFormatException e) {
+							if (err == null) err = "Invalid Duration value (expected hours:minutes): " + durationStr;
+						}
+					} else if (err == null) {
+						err = "Invalid Duration value (expected hours:minutes): " + durationStr;
+					}
 				}
 
 				// Col 4 – Rate

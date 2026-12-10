@@ -1635,19 +1635,27 @@ else if(verticalName.equalsIgnoreCase("AROMATICS") && !(site.getName().equalsIgn
 	public AOPMessageVM saveConfigurationExecution(List<ExecutionDetailDto> executionDetailDtoList) {
 
 		for (ExecutionDetailDto executionDetailDto : executionDetailDtoList) {
+
+			UUID normParameterFKId = executionDetailDto.getNormParameterFKId();
+			String year = executionDetailDto.getAuditYear();
+
+			Optional<NormAttributeTransactions> existingRecord = normAttributeTransactionsRepository
+				.findByNormParameterFKIdAndAuditYearAnyMonth(normParameterFKId, year).stream().findFirst();
+	
 			NormAttributeTransactions normAttributeTransactions = null;
-			if (executionDetailDto.getId() != null) {
-				normAttributeTransactions = normAttributeTransactionsRepository.findById((executionDetailDto.getId()))
-						.get();
+			if (existingRecord.isPresent()) {
+				normAttributeTransactions = existingRecord.get();
+				normAttributeTransactions.setModifiedOn(new Date());
 			} else {
 				normAttributeTransactions = new NormAttributeTransactions();
+				normAttributeTransactions.setCreatedOn(new Date());
+				normAttributeTransactions.setNormParameterFKId(normParameterFKId);
+				normAttributeTransactions.setAuditYear(year);
 			}
 
-			normAttributeTransactions.setNormParameterFKId(executionDetailDto.getNormParameterFKId());
+			
 			normAttributeTransactions.setAttributeValue(executionDetailDto.getApr());
 			normAttributeTransactions.setRemarks(executionDetailDto.getRemarks());
-			normAttributeTransactions.setAopMonth(4);
-			normAttributeTransactions.setAuditYear(executionDetailDto.getAuditYear());
 			normAttributeTransactions.setUserName(Utility.getUserName());
 			normAttributeTransactionsRepository.save(normAttributeTransactions);
 

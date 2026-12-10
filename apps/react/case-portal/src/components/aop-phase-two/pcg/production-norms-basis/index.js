@@ -266,6 +266,7 @@ const ProductionNormsBasisPCG = () => {
         return <ManualEntry />
 
       case 'Target Gasifier Filter':
+      case 'Historical Data Filter':
         return <GasifierOperation />
 
       case 'TGC Online Offline':

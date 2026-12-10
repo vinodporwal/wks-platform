@@ -200,7 +200,7 @@ const ProductionNormsBasisPCG = () => {
     return tab ? tab.displayName : null
   }
 
-  
+
   // Dynamic tab list from API (filtered to exclude 'Report Manual Entry')
   const filteredTabs = tabs
     .map((tabId) => {
@@ -211,7 +211,7 @@ const ProductionNormsBasisPCG = () => {
       if (!tabInfo) return null
 
       const name = tabInfo.displayName
-      
+
       return {
         id: tabId,
         name,
@@ -251,6 +251,7 @@ const ProductionNormsBasisPCG = () => {
         return <ManualEntry />
 
       case 'Target Gasifier Filter':
+      case 'Historical Data Filter':
         return <GasifierOperation />
       default:
         return null
