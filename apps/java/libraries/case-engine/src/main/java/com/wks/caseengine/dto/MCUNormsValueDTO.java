@@ -52,6 +52,7 @@ public class MCUNormsValueDTO {
 	private Double wtAverage;
 	private String sapCode;
 	private Double lastFy;
+	private String dependentAttributeConfig;
     //private String normParameterDisplayName;
 }
 
