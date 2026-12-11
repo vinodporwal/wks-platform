@@ -90,4 +90,12 @@ public class CPPImportPower {
 
     @Column(name = "CPPPlant_FK_ID")
     private UUID cppPlantFkId;
+
+    /**
+     * Per-year soft-delete flag. NormParameters (the source definition) is shared
+     * across financial years, so deletion is tracked here on the year-scoped row
+     * instead of hiding the norm globally.
+     */
+    @Column(name = "IsDeleted")
+    private Boolean isDeleted;
 }

@@ -97,4 +97,9 @@ public class AOPReportController {
 		return aopReportService.getLIMSDataset(plantId, year);
 	}
 
+	@GetMapping(value="/report-norm-comparison-with-grade-mix")
+	public AOPMessageVM getNormComparisonWithGradeMix(@RequestParam String plantId, @RequestParam String year) {
+		return aopReportService.getNormComparisonWithGradeMix(plantId, year);
+	}
+
 }

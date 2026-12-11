@@ -19,9 +19,26 @@ public interface ConsumptionService {
 
 	public ProcessDemandUpdateResponse updateProcessDemand(String financialYear, List<ProcessDemandUpdateRequest> requests);
 
+	/**
+	 * Upsert variant of {@link #updateProcessDemand} that resolves rows by
+	 * the CalculatedProcessDemand UUID (request.id) first, falling back to
+	 * key matching narrowed by cppPlantId/cppPlant. Handles multiple
+	 * sender-plant rows per (processPlantId, cppUtilityId) pair without
+	 * NonUniqueResultException.
+	 */
+	public ProcessDemandUpdateResponse updateProcessDemandV2(String financialYear, List<ProcessDemandUpdateRequest> requests);
+
 	public byte[] exportConsumption(UUID plantId, String financialYear, boolean isAfterSave, List<CalculatedProcessDemandDTO> dtoList);
 
 	public AOPMessageVM importExcel(UUID plantId, String financialYear, MultipartFile file);
+
+	/**
+	 * Runs the site-wise recalculation SP
+	 * {Vertical.Name}_{Site.Name}_GetCalculatedPlantRequirement
+	 * (e.g. CPP_NMD_GetCalculatedPlantRequirement) for the given
+	 * site/vertical/year.
+	 */
+	public AOPMessageVM refreshCalculatedPlantRequirement(UUID siteId, UUID verticalId, String aopYear);
 }
 
 

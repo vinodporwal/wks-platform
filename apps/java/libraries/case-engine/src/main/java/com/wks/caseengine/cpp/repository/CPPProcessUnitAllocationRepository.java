@@ -58,4 +58,37 @@ public interface CPPProcessUnitAllocationRepository extends JpaRepository<CPPPro
         WHERE Id = :id
         """, nativeQuery = true)
     void deleteAllocationById(@Param("id") UUID id);
+
+    /**
+     * Fetch all allocations for a given import-power source / norm parameter
+     * in a financial year. Used when the source is deleted so its allocation
+     * rows can be removed too.
+     */
+    @Query(value = """
+        SELECT * FROM [dbo].[CPPProcessUnitAllocation] WITH(NOLOCK)
+        WHERE AOPYear = :aopYear
+          AND (ImportPower_FK_ID = :importPowerId
+               OR NormParameter_FK_Id = :normParameterId)
+        """, nativeQuery = true)
+    List<CPPProcessUnitAllocation> findAllocationsBySourceAndYear(
+            @Param("importPowerId") UUID importPowerId,
+            @Param("normParameterId") UUID normParameterId,
+            @Param("aopYear") String aopYear);
+
+    /**
+     * Hard-delete all allocations for a given import-power source in a
+     * financial year. Called when the source itself is deleted so no
+     * orphaned rows remain.
+     */
+    @Modifying
+    @Query(value = """
+        DELETE FROM [dbo].[CPPProcessUnitAllocation]
+        WHERE AOPYear = :aopYear
+          AND (ImportPower_FK_ID = :importPowerId
+               OR NormParameter_FK_Id = :normParameterId)
+        """, nativeQuery = true)
+    void deleteAllocationsBySourceAndYear(
+            @Param("importPowerId") UUID importPowerId,
+            @Param("normParameterId") UUID normParameterId,
+            @Param("aopYear") String aopYear);
 }
