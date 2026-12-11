@@ -9,7 +9,7 @@ import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/comm
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 
-const OtherMontlyInput = ({ startDate, endDate }) => {
+const OtherMonthlyInputs = ({ startDate, endDate }) => {
   const keycloak = useSession()
 
   const [modifiedCells, setModifiedCells] = useState({})
@@ -510,4 +510,4 @@ const OtherMontlyInput = ({ startDate, endDate }) => {
   )
 }
 
-export default OtherMontlyInput
+export default OtherMonthlyInputs
