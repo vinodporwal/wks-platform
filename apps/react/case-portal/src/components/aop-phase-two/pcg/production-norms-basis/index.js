@@ -16,6 +16,7 @@ import ManualEntry from './ManualEntry'
 import TargetGasifierOperation from './TargetGasifierOperation'
 import GasifierOperation from './gasifierOperation'
 import TcgOnlineOffline from './TcgOnlineOffline'
+import OtherMontlyInput from './OtherMontlyInput'
 
 const ProductionNormsBasisPCG = () => {
   const keycloak = useSession()
@@ -259,6 +260,8 @@ const ProductionNormsBasisPCG = () => {
       case 'pims-monthly-throughput':
       case 'pims-monthly-throughtput':
         return <PIMSMontlyThroughput startDate={startDate} endDate={endDate} />
+      case 'Other Montly Inputs':
+        return <OtherMontlyInput startDate={startDate} endDate={endDate} />
       case 'Report Manual Entry':
         return <ManualEntry />
 
