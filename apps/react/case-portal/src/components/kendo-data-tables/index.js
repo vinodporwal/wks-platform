@@ -1940,6 +1940,15 @@ const KendoDataTables = ({
     })
 
     const shouldHighlight = isEdited || isChangedFromApi
+    const formatMatch = String(props.format || '').match(/\{0:0+\.(0+)\}/)
+    const displayValue =
+      value !== null &&
+      value !== undefined &&
+      String(value).trim() !== '' &&
+      !isNaN(Number(value)) &&
+      formatMatch
+        ? Number(value).toFixed(formatMatch[1].length)
+        : value
 
     return (
       <td
@@ -1950,7 +1959,7 @@ const KendoDataTables = ({
           fontWeight: !shouldHighlight && isBoldFromCells ? 'bold' : undefined,
         }}
       >
-        {children}
+        {children ?? (field?.includes('.') ? displayValue : null)}
       </td>
     )
   }
@@ -5017,6 +5026,7 @@ const KendoDataTables = ({
                               cellHighlightStrategy === 'slowdownConfig' ? (
                                 <SlowdownConfigHighlightCell
                                   {...props}
+                                  format={col?.format}
                                   customModifiedCells={customModifiedCells}
                                   allRedCell={allRedCell}
                                 />

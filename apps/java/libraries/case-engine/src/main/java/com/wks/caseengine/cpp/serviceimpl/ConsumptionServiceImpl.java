@@ -10,7 +10,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.apache.poi.ss.usermodel.BorderStyle;
@@ -27,11 +26,14 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.wks.caseengine.cpp.service.ConsumptionService;
+import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.cpp.dto.CalculatedProcessDemandDTO;
 import com.wks.caseengine.dto.PlantConsumpProjection;
 import com.wks.caseengine.cpp.dto.PlantRequirementDTO;
@@ -39,11 +41,15 @@ import com.wks.caseengine.cpp.dto.ProcessDemandUpdateRequest;
 import com.wks.caseengine.cpp.dto.ProcessDemandUpdateResponse;
 import com.wks.caseengine.entity.CalculatedProcessDemand;
 import com.wks.caseengine.entity.ProcessDemandMaster;
+import com.wks.caseengine.entity.Sites;
+import com.wks.caseengine.entity.Verticals;
 import com.wks.caseengine.exception.RestInvalidArgumentException;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.CalculatedProcessDemandRepository;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.ProcessDemandMasterRepository;
+import com.wks.caseengine.repository.SiteRepository;
+import com.wks.caseengine.repository.VerticalsRepository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -65,6 +71,19 @@ public class ConsumptionServiceImpl implements ConsumptionService {
 
 	@Autowired
 	private ProcessDemandMasterRepository processDemandMasterRepository;
+
+	@Autowired
+	private CPPCarryForwardService cppCarryForwardService;
+
+	@Autowired
+	private SiteRepository siteRepository;
+
+	@Autowired
+	private VerticalsRepository verticalsRepository;
+
+	@Autowired
+	@Qualifier("db1JdbcTemplate")
+	private JdbcTemplate db1JdbcTemplate;
 
 	@Override
 	public List<PlantRequirementDTO> getCppConsumptions(UUID plantId, String year) {
@@ -161,32 +180,105 @@ System.out.println("total results: " + results.size());
 	@Override
 	public List<CalculatedProcessDemandDTO> getProcessDemand(String financialYear) {
 		logger.info("Fetching process demand for financial year: {}", financialYear);
-		
+
 		List<Object[]> results = calculatedProcessDemandRepository.getProcessDemandByYear(financialYear);
 		logger.info("Found {} records for financial year: {}", results.size(), financialYear);
-		
-		List<CalculatedProcessDemandDTO> dtoList = new ArrayList<>();
-		for (Object[] row : results) {
-			CalculatedProcessDemandDTO dto = mapRowToDTO(row);
-			dtoList.add(dto);
+
+		// No data for the requested year — try carry-forward from the
+		// previous financial year once, then retry the fetch once.
+		if (results.isEmpty()) {
+			logger.info("No process demand found for {}; attempting carry-forward", financialYear);
+			carryForwardProcessDemand(null, financialYear);
+			results = calculatedProcessDemandRepository.getProcessDemandByYear(financialYear);
 		}
-		
-		return dtoList;
+
+		return toProcessDemandDTOList(results);
 	}
 	@Override
 	public List<CalculatedProcessDemandDTO> getProcessDemandByPlant(UUID plantId, String financialYear) {
 		logger.info("Fetching process demand for financial year: {} and plant: {}", financialYear, plantId);
-		
+
 		List<Object[]> results = calculatedProcessDemandRepository.getProcessDemandByYearAndPlant(financialYear, plantId);
 		logger.info("Found {} records for financial year: {} and plant: {}", results.size(), financialYear, plantId);
-		
+
+		// No data for the requested year — try carry-forward from the
+		// previous financial year once, then retry the fetch once.
+		if (results.isEmpty()) {
+			logger.info("No process demand found for {} and plant {}; attempting carry-forward",
+					financialYear, plantId);
+			carryForwardProcessDemand(plantId, financialYear);
+			results = calculatedProcessDemandRepository.getProcessDemandByYearAndPlant(financialYear, plantId);
+		}
+
+		return toProcessDemandDTOList(results);
+	}
+
+	/**
+	 * Runs the site/vertical-wise carry-forward SP for the plant's site —
+	 * one call covers all CPP plants under that site/vertical. On success,
+	 * runs the site-wise recalculation SP once so carried-forward values
+	 * are computed before the caller refetches. Skipped for the all-plants
+	 * variant (plantId == null).
+	 */
+	private void carryForwardProcessDemand(UUID plantId, String financialYear) {
+		if (plantId == null) {
+			return;
+		}
+		plantsRepository.findById(plantId).ifPresent(plant -> {
+			if (plant.getSiteFkId() == null || plant.getVerticalFKId() == null) {
+				return;
+			}
+			boolean carriedForward = cppCarryForwardService.ensureProcessDemandYearData(
+					plant.getSiteFkId(), plant.getVerticalFKId(), financialYear);
+			if (!carriedForward) {
+				return;
+			}
+			// Recalculate once for the site/vertical so the refetch returns
+			// computed values. Never break the GET if the SP is missing.
+			try {
+				refreshCalculatedPlantRequirement(
+						plant.getSiteFkId(), plant.getVerticalFKId(), financialYear);
+			} catch (Exception e) {
+				logger.warn("Plant requirement refresh after carry-forward failed for site={}, vertical={}, year={}: {}",
+						plant.getSiteFkId(), plant.getVerticalFKId(), financialYear, e.getMessage());
+			}
+		});
+	}
+
+	private List<CalculatedProcessDemandDTO> toProcessDemandDTOList(List<Object[]> results) {
 		List<CalculatedProcessDemandDTO> dtoList = new ArrayList<>();
 		for (Object[] row : results) {
-			CalculatedProcessDemandDTO dto = mapRowToDTO(row);
-			dtoList.add(dto);
+			dtoList.add(mapRowToDTO(row));
 		}
-		
 		return dtoList;
+	}
+
+	@Override
+	public AOPMessageVM refreshCalculatedPlantRequirement(UUID siteId, UUID verticalId, String aopYear) {
+		logger.info("Refreshing calculated plant requirement for site: {}, vertical: {}, year: {}",
+				siteId, verticalId, aopYear);
+
+		Sites site = siteRepository.findById(siteId)
+				.orElseThrow(() -> new IllegalArgumentException("Invalid site ID: " + siteId));
+		Verticals vertical = verticalsRepository.findById(verticalId)
+				.orElseThrow(() -> new IllegalArgumentException("Invalid vertical ID: " + verticalId));
+
+		// Site-wise SP naming convention: {Vertical.Name}_{Site.Name}_GetCalculatedPlantRequirement
+		// e.g. CPP_NMD_GetCalculatedPlantRequirement
+		String procedureName = "[" + vertical.getName() + "_" + site.getName()
+				+ "_GetCalculatedPlantRequirement]";
+
+		List<Map<String, Object>> summary = db1JdbcTemplate.queryForList(
+				"EXEC " + procedureName + " @VerticalId = ?, @SiteId = ?, @AOPYear = ?",
+				verticalId, siteId, aopYear);
+
+		logger.info("Calculated plant requirement refresh completed for {}: {}", procedureName, summary);
+
+		return AOPMessageVM.builder()
+				.code(200)
+				.message("Plant requirement refreshed successfully for " + site.getName() + " / " + aopYear)
+				.data(summary)
+				.build();
 	}
 
 	/**
@@ -237,113 +329,138 @@ System.out.println("total results: " + results.size());
 	@Override
 	@Transactional
 	public ProcessDemandUpdateResponse updateProcessDemand(String financialYear, List<ProcessDemandUpdateRequest> requests) {
-		logger.info("Updating process demand for financial year: {}, items: {}", financialYear, requests.size());
-		
+		// Delegates to the id/key-narrowed upsert — a (processPlantId,
+		// cppUtilityId) key can have multiple rows, one per sender CPP plant,
+		// so lookups must disambiguate via the row UUID or cppPlant fields.
+		return updateProcessDemandV2(financialYear, requests);
+	}
+
+	@Override
+	@Transactional
+	public ProcessDemandUpdateResponse updateProcessDemandV2(String financialYear, List<ProcessDemandUpdateRequest> requests) {
+		logger.info("Updating process demand (v2) for financial year: {}, items: {}", financialYear, requests.size());
+
 		int successCount = 0;
 		List<String> errors = new ArrayList<>();
-		
+
 		for (ProcessDemandUpdateRequest request : requests) {
 			try {
 				// Validate required fields
 				if (request.getProcessPlantId() == null || request.getProcessPlantId().isBlank()) {
-				
 					errors.add("Missing processPlantId for request");
 					continue;
 				}
 				if (request.getCppUtilityId() == null || request.getCppUtilityId().isBlank()) {
-				
 					errors.add("Missing cppUtilityId for processPlantId: " + request.getProcessPlantId());
 					continue;
 				}
-				
-				// Validate against master table
-				Optional<ProcessDemandMaster> masterOpt = processDemandMasterRepository
-						.findByProcessPlantIdAndCppUtilityIdAndIsActiveTrue(
-								request.getProcessPlantId(), request.getCppUtilityId());
-				
-				if (masterOpt.isEmpty()) {
-					System.out.println("Invalid plant-utility combination: processPlantId=" + request.getProcessPlantId() 
-							+ ", cppUtilityId=" + request.getCppUtilityId());
-							System.out.println("Invalid plant-utility combination: " + request);
-					errors.add("Invalid plant-utility combination: processPlantId=" + request.getProcessPlantId() 
-							+ ", cppUtilityId=" + request.getCppUtilityId());
-					continue;
-				}
-				
-				ProcessDemandMaster master = masterOpt.get();
-				
-				// Find existing record or create new
-				Optional<CalculatedProcessDemand> existingOpt = calculatedProcessDemandRepository
-						.findByFinancialYearAndProcessPlantIdAndCppUtilityId(
-								financialYear, request.getProcessPlantId(), request.getCppUtilityId());
-				
-				CalculatedProcessDemand entity;
-				if (existingOpt.isPresent()) {
-					// Update existing record
-					entity = existingOpt.get();
-					logger.debug("Updating existing record: {}", entity.getId());
+
+				// Prefer the row UUID when the client sends it — unambiguous
+				// even when multiple sender-plant rows share the same key.
+				List<CalculatedProcessDemand> entities = new ArrayList<>();
+				CalculatedProcessDemand directMatch = findCalculatedByRequestId(request, financialYear);
+				if (directMatch != null) {
+					entities.add(directMatch);
 				} else {
-					// Create new record from master data
-					entity = new CalculatedProcessDemand();
-					entity.setFinancialYear(financialYear);
-					entity.setProcessPlant(master.getProcessPlant());
-					entity.setProcessPlantId(master.getProcessPlantId());
-					entity.setCppUtility(master.getCppUtility());
-					entity.setCppUtilityId(master.getCppUtilityId());
-					entity.setCppPlant(master.getCppPlant());
-					entity.setCppPlantId(master.getCppPlantId());
-					entity.setUom(master.getUom());
-					entity.setCreatedAt(LocalDateTime.now());
-					// Initialize all months to 0
-					entity.setApr(0.0);
-					entity.setMay(0.0);
-					entity.setJun(0.0);
-					entity.setJul(0.0);
-					entity.setAug(0.0);
-					entity.setSep(0.0);
-					entity.setOct(0.0);
-					entity.setNov(0.0);
-					entity.setDec(0.0);
-					entity.setJan(0.0);
-					entity.setFeb(0.0);
-					entity.setMar(0.0);
-					logger.debug("Creating new record for: {} - {}", request.getProcessPlantId(), request.getCppUtilityId());
+					// Validate against master table — a (processPlant, cppUtility)
+					// pair can have one row per sender CPP plant, so narrow by
+					// cppPlantId/cppPlant when the request carries them.
+					List<ProcessDemandMaster> masterMatches = processDemandMasterRepository
+							.findAllByProcessPlantIdAndCppUtilityIdAndIsActiveTrue(
+									request.getProcessPlantId(), request.getCppUtilityId())
+							.stream()
+							.filter(m -> keyMatches(m.getCppPlantId(), request.getCppPlantId())
+									&& keyMatches(m.getCppPlant(), request.getCppPlant()))
+							.toList();
+
+					if (masterMatches.isEmpty()) {
+						logger.warn("Invalid plant-utility combination: processPlantId={}, cppUtilityId={}, cppPlantId={}",
+								request.getProcessPlantId(), request.getCppUtilityId(), request.getCppPlantId());
+						errors.add("Invalid plant-utility combination: processPlantId=" + request.getProcessPlantId()
+								+ ", cppUtilityId=" + request.getCppUtilityId());
+						continue;
+					}
+
+					ProcessDemandMaster master = masterMatches.get(0);
+					if (masterMatches.size() > 1) {
+						logger.warn("Multiple master rows matched processPlantId={}, cppUtilityId={}, cppPlantId={} — using first",
+								request.getProcessPlantId(), request.getCppUtilityId(), request.getCppPlantId());
+					}
+
+					// Find existing records — same narrowing; when duplicate rows
+					// exist for the key, all of them are updated.
+					entities.addAll(new ArrayList<>(
+							calculatedProcessDemandRepository
+									.findAllByFinancialYearAndProcessPlantIdAndCppUtilityId(
+											financialYear, request.getProcessPlantId(), request.getCppUtilityId())
+									.stream()
+									.filter(e -> keyMatches(e.getCppPlantId(), request.getCppPlantId())
+											&& keyMatches(e.getCppPlant(), request.getCppPlant()))
+									.toList()));
+
+					if (entities.isEmpty()) {
+						// Create new record from master data
+						CalculatedProcessDemand entity = new CalculatedProcessDemand();
+						entity.setFinancialYear(financialYear);
+						entity.setProcessPlant(master.getProcessPlant());
+						entity.setProcessPlantId(master.getProcessPlantId());
+						entity.setCppUtility(master.getCppUtility());
+						entity.setCppUtilityId(master.getCppUtilityId());
+						entity.setCppPlant(master.getCppPlant());
+						entity.setCppPlantId(master.getCppPlantId());
+						entity.setUom(master.getUom());
+						entity.setCreatedAt(LocalDateTime.now());
+						// Initialize all months to 0
+						entity.setApr(0.0);
+						entity.setMay(0.0);
+						entity.setJun(0.0);
+						entity.setJul(0.0);
+						entity.setAug(0.0);
+						entity.setSep(0.0);
+						entity.setOct(0.0);
+						entity.setNov(0.0);
+						entity.setDec(0.0);
+						entity.setJan(0.0);
+						entity.setFeb(0.0);
+						entity.setMar(0.0);
+						entities.add(entity);
+						logger.debug("Creating new record for: {} - {}", request.getProcessPlantId(), request.getCppUtilityId());
+					}
 				}
-				
-				// Update only non-null month values (partial update)
-				if (request.getApr() != null) entity.setApr(request.getApr());
-				if (request.getMay() != null) entity.setMay(request.getMay());
-				if (request.getJun() != null) entity.setJun(request.getJun());
-				if (request.getJul() != null) entity.setJul(request.getJul());
-				if (request.getAug() != null) entity.setAug(request.getAug());
-				if (request.getSep() != null) entity.setSep(request.getSep());
-				if (request.getOct() != null) entity.setOct(request.getOct());
-				if (request.getNov() != null) entity.setNov(request.getNov());
-				if (request.getDec() != null) entity.setDec(request.getDec());
-				if (request.getJan() != null) entity.setJan(request.getJan());
-				if (request.getFeb() != null) entity.setFeb(request.getFeb());
-				if (request.getMar() != null) entity.setMar(request.getMar());
-				
-				// Update audit fields
-				entity.setRemarks(request.getRemarks());
-				entity.setUpdatedAt(LocalDateTime.now());
-				
-				calculatedProcessDemandRepository.save(entity);
+
+				for (CalculatedProcessDemand entity : entities) {
+					// Update only non-null month values (partial update)
+					if (request.getApr() != null) entity.setApr(request.getApr());
+					if (request.getMay() != null) entity.setMay(request.getMay());
+					if (request.getJun() != null) entity.setJun(request.getJun());
+					if (request.getJul() != null) entity.setJul(request.getJul());
+					if (request.getAug() != null) entity.setAug(request.getAug());
+					if (request.getSep() != null) entity.setSep(request.getSep());
+					if (request.getOct() != null) entity.setOct(request.getOct());
+					if (request.getNov() != null) entity.setNov(request.getNov());
+					if (request.getDec() != null) entity.setDec(request.getDec());
+					if (request.getJan() != null) entity.setJan(request.getJan());
+					if (request.getFeb() != null) entity.setFeb(request.getFeb());
+					if (request.getMar() != null) entity.setMar(request.getMar());
+
+					// Update audit fields
+					entity.setRemarks(request.getRemarks());
+					entity.setUpdatedAt(LocalDateTime.now());
+
+					calculatedProcessDemandRepository.save(entity);
+				}
 				successCount++;
-				
+
 			} catch (Exception e) {
-						String s = request.getCppUtilityId();
-						System.out.println("error for cppUtilityId: " + s + "error message: " + e.getMessage());
-						
-				logger.error("Error processing request for processPlantId={}, cppUtilityId={}: {}", 
+				logger.error("Error processing request for processPlantId={}, cppUtilityId={}: {}",
 						request.getProcessPlantId(), request.getCppUtilityId(), e.getMessage());
-				errors.add("Error processing processPlantId=" + request.getProcessPlantId() 
+				errors.add("Error processing processPlantId=" + request.getProcessPlantId()
 						+ ", cppUtilityId=" + request.getCppUtilityId() + ": " + e.getMessage());
 			}
 		}
-		
-		logger.info("Update complete. Success: {}, Failures: {}", successCount, errors.size());
-		
+
+		logger.info("Update (v2) complete. Success: {}, Failures: {}", successCount, errors.size());
+
 		return ProcessDemandUpdateResponse.builder()
 				.totalReceived(requests.size())
 				.successCount(successCount)
@@ -394,6 +511,7 @@ System.out.println("total results: " + results.size());
 		headers.add("Mar-" + endYearSuffix);
 		headers.add("Remarks");
 		headers.add("Plant Code");
+		headers.add("Id");
 
 		if (isAfterSave) {
 			headers.add("Status");
@@ -407,8 +525,9 @@ System.out.println("total results: " + results.size());
 			cell.setCellStyle(headerStyle);
 		}
 		
-		// Hide Plant Code column (index 19)
+		// Hide Plant Code (19) and Id (20) columns
 		sheet.setColumnHidden(19, true);
+		sheet.setColumnHidden(20, true);
 
 		// Data rows
 		for (CalculatedProcessDemandDTO dto : dtoList) {
@@ -452,6 +571,9 @@ System.out.println("total results: " + results.size());
 			cell.setCellStyle(remarksStyle);
 			cell = row.createCell(col++);
 			cell.setCellValue(dto.getProcessPlantId() != null ? dto.getProcessPlantId() : "");
+			cell.setCellStyle(dataStyle); // Hidden column
+			cell = row.createCell(col++);
+			cell.setCellValue(dto.getId() != null ? dto.getId().toString() : "");
 			cell.setCellStyle(dataStyle); // Hidden column
 
 			if (isAfterSave) {
@@ -622,6 +744,15 @@ System.out.println("total results: " + results.size());
 				
 				dto.setRemarks(getStringCellValue(row.getCell(col++)));
 				dto.setProcessPlantId(getStringCellValue(row.getCell(col++))); // Read from hidden column
+				// Hidden Id column (may be absent in older exports)
+				String idValue = getStringCellValue(row.getCell(col++));
+				if (idValue != null) {
+					try {
+						dto.setId(UUID.fromString(idValue.trim()));
+					} catch (IllegalArgumentException ignored) {
+						// Not a UUID — leave id null, key matching is used
+					}
+				}
 
 				// Validate required fields
 				if (dto.getProcessPlantId() == null || dto.getProcessPlantId().isEmpty()) {
@@ -660,13 +791,44 @@ System.out.println("total results: " + results.size());
 		return dataList;
 	}
 
+	/**
+	 * Resolves the CalculatedProcessDemand row by its UUID when the client
+	 * sends a valid id belonging to the requested financial year.
+	 * Returns null for missing/invalid ids (e.g. Excel import or row-index
+	 * fallback ids) so callers fall back to key matching.
+	 */
+	private CalculatedProcessDemand findCalculatedByRequestId(ProcessDemandUpdateRequest request, String financialYear) {
+		if (request.getId() == null || request.getId().isBlank()) {
+			return null;
+		}
+		try {
+			return calculatedProcessDemandRepository.findById(UUID.fromString(request.getId().trim()))
+					.filter(e -> financialYear.equals(e.getFinancialYear()))
+					.orElse(null);
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	/**
+	 * Null-safe key matcher: a blank request value matches anything;
+	 * otherwise values must be equal ignoring case.
+	 */
+	private boolean keyMatches(String entityValue, String requestValue) {
+		return requestValue == null || requestValue.isBlank()
+				|| requestValue.equalsIgnoreCase(entityValue == null ? "" : entityValue);
+	}
+
 	private List<ProcessDemandUpdateRequest> convertToUpdateRequests(List<CalculatedProcessDemandDTO> dtoList) {
 		List<ProcessDemandUpdateRequest> requests = new ArrayList<>();
-		
+
 		for (CalculatedProcessDemandDTO dto : dtoList) {
 			ProcessDemandUpdateRequest request = ProcessDemandUpdateRequest.builder()
+					.id(dto.getId() != null ? dto.getId().toString() : null)
 					.processPlantId(dto.getProcessPlantId())
 					.cppUtilityId(dto.getCppUtilityId())
+					.cppPlantId(dto.getCppPlantId())
+					.cppPlant(dto.getCppPlant())
 					.apr(dto.getApr())
 					.may(dto.getMay())
 					.jun(dto.getJun())

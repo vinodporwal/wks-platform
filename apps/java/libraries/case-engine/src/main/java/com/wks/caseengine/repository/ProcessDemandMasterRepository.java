@@ -1,5 +1,6 @@
 package com.wks.caseengine.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,4 +21,11 @@ public interface ProcessDemandMasterRepository extends JpaRepository<ProcessDema
      * Find master record by composite key
      */
     Optional<ProcessDemandMaster> findByProcessPlantIdAndCppUtilityIdAndIsActiveTrue(String processPlantId, String cppUtilityId);
+
+    /**
+     * List variant — a (processPlantId, cppUtilityId) pair can have multiple
+     * rows, one per sender cpp_plant_id. Used by the id/key-narrowed upsert
+     * (updateProcessDemandV2).
+     */
+    List<ProcessDemandMaster> findAllByProcessPlantIdAndCppUtilityIdAndIsActiveTrue(String processPlantId, String cppUtilityId);
 }

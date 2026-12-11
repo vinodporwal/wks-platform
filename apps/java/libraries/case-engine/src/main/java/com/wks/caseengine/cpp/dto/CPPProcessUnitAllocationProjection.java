@@ -20,7 +20,11 @@ public interface CPPProcessUnitAllocationProjection {
     String getProcurementPlant();
     String getPlantName();
     String getUtility();
+    String getUtilityCode();
+    String getUtilityName();
     String getMaterial();
+    String getMaterialCode();
+    String getMaterialName();
     String getMaterialDisplayName();
     String getUom();
     String getProcessUnit();

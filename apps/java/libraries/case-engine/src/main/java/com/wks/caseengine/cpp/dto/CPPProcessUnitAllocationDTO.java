@@ -21,7 +21,11 @@ public class CPPProcessUnitAllocationDTO {
     private String procurementPlant;
     private String plantName;
     private String utility;
+    private String utilityCode;
+    private String utilityName;
     private String material;
+    private String materialCode;
+    private String materialName;
     private String materialDisplayName;
     private String uom;
     private String processUnit;

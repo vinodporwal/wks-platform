@@ -19,6 +19,7 @@ export const UtilityPlantApiServiceV2 = {
   savePlantRequirementData,
   savePlantRequirementExcel,
   exportPlantRequirementExcel,
+  refreshPlantRequirement,
   savePlantRequirementExcelV2,
   exportPlantRequirementExcelV2,
 
@@ -240,6 +241,25 @@ async function getPlantRequirementData(keycloak, plantIds, financialYear) {
   }
   try {
     const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+async function refreshPlantRequirement(keycloak, SITE_ID, VERTICAL_ID, AOP_YEAR) {
+  const url = `${Config.CaseEngineUrl}/task/plant-requirement/refresh?siteId=${encodeURIComponent(SITE_ID)}&verticalId=${encodeURIComponent(VERTICAL_ID)}&aopYear=${encodeURIComponent(AOP_YEAR)}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'POST', headers })
     if (!resp.ok) {
       throw new Error(`HTTP error! Status: ${resp.status}`)
     }

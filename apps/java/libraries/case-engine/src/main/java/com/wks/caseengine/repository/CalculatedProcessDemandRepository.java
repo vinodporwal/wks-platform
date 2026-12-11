@@ -28,4 +28,12 @@ public interface CalculatedProcessDemandRepository extends JpaRepository<Calcula
     Optional<CalculatedProcessDemand> findByFinancialYearAndProcessPlantIdAndCppUtilityId(
             String financialYear, String processPlantId, String cppUtilityId);
 
+    /**
+     * List variant — a (financialYear, processPlantId, cppUtilityId) key can
+     * have multiple rows, one per sender cpp_plant_id. Used by the
+     * id/key-narrowed upsert (updateProcessDemandV2).
+     */
+    List<CalculatedProcessDemand> findAllByFinancialYearAndProcessPlantIdAndCppUtilityId(
+            String financialYear, String processPlantId, String cppUtilityId);
+
 }
