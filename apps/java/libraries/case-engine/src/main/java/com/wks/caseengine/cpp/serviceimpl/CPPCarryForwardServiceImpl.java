@@ -87,6 +87,33 @@ public class CPPCarryForwardServiceImpl implements CPPCarryForwardService {
         }
     }
 
+    @Override
+    public boolean ensureProcessDemandYearData(UUID siteId, UUID verticalId, String aopYear) {
+        if (siteId == null || verticalId == null || aopYear == null || aopYear.isBlank()) {
+            return false;
+        }
+
+        try {
+            // Process-demand carry-forward for all CPP plants under the
+            // site/vertical. SP ends with a summary SELECT, so consume
+            // its result set.
+            List<Map<String, Object>> summary = db1JdbcTemplate.queryForList(
+                    "EXEC dbo.CPP_CarryForwardProcessDemand " +
+                    "@VerticalId = ?, @SiteId = ?, @AOPYear = ?",
+                    verticalId,
+                    siteId,
+                    aopYear);
+            log.info("Process-demand carry-forward summary for site={}, vertical={}, aopYear={}: {}",
+                    siteId, verticalId, aopYear, summary);
+            return true;
+        } catch (Exception e) {
+            // Never break the GET because of carry-forward.
+            log.warn("Process-demand carry-forward failed for site={}, vertical={}, aopYear={}: {}",
+                    siteId, verticalId, aopYear, e.getMessage());
+            return false;
+        }
+    }
+
     /**
      * Resolves the distinct (Site, Vertical) CPP plants from the given IDs.
      * CPP plants are Plants rows whose SourceName is NULL; they carry

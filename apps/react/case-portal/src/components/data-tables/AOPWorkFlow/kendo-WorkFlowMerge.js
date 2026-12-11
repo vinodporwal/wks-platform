@@ -35,6 +35,7 @@ import PlantsProductionSummary from '../Reports-kendo/kendo-PlantsProductionData
 import MonthwiseProduction from '../Reports-kendo/kendo-MonthwiseProduction'
 import MonthwiseRawMaterial from '../Reports-kendo/kendo-MonthwiseRawMaterial'
 import TurnaroundReport from '../Reports-kendo/kendo-TurnaroundReport'
+import GradeMixReport from '../Reports-kendo/kendo-GradeMixReport'
 import AnnualProductionPlan from '../Reports-kendo/AnnualProductionPlan'
 import PlantContribution from '../Reports-kendo/kendo-PlantContribution'
 import PlantContributionLastFourYears from '../Reports-kendo/kendo-PlantContribution-Last-Four-Years'
@@ -730,6 +731,7 @@ const WorkFlowMerge = () => {
     'Plant Contribution(T-21)',
     'Plant Contribution Summary (T-22)',
     'Norms Entry Sheet',
+    'Norm Comparison with Grade Mix',
   ]
   const PPTabs = [
     'Annual AOP Cost',
@@ -1107,6 +1109,7 @@ const WorkFlowMerge = () => {
                 {activeTabs[tabIndex] === 'Shutdown Break-up Last Four Year (T-19C)' && <ShutdownSummaryReport />}
                 {activeTabs[tabIndex] === 'Norms for Shutdown & Slowdown (T-19D)' && <PlantShutdownSlowdown />}
                 {activeTabs[tabIndex] === 'MonthWise Operating Hours (T-20)' && <MonthwiseOperatingHours />}
+                 {activeTabs[tabIndex] === 'Norm Comparison with Grade Mix' && <GradeMixReport />}
               </>
             ) : (
               <>

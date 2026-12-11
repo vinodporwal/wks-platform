@@ -47,7 +47,10 @@ const REQUIRED_FIELDS = [
   'cppPlant',
   'procurementPlant',
   'utilityPlant',
+  'utilityCostCenter',
+  'materialCostCenter',
   'name',
+  'sapCode',
   'uom',
 ]
 
@@ -68,6 +71,12 @@ const FIELD_LABELS = {
 // differ in casing — compare ids case-insensitively everywhere.
 const sameId = (a, b) =>
   a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase()
+
+// Cost center option label: "Name - CODE (PlantName)"
+const costCenterLabel = (option) => {
+  const nameCode = [option.label, option.code].filter(Boolean).join(' - ')
+  return option.plantName ? `${nameCode} (${option.plantName})` : nameCode
+}
 
 const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
   const keycloak = useSession()
@@ -170,11 +179,14 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
           // In edit mode, ensure the existing selection is present
           if (isEditMode && editRowData?.utilityPlantId) {
             if (
-              !apiOptions.find((o) => sameId(o.value, editRowData.utilityPlantId))
+              !apiOptions.find((o) =>
+                sameId(o.value, editRowData.utilityPlantId),
+              )
             ) {
               apiOptions.push({
                 value: editRowData.utilityPlantId,
-                label: editRowData.utilityPlantName || editRowData.utilityPlantId,
+                label:
+                  editRowData.utilityPlantName || editRowData.utilityPlantId,
               })
             }
           }
@@ -197,8 +209,9 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
     fetchUtilityPlants()
   }, [formData.cppPlant, keycloak, isEditMode, editRowData])
 
-  // Fetch cost centers (CPPCostCentersMaster, filtered by CPP plant) — same
-  // source as the Sender/Receiver Mapping screen
+  // Fetch cost centers from the CPPPlantFuelSourceMapping plant cluster of
+  // the selected CPP plant — same cross-plant source as the Fixed
+  // Consumption dialog (e.g. C2 -> DTA, DTA-PCG; SEZ -> SEZ-PCG)
   useEffect(() => {
     const fetchCostCenters = async () => {
       if (!formData.cppPlant) {
@@ -206,14 +219,17 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
         return
       }
       try {
-        const response = await UtilityPlantApiServiceV2.getSRMappingCostCenters(
-          keycloak,
-          [formData.cppPlant],
-        )
+        const response =
+          await UtilityPlantApiServiceV2.getFixedConsumptionPlantOptions(
+            keycloak,
+            formData.cppPlant,
+          )
         if (response && response.data) {
-          const apiOptions = response.data.map((cc) => ({
+          const apiOptions = (response.data.costCenters || []).map((cc) => ({
             value: cc.id,
             label: cc.costCenterName || cc.id,
+            code: cc.costCenterCode || '',
+            plantName: cc.cppPlantName || '',
           }))
 
           // In edit mode, ensure existing selections are present
@@ -394,7 +410,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
   return (
     <Dialog open={open} onClose={handleCancel} maxWidth='sm' fullWidth>
       <DialogTitle sx={{ borderBottom: '1px solid #ccc' }}>
-        <Typography variant='h6' className='dialog-title'>
+        <Typography variant='h4' className='dialog-title'>
           {isEditMode ? 'Edit Source' : 'Add Source'}
         </Typography>
       </DialogTitle>
@@ -436,7 +452,10 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
 
             {/* Sender group */}
             <Grid item xs={12}>
-              <Typography variant='subtitle2' color='text.secondary'>
+              <Typography
+                variant='h4'
+                sx={{ fontWeight: 600, display: 'block' }}
+              >
                 Sender
               </Typography>
             </Grid>
@@ -508,6 +527,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 onChange={(e) => handleFieldChange('sapCode', e.target.value)}
                 error={formError.sapCode.isError}
                 helperText={formError.sapCode.errorMessage}
+                required
                 size='small'
               />
             </Grid>
@@ -532,7 +552,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 fullWidth
                 size='small'
                 options={costCenterOptions}
-                getOptionLabel={(option) => option.label}
+                getOptionLabel={costCenterLabel}
                 value={
                   costCenterOptions.find((o) =>
                     sameId(o.value, formData.materialCostCenter),
@@ -545,6 +565,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                   <TextField
                     {...params}
                     label={FIELD_LABELS.materialCostCenter}
+                    required
                     error={formError.materialCostCenter.isError}
                     helperText={formError.materialCostCenter.errorMessage}
                   />
@@ -554,7 +575,10 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
 
             {/* Receiver group */}
             <Grid item xs={12}>
-              <Typography variant='subtitle2' color='text.secondary'>
+              <Typography
+                variant='h4'
+                sx={{ fontWeight: 600, display: 'block' }}
+              >
                 Receiver
               </Typography>
             </Grid>
@@ -592,7 +616,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 fullWidth
                 size='small'
                 options={costCenterOptions}
-                getOptionLabel={(option) => option.label}
+                getOptionLabel={costCenterLabel}
                 value={
                   costCenterOptions.find((o) =>
                     sameId(o.value, formData.utilityCostCenter),
@@ -605,6 +629,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                   <TextField
                     {...params}
                     label={FIELD_LABELS.utilityCostCenter}
+                    required
                     error={formError.utilityCostCenter.isError}
                     helperText={formError.utilityCostCenter.errorMessage}
                   />

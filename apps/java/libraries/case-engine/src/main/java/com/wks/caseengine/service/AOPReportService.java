@@ -21,5 +21,6 @@ public interface AOPReportService {
 	public AOPMessageVM getC3Calculation(String plantId, String year);
 	public AOPMessageVM getC3Detail(String plantId, String year);
 	public AOPMessageVM getLIMSDataset(String plantId, String year);
+	public AOPMessageVM getNormComparisonWithGradeMix(String plantId, String year);
 	public AOPMessageVM updatePlantContributionFiveYearSummaryReport( List<PlantContributionSummaryDTO> plantContributionSummaryDTO);
 }

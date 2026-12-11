@@ -220,6 +220,7 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 			headers.add("Mar-" + endYearSuffix);
 			headers.add("Remarks");
 			headers.add("Plant Code");
+			headers.add("Id");
 			if (includeErrors) {
 				headers.add("Status");
 				headers.add("Error Description");
@@ -232,6 +233,7 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 				cell.setCellStyle(headerStyle);
 			}
 			sheet.setColumnHidden(19, true);
+			sheet.setColumnHidden(20, true);
 
 			int rowIndex = 1;
 			for (CalculatedProcessDemandDTO dto : processDemand) {
@@ -274,6 +276,9 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 				cell.setCellStyle(remarksStyle);
 				cell = row.createCell(col++);
 				cell.setCellValue(dto.getProcessPlantId() != null ? dto.getProcessPlantId() : "");
+				cell.setCellStyle(dataStyle);
+				cell = row.createCell(col++);
+				cell.setCellValue(dto.getId() != null ? dto.getId().toString() : "");
 				cell.setCellStyle(dataStyle);
 				if (includeErrors) {
 					cell = row.createCell(col++);
@@ -392,6 +397,7 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 		headers.add("Mar-" + endYearSuffix);
 		headers.add("Total");
 		headers.add("Remarks");
+		headers.add("Id");
 		if (isAfterSave) {
 			headers.add("Status");
 			headers.add("Error Description");
@@ -403,6 +409,7 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 			cell.setCellValue(headers.get(col));
 			cell.setCellStyle(headerStyle);
 		}
+		sheet.setColumnHidden(29, true);
 
 		// Data rows
 		for (CalculatedProcessDemandDTO dto : dtoList) {
@@ -480,6 +487,9 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 			cell = row.createCell(col++);
 			cell.setCellValue(dto.getRemarks() != null ? dto.getRemarks() : "");
 			cell.setCellStyle(remarksStyle);
+			cell = row.createCell(col++);
+			cell.setCellValue(dto.getId() != null ? dto.getId().toString() : "");
+			cell.setCellStyle(dataStyle);
 			if (isAfterSave) {
 				cell = row.createCell(col++);
 				cell.setCellValue(dto.getSaveStatus() != null ? dto.getSaveStatus() : "");
@@ -624,8 +634,11 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 
 				validRows.add(dto);
 				requests.add(ProcessDemandUpdateRequest.builder()
+						.id(dto.getId() != null ? dto.getId().toString() : null)
 						.processPlantId(dto.getProcessPlantId())
 						.cppUtilityId(dto.getCppUtilityId())
+						.cppPlantId(dto.getCppPlantId())
+						.cppPlant(dto.getCppPlant())
 						.apr(dto.getApr())
 						.may(dto.getMay())
 						.jun(dto.getJun())
@@ -728,6 +741,7 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 			int febColumn = requireHeader(headerIndexes, "Feb-" + financialYear.substring(5, 7));
 			int marColumn = requireHeader(headerIndexes, "Mar-" + financialYear.substring(5, 7));
 			int remarksColumn = requireHeader(headerIndexes, "Remarks");
+			int idColumn = findHeader(headerIndexes, "Id");
 
 			for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
 				Row row = sheet.getRow(rowIndex);
@@ -737,6 +751,16 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 
 				CalculatedProcessDemandDTO dto = new CalculatedProcessDemandDTO();
 				try {
+					if (idColumn >= 0) {
+						String idValue = getExcelCellString(row.getCell(idColumn));
+						if (!isBlank(idValue)) {
+							try {
+								dto.setId(UUID.fromString(idValue.trim()));
+							} catch (IllegalArgumentException ignored) {
+								// Not a UUID — leave null, key matching is used
+							}
+						}
+					}
 					dto.setProcessPlantId(getExcelCellString(row.getCell(plantIdColumn)));
 					dto.setCppUtilityId(getExcelCellString(row.getCell(utilityIdColumn)));
 					dto.setParentPlantName(getExcelCellString(getCell(row, parentPlantColumn)));
@@ -837,8 +861,11 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 					}
 					validRows.add(dto);
 					requests.add(ProcessDemandUpdateRequest.builder()
+							.id(dto.getId() != null ? dto.getId().toString() : null)
 							.processPlantId(dto.getProcessPlantId())
 							.cppUtilityId(dto.getCppUtilityId())
+							.cppPlantId(dto.getCppPlantId())
+							.cppPlant(dto.getCppPlant())
 							.apr(dto.getApr())
 							.may(dto.getMay())
 							.jun(dto.getJun())
@@ -989,6 +1016,7 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 			int febColumn = requireHeader(headerIndexes, "Feb-" + endYear, "Feb");
 			int marColumn = requireHeader(headerIndexes, "Mar-" + endYear, "Mar");
 			int remarksColumn = findHeader(headerIndexes, "Remarks");
+			int idColumn = findHeader(headerIndexes, "Id");
 
 			for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
 				Row row = sheet.getRow(rowIndex);
@@ -998,6 +1026,16 @@ public class JMDConsumptionServiceImpl implements JMDConsumptionService {
 
 				CalculatedProcessDemandDTO dto = new CalculatedProcessDemandDTO();
 				try {
+					if (idColumn >= 0) {
+						String idValue = getExcelCellString(row.getCell(idColumn));
+						if (!isBlank(idValue)) {
+							try {
+								dto.setId(UUID.fromString(idValue.trim()));
+							} catch (IllegalArgumentException ignored) {
+								// Not a UUID — leave null, key matching is used
+							}
+						}
+					}
 					dto.setProcessPlantId(getExcelCellString(row.getCell(plantIdColumn)));
 					dto.setParentPlantName(getExcelCellString(getCell(row, parentPlantColumn)));
 					// Sender (CPP) fields

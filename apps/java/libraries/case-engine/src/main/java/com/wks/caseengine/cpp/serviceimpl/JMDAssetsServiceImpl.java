@@ -416,12 +416,15 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
         Map<UUID, CPPImportPower> prevSourceById = importPowerRepository
                 .findByCppPlantFkIdInAndAopYear(List.of(plantId), previousYear)
                 .stream()
+                .filter(s -> !Boolean.TRUE.equals(s.getIsDeleted()))
                 .collect(Collectors.toMap(CPPImportPower::getId, s -> s, (a, b) -> a));
 
         // Carried-forward (or manually added) target-year sources keyed by (cppPlantFkId, normParameterFkId)
+        // Soft-deleted sources are excluded — they must not get op-hours resurrected
         Map<String, CPPImportPower> targetSourceByKey = importPowerRepository
                 .findByCppPlantFkIdInAndAopYear(List.of(plantId), financialYear)
                 .stream()
+                .filter(s -> !Boolean.TRUE.equals(s.getIsDeleted()))
                 .collect(Collectors.toMap(
                         s -> s.getCppPlantFkId() + "|" + s.getNormParameterFkId(),
                         s -> s, (a, b) -> a));

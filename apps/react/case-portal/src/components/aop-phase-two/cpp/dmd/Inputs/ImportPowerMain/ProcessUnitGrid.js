@@ -49,7 +49,7 @@ const MONTH_TO_INDEX = {
   mar: 3,
 }
 
-const ProcessUnitGrid = ({ importData }) => {
+const ProcessUnitGrid = ({ importData, refreshKey }) => {
   const keycloak = useSession()
 
   const [modifiedCells, setModifiedCells] = useState({})
@@ -237,7 +237,6 @@ const ProcessUnitGrid = ({ importData }) => {
         return
       }
 
-      console.log('res', res)
       const formattedData = res?.map((item, index) => ({
         ...item,
         remarks: item.remarks || '',
@@ -265,6 +264,13 @@ const ProcessUnitGrid = ({ importData }) => {
     1000,
     [PLANT_ID_LIST, AOP_YEAR, fetchProcessUnitData, fetchPlantRequirementData],
   )
+
+  // Refetch allocations when a source is deleted upstream (parent bumps refreshKey)
+  useEffect(() => {
+    if (refreshKey > 0 && PLANT_ID_LIST?.length && AOP_YEAR) {
+      fetchProcessUnitData()
+    }
+  }, [refreshKey, fetchProcessUnitData, PLANT_ID_LIST, AOP_YEAR])
 
   useEffect(() => setSourceRows(importData), [importData])
 
@@ -453,7 +459,8 @@ const ProcessUnitGrid = ({ importData }) => {
   // ── Edit action cell ───────────────────────────────────────────────────────
 
   const EditActionCell = ({ dataItem, tdProps }) => {
-    if (dataItem?.isTotal) {
+    // Group header rows (dataItem.items) and total rows have no actions
+    if (dataItem?.isTotal || dataItem?.items) {
       return <td {...tdProps} />
     }
     return (
@@ -599,12 +606,6 @@ const ProcessUnitGrid = ({ importData }) => {
       })
 
       return stripped
-    })
-
-    console.log('SAVE PAYLOAD', {
-      plantIds: PLANT_ID_LIST,
-      aopYear: AOP_YEAR,
-      processUnitAllocations,
     })
 
     try {

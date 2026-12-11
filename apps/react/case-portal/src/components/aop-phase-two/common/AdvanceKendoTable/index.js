@@ -64,6 +64,7 @@ import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import Notification from 'components/Utilities/Notification'
 
 import AddIcon from '@mui/icons-material/Add'
+import RefreshIcon from '@mui/icons-material/Refresh'
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import Collapse from '@mui/material/Collapse'
 import { useSelector } from 'react-redux'
@@ -291,6 +292,7 @@ const AdvanceKendoTable = ({
   remarkDialogOpen = false,
   saveChanges = () => {},
   fetchData = () => {},
+  onRefresh = null,
   deleteRowData = () => {},
   handleCalculate = () => {},
   handleUnitChange = () => {},
@@ -385,6 +387,7 @@ const AdvanceKendoTable = ({
   const [selectedRows, setSelectedRows] = useState([])
   const [deleteMultipleConfirms, setDeleteMultipleConfirms] = useState(false)
   const [openSelectionDialog, setOpenSelectionDialog] = useState(false)
+  const [openRefreshDialog, setOpenRefreshDialog] = useState(false)
 
   // Use external customModifiedCells if provided, otherwise use internal
   const customModifiedCells =
@@ -1677,11 +1680,25 @@ const AdvanceKendoTable = ({
       }, 500)
     }
   }
+  const handleRefreshConfirm = async () => {
+    setOpenRefreshDialog(false)
+    await handleRefresh()
+  }
+
   const handleRefresh = async () => {
+    setIsButtonDisabled(true)
     try {
-      fetchData()
+      if (onRefresh) {
+        await onRefresh()
+      } else {
+        fetchData()
+      }
     } catch (error) {
       console.error('Error saving refresh data:', error)
+    } finally {
+      setTimeout(() => {
+        setIsButtonDisabled(false)
+      }, 500)
     }
   }
 
@@ -3975,6 +3992,18 @@ const AdvanceKendoTable = ({
                 </Button>
               )}
 
+              {permissions?.showRefresh && (
+                <Button
+                  variant='contained'
+                  onClick={() => setOpenRefreshDialog(true)}
+                  startIcon={<RefreshIcon sx={{ fontSize: 16 }} />}
+                  disabled={isButtonDisabled || READ_ONLY}
+                  className='btn-calculate'
+                >
+                  {permissions?.refreshButtonName || 'Refresh'}
+                </Button>
+              )}
+
               {permissions?.showFinalSubmit && (
                 <Button
                   variant='contained'
@@ -4198,6 +4227,20 @@ const AdvanceKendoTable = ({
         deleteTheRecord={handleDeleteMultiple}
         confirmButtonText={'Delete'}
       />
+      {/* Refresh confirmation */}
+      {permissions?.showRefresh && (
+        <GenericConfirmDialog
+          open={openRefreshDialog}
+          onClose={() => setOpenRefreshDialog(false)}
+          onConfirm={handleRefreshConfirm}
+          title={permissions?.refreshDialogTitle || 'CONFIRM'}
+          message={
+            permissions?.refreshDialogMessage ||
+            'Refreshing will recalculate and override the current plant requirement data for this year. Do you want to continue?'
+          }
+          confirmText={permissions?.refreshConfirmText || 'Yes'}
+        />
+      )}
       {/* Generic selection action confirmation */}
       {selectionAction && (
         <GenericConfirmDialog

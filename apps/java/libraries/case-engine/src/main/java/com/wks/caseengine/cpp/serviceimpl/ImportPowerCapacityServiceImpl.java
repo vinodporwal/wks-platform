@@ -649,6 +649,7 @@ public class ImportPowerCapacityServiceImpl implements ImportPowerCapacityServic
         norm.setDisplayName(name);
         norm.setUom("MW");
         norm.setSapMaterialCode(template.getSapMaterialCode());
+        norm.setType(template.getType());
         norm.setPlantFkId(plantFkId);
         norm.setNormParameterTypeFkId(template.getNormParameterTypeFkId());
         norm.setNormTypeFKId(normType);

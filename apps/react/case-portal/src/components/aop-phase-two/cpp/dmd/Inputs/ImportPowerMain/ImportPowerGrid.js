@@ -15,7 +15,7 @@ import { generateExcelName } from 'components/aop-phase-two/common/utilities/exc
 import DeleteDialog from 'components/aop-phase-two/common/AdvanceKendoTable/components/DeleteDialog'
 import AddSourceDialog from './components/AddSourceDialog'
 
-const ImportPowerGrid = ({ setImportData }) => {
+const ImportPowerGrid = ({ setImportData, onSourceDeleted }) => {
   const keycloak = useSession()
 
   // State management
@@ -90,6 +90,22 @@ const ImportPowerGrid = ({ setImportData }) => {
       editable: false,
     },
     {
+      field: 'utilityCostCenterName',
+      title: 'Utility Cost Center',
+      width: 150,
+      minWidth: 150,
+      type: 'text',
+      editable: false,
+    },
+    {
+      field: 'utilityCostCenterCode',
+      title: 'Utility Cost Center Code',
+      width: 150,
+      minWidth: 150,
+      type: 'text',
+      editable: false,
+    },
+    {
       field: 'materialName',
       title: 'Material Name',
       width: 150,
@@ -105,6 +121,22 @@ const ImportPowerGrid = ({ setImportData }) => {
       type: 'text',
       editable: false,
       hidden: false,
+    },
+    {
+      field: 'materialCostCenterName',
+      title: 'Material Cost Center',
+      width: 150,
+      minWidth: 150,
+      type: 'text',
+      editable: false,
+    },
+    {
+      field: 'materialCostCenterCode',
+      title: 'Material Cost Center Code',
+      width: 150,
+      minWidth: 150,
+      type: 'text',
+      editable: false,
     },
     {
       field: 'uom',
@@ -343,8 +375,12 @@ const ImportPowerGrid = ({ setImportData }) => {
       procurementPlant: 'Total',
       utilityName: '',
       utilityCode: '',
+      utilityCostCenterName: '',
+      utilityCostCenterCode: '',
       materialName: '',
       materialCode: '',
+      materialCostCenterName: '',
+      materialCostCenterCode: '',
       uom: lastRow.uom || '',
       aopYear: lastRow.aopYear || '',
       ...totals,
@@ -609,6 +645,7 @@ const ImportPowerGrid = ({ setImportData }) => {
         severity: 'success',
       })
       fetchImportPowerData()
+      onSourceDeleted?.()
     } catch (error) {
       console.error('Error deleting source:', error)
       setSnackbarOpen(true)

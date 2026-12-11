@@ -85,8 +85,10 @@ public interface CPPImportPowerRepository extends JpaRepository<CPPImportPower, 
             utilityPlant.DisplayName                         AS utilityPlantName,
             ip.Utility_CostCenter_FK_Id                      AS utilityCostCenterId,
             ucc.CostCenterName                               AS utilityCostCenterName,
+            ucc.CostCenterCode                               AS utilityCostCenterCode,
             ip.Material_CostCenter_FK_Id                     AS materialCostCenterId,
-            mcc.CostCenterName                               AS materialCostCenterName
+            mcc.CostCenterName                               AS materialCostCenterName,
+            mcc.CostCenterCode                               AS materialCostCenterCode
         FROM [dbo].[CPPImportPower] ip WITH(NOLOCK)
         INNER JOIN ImportPlants imp
             ON ip.ImportPlantFK_ID = imp.importPlantId
@@ -106,6 +108,7 @@ public interface CPPImportPowerRepository extends JpaRepository<CPPImportPower, 
         LEFT JOIN [dbo].[CPPCostCentersMaster] mcc WITH(NOLOCK)
             ON mcc.CostCenterId = CAST(ip.Material_CostCenter_FK_Id AS NVARCHAR(36))
         WHERE ip.AOPYear = :aopYear
+          AND ISNULL(ip.IsDeleted, 0) = 0
           AND ISNULL(np.isVisible, 1) = 1
         ORDER BY importPlant.DisplayName, np.SAPMaterialCode
         """, nativeQuery = true)
@@ -164,7 +167,7 @@ public interface CPPImportPowerRepository extends JpaRepository<CPPImportPower, 
     List<UtilityPlantProjection> getUtilityPlants(
             @Param("cppPlantId") UUID cppPlantId);
 
-    CPPImportPower findByNormParameterFkId(UUID normParameterFkId);
+    List<CPPImportPower> findByNormParameterFkId(UUID normParameterFkId);
 
     /**
      * Finds all CPPImportPower rows for a material norm within a specific AOP year.
