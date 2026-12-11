@@ -19,6 +19,7 @@ export const ReportDataService = {
   deleteRoutineShutdownsMonthwiseData,
   getMonthlyProductionReportData,
   getOptimizerInputOutput,
+  getReportNormComparisonWithGradeMix
 }
 
 async function getShutdownData(keycloak, PLANT_ID, AOP_YEAR, type) {
@@ -381,3 +382,20 @@ async function getOptimizerInputOutput(keycloak, PLANT_ID, AOP_YEAR) {
     return await Promise.reject(e)
   }
 }
+
+async function getReportNormComparisonWithGradeMix(keycloak, PLANT_ID, AOP_YEAR) {
+  const url = `${Config.CaseEngineUrl}/task/report-norm-comparison-with-grade-mix?plantId=${PLANT_ID}&year=${AOP_YEAR}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
