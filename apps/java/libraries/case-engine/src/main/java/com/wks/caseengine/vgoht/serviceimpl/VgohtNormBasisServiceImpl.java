@@ -839,6 +839,11 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 				saveMonthlyValue(dto.getNormParameterFKId(), year, 3, dto.getMar(), dto.getRemarks());
 			}
 
+			Plants plant = plantsRepository.findById(plantFKId).get();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+			String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+			aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
+
 			AOPMessageVM response = new AOPMessageVM();
 			response.setCode(200);
 			response.setMessage("Monthly values saved successfully");
@@ -1047,6 +1052,11 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 			saveMonth(dto.getNormParameterFKId(), year, 2, dto.getFeb(), dto.getRemarks());
 			saveMonth(dto.getNormParameterFKId(), year, 3, dto.getMar(), dto.getRemarks());
 		}
+
+		Plants plant = plantsRepository.findById(plantFKId).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
 
 		AOPMessageVM vm = new AOPMessageVM();
 		vm.setCode(200);
