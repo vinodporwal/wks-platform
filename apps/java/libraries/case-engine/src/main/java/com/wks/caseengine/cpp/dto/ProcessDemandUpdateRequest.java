@@ -11,8 +11,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ProcessDemandUpdateRequest {
     
+    private String id;              // CalculatedProcessDemand row UUID - preferred lookup key
     private String processPlantId;  // Required - composite key part  plantCode
     private String cppUtilityId;    // Required - composite key part
+    private String cppPlantId;      // Sender CPP plant ID - narrows multi-sender rows
+    private String cppPlant;        // Sender CPP plant name - fallback matcher (e.g. Excel import)
     
     // Optional month fields - only send months being updated
     private Double apr;
