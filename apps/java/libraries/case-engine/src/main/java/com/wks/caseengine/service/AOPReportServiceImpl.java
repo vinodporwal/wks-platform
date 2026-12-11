@@ -1483,7 +1483,50 @@ public class AOPReportServiceImpl implements AOPReportService {
 		return aopMessageVM;
 	}
 
-	
+	@Override
+	public AOPMessageVM getNormComparisonWithGradeMix(String plantId, String year) {
+		try {
+			Plants plant = plantsRepository.findById(UUID.fromString(plantId))
+					.orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
+					.orElseThrow(() -> new IllegalArgumentException("Invalid vertical ID"));
+			Sites site = siteRepository.findById(plant.getSiteFkId())
+					.orElseThrow(() -> new IllegalArgumentException("Invalid site ID"));
 
+			String storedProcedure = "[RIL.AOP.Report].[dbo].[" + vertical.getName() + "_" + site.getName()
+					+ "_GetNormComparisonWithGradeMix]";
+			String sql = "EXEC " + storedProcedure + " @plantId = :plantId, @aopYear = :aopYear";
+
+			Query query = entityManager.createNativeQuery(sql);
+			query.setParameter("plantId", plantId);
+			query.setParameter("aopYear", year);
+
+			@SuppressWarnings("unchecked")
+			List<Object[]> results = query.getResultList();
+
+			List<Map<String, Object>> dataList = new ArrayList<>();
+			for (Object[] row : results) {
+				Map<String, Object> map = new java.util.LinkedHashMap<>();
+				map.put("id", row[0] != null ? row[0].toString() : null);
+				map.put("material", row[1] != null ? row[1].toString() : "");
+				map.put("prevBudgetNorm", row[2]);
+				map.put("prevActualNorm", row[3]);
+				map.put("currBudgetBaseNorm", row[4]);
+				map.put("currBudgetPropNorm", row[5]);
+				map.put("remarks", row[6] != null ? row[6].toString() : "");
+				dataList.add(map);
+			}
+
+			AOPMessageVM aopMessageVM = new AOPMessageVM();
+			aopMessageVM.setCode(200);
+			aopMessageVM.setMessage("Data fetched successfully");
+			aopMessageVM.setData(dataList);
+			return aopMessageVM;
+		} catch (IllegalArgumentException e) {
+			throw new RestInvalidArgumentException("Invalid UUID format ", e);
+		} catch (Exception ex) {
+			throw new RuntimeException("Failed to fetch data", ex);
+		}
+	}
 
 }

@@ -310,6 +310,11 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 		// 	return aopMessageVM;
 		// }
 
+		Plants plant = plantsRepository.findById(plantFKId).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
+
 		AOPMessageVM response = new AOPMessageVM();
 		response.setCode(200);
 		response.setMessage("Yearly values saved successfully");
