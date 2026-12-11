@@ -260,7 +260,7 @@ const ProductionNormsBasisPCG = () => {
       case 'pims-monthly-throughput':
       case 'pims-monthly-throughtput':
         return <PIMSMontlyThroughput startDate={startDate} endDate={endDate} />
-      case 'Other Montly Inputs':
+      case 'Other Monthly Inputs':
         return <OtherMonthlyInputs startDate={startDate} endDate={endDate} />
       case 'Report Manual Entry':
         return <ManualEntry />
