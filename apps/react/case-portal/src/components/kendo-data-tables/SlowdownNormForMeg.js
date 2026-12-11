@@ -155,7 +155,7 @@ const SlowdownNormForMeg = () => {
             ...(column.field !== 'particulars' &&
               column.field.toLowerCase() !== 'uom' && {
                 format: valueFormat,
-                type: 'negativeNumber',
+                type: 'number',
               }),
           }
           if (shouldLockColumn(col)) {
@@ -401,6 +401,7 @@ const SlowdownNormForMeg = () => {
         downloadExcelForConfiguration={downloadExcelForConfiguration}
         handleExcelUpload={handleExcelUpload}
         allRedCell={allRedCell}
+        cellHighlightStrategy='slowdownConfig'
       />
     </div>
   )
