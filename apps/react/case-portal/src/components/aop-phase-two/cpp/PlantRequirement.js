@@ -3,6 +3,7 @@ import { Box, Backdrop, CircularProgress } from '@mui/material'
 import { generateHeaderNames } from 'components/aop-phase-two/common/utilities/generateHeaders'
 import { useSelector } from 'react-redux'
 import { UtilityPlantApiServiceV2 } from 'components/aop-phase-two/services/cpp/utilityPlantApiServiceV2'
+import { UtilityPlantApiServiceV2 as JMDUtilityPlantApiServiceV2 } from 'components/aop-phase-two/services/cpp/jmd/utilityPlantApiServiceV2'
 import { useSession } from 'SessionStoreContext'
 import ValueFormatterPhaseTwo, {
   customValueFormatterPhaseTwo,
@@ -296,6 +297,33 @@ const PlantRequirement = () => {
     }
   }
 
+  const handleRefresh = async () => {
+    setLoading(true)
+    try {
+      await JMDUtilityPlantApiServiceV2.refreshPlantRequirement(
+        keycloak,
+        SITE_ID,
+        VERTICAL_ID,
+        AOP_YEAR,
+      )
+      await fetchPlantRequirementData()
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Plant requirement refreshed successfully',
+        severity: 'success',
+      })
+    } catch (error) {
+      console.error('Error refreshing plant requirement:', error)
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Refresh failed. Please try again.',
+        severity: 'error',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
+
   // Permissions (adjust as needed)
   const permissions = {
     showAction: true,
@@ -310,6 +338,7 @@ const PlantRequirement = () => {
     showTitleNameBusiness: true,
     showTitle: true,
     titleName: screenTitle?.title,
+    showRefresh: true,
   }
 
   // Save handler with API call
@@ -391,6 +420,8 @@ const PlantRequirement = () => {
         message: `Successfully saved ${modifiedData.length} changes!`,
         severity: 'success',
       })
+      // Refetch so the grid reflects server-side calculated values
+      await fetchPlantRequirementData()
     } catch (error) {
       console.error('Error saving plant requirement data:', error)
       setSnackbarOpen(true)
@@ -543,6 +574,7 @@ const PlantRequirement = () => {
             saveChanges={saveChanges}
             handleExcelUpload={handleExcelUpload}
             handleExport={handleExport}
+            onRefresh={handleRefresh}
             snackbarData={snackbarData}
             snackbarOpen={snackbarOpen}
             setSnackbarOpen={setSnackbarOpen}
