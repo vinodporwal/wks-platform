@@ -48,12 +48,16 @@ public interface RefineryAopBudgetService {
     public AOPMessageVM getJwUnit(String siteId, String aopYear);
     public List<JwUnitDTO> saveJwUnit(List<JwUnitDTO> jwUnitDTOs, String aopYear);
     public AOPMessageVM getFixedBedAndLabCostData(String aopYear);
+    public byte[] createFixedBedAndLabCostExcel(String aopYear, boolean isAfterSave, List<FixedBedAndLabCostDTO> dtoList);
+    public AOPMessageVM importFixedBedAndLabCostExcel(String aopYear, MultipartFile file);
     public AOPMessageVM getFixedBedCostCentersDropdowns();
     public AOPMessageVM getFBSCCostCenterDropdown();
     public AOPMessageVM getFBSCMaterialDropdown();
     public List<FixedBedAndLabCostDTO> saveFixedBedAndLabCostData(List<FixedBedAndLabCostDTO> dtos, String aopYear);
     public AOPMessageVM deleteFixedBedAndLabCost(String masterId, String aopYear);
     public AOPMessageVM getLabCostData(String aopYear);
+    public byte[] createLabCostExcel(String aopYear, boolean isAfterSave, List<LabCostDTO> dtoList);
+    public AOPMessageVM importLabCostExcel(String aopYear, MultipartFile file);
     public List<LabCostDTO> saveLabCostData(List<LabCostDTO> dtos, String aopYear);
     public AOPMessageVM getLabCostCostCenterDropdown();
     public AOPMessageVM getLabCostMaterialDropdown();
