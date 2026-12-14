@@ -902,12 +902,11 @@ async function saveOtherMonthlyInputData(
  * @returns {Promise} Import response
  */
 async function importOtherMonthlyInputExcel(file, keycloak, plantId, year) {
-  return ImportExportApiService.saveExcelData(
+  return ImportExportApiService.importExcel(
     file,
     keycloak,
-    'production-norms/other-monthly-inputs/import',
-    plantId,
-    year,
+    'other-monthly-inputs-import',
+    {plantId:plantId,aopYear: year},
   )
 }
 
@@ -920,7 +919,7 @@ async function importOtherMonthlyInputExcel(file, keycloak, plantId, year) {
  */
 async function exportOtherMonthlyInputExcel(keycloak, plantId, year) {
   return ImportExportApiService.exportExcelData(keycloak, {
-    endpoint: `production-norms/other-monthly-inputs/export/${plantId}/${year}`,
+    endpoint: `other-monthly-inputs-export?plantId=${plantId}&aopYear=${year}`,
     queryParams: {},
     fileName: `Production_Norms_Other_Monthly_Inputs_${year}.xlsx`,
     method: 'GET',

@@ -9,6 +9,7 @@ import productionColDefsVcm from '../../../assets/kendo_consumption_aop_vcm.json
 import productionColDefsPta from '../../../assets/kendo_consumption_aop_pta.json'
 import productionColDefsPtaPmdPia from '../../../assets/kendo_consumption_pta_pmd_pia.json'
 import productionColDefsChemical from '../../../assets/kendo_consumption_aop_chemical.json'
+import productionColDefsCcrPlatformer from '../../../assets/kendo_consumption_aop_ccr_platformer.json'
 // import productionColDefsVcmDmd from '../../../assets/kendo_consumption_aop_vcmdmd.json'
 import { shouldLockColumn } from 'utils/columnLockUtils'
 
@@ -21,6 +22,13 @@ const getEnhancedColDefs = ({
 }) => {
   let colDefs = productionColDefs
   const IS_PTA_PMD_PIA=lowerVertName === 'pta' && lowerSiteName=== 'pmd' && lowerPlantName === 'pia'
+  const isCcrPlatformer =
+    lowerVertName === 'aromatics' &&
+    lowerSiteName === 'sez' &&
+    (lowerPlantName || '')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() === 'ccr platformer'
 
   if (lowerVertName === 'cracker' && lowerSiteName === 'c2') {
     colDefs = productionColCrackerC2Defs
@@ -60,6 +68,8 @@ const getEnhancedColDefs = ({
     colDefs = productionColDefsVcm
   } else if (lowerVertName === 'chemical') {
     colDefs = productionColDefsChemical
+  } else if (isCcrPlatformer) {
+    colDefs = productionColDefsCcrPlatformer
   }
 
   const enhancedColDefs = colDefs.map((col) => {

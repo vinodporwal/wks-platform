@@ -1,8 +1,24 @@
 package com.wks.caseengine.pcg.serviceimpl;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+
+import org.apache.commons.io.output.ByteArrayOutputStream;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,11 +34,14 @@ import com.wks.caseengine.repository.NormAttributeTransactionsRepository;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Optional;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.ParameterMode;
@@ -31,6 +50,7 @@ import jakarta.persistence.Query;
 import jakarta.persistence.StoredProcedureQuery;
 import com.wks.caseengine.dto.NormBasisPCGDTO;
 import com.wks.caseengine.pcg.dto.GasifierDropdownAopBasisDTO;
+import com.wks.caseengine.pcg.dto.OtherMonthlyInputs;
 import com.wks.caseengine.pcg.dto.TCGTransactionDTO;
 import com.wks.caseengine.pcg.dto.TCGTransactionDropDownDTO;
 import com.wks.caseengine.pcg.dto.TargetActualDafThroughtFilterDTO;
@@ -56,6 +76,9 @@ public class NormBasisPCGServiceImpl implements NormBasisPCGService {
 
 	@Autowired
 	private NormAttributeTransactionsRepository transactionsRepository;
+
+	@Autowired
+	private AOPCalculationUtility aopCalculationUtility;
 
 	@Override
 	public List<NormBasisPCGDTO> getAllNormBasis(UUID plantId, String aopYear) {
@@ -647,5 +670,461 @@ public AOPMessageVM saveTargetActualDafThroughtFilterData(Double attributeValue,
 	
 	}
 
+	@Override
+public List<OtherMonthlyInputs> getOtherMonthlyInputs(UUID plantId, String aopYear) {
+
+    Plants plant = plantsRepository.findById(plantId)
+            .orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
+    Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
+    String procedureName = vertical.getName() + "_GetOther_MonthlyInput";
+
+
+
+    String sql = "EXEC " + "[" + procedureName + "]" +  " @plantId = ?, @aopYear = ?";
+    return jdbcTemplate.query(sql, (rs, rowNum) ->
+        OtherMonthlyInputs.builder()
+            .id(rs.getString("Id") != null ? UUID.fromString(rs.getString("Id")) : null)
+            .normParameterId(rs.getString("NormParameter_Id") != null ? UUID.fromString(rs.getString("NormParameter_Id")) : null)
+            .name(rs.getString("Name"))
+            .displayName(rs.getString("DisplayName"))
+            .uom(rs.getString("UOM"))
+            .normParameterType(rs.getString("NormParameterType"))
+            .displayOrder(rs.getString("DisplayOrder"))
+            .isEditable(rs.getObject("IsEditable") != null ? rs.getBoolean("IsEditable") : null)
+            .config(rs.getString("Config"))
+            .remarks(rs.getString("Remarks"))
+            .type(rs.getString("Type"))
+            .apr(rs.getString("Apr"))
+            .may(rs.getString("May"))
+            .jun(rs.getString("Jun"))
+            .jul(rs.getString("Jul"))
+            .aug(rs.getString("Aug"))
+            .sep(rs.getString("Sep"))
+            .oct(rs.getString("Oct"))
+            .nov(rs.getString("Nov"))
+            .dec(rs.getString("Dec"))
+            .jan(rs.getString("Jan"))
+            .feb(rs.getString("Feb"))
+            .mar(rs.getString("Mar"))
+            .build(),
+        plantId.toString(), aopYear
+    );
+}
+
+@Transactional
+@Override
+public void updateOtherMonthlyInputs(List<OtherMonthlyInputs> dtos, UUID plantId, String aopYear) {
+    if (dtos == null || dtos.isEmpty()) {
+        return;
+    }
+
+    String sql = """
+        MERGE INTO NormAttributeTransactions AS target
+        USING (SELECT ? AS NormParameter_FK_Id, ? AS AuditYear, ? AS AOPMonth) AS source
+        ON target.NormParameter_FK_Id = source.NormParameter_FK_Id
+           AND target.AuditYear = source.AuditYear
+           AND target.AOPMonth = source.AOPMonth
+        WHEN MATCHED THEN
+            UPDATE SET AttributeValue = ?, Remarks = ?, ModifiedOn = GETDATE()
+        WHEN NOT MATCHED THEN
+            INSERT (Id, NormParameter_FK_Id, AuditYear, AOPMonth, AttributeValue, Remarks, CreatedOn, ModifiedOn)
+            VALUES (NEWID(), ?, ?, ?, ?, ?, GETDATE(), GETDATE());
+    """;
+
+    List<Object[]> batchArgs = new ArrayList<>();
+
+    for (OtherMonthlyInputs dto : dtos) {
+        UUID normParamId = dto.getNormParameterId() != null ? dto.getNormParameterId() : dto.getId();
+        if (normParamId == null) {
+            continue;
+        }
+
+        String remarks = dto.getRemarks();
+
+        int[] months = new int[] { 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3 };
+        String[] values = new String[] {
+            dto.getApr(), dto.getMay(), dto.getJun(), dto.getJul(),
+            dto.getAug(), dto.getSep(), dto.getOct(), dto.getNov(),
+            dto.getDec(), dto.getJan(), dto.getFeb(), dto.getMar()
+        };
+
+        for (int i = 0; i < 12; i++) {
+            int month = months[i];
+            String value = values[i];
+
+            // Skip months with null or empty values to avoid SQL NOT NULL constraint error
+            if (value == null || value.trim().isEmpty()) {
+                continue;
+            }
+
+            batchArgs.add(new Object[] {
+                normParamId.toString(), aopYear, month,
+                value, remarks,
+                normParamId.toString(), aopYear, month, value, remarks
+            });
+        }
+    }
+
+    if (!batchArgs.isEmpty()) {
+        jdbcTemplate.batchUpdate(sql, batchArgs);
+
+        Plants plant = plantsRepository.findById(plantId).get();
+        Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+        String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+        aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
+    }
+}
+
+@Override
+public byte[] exportOtherMonthlyInputs(UUID plantId, String aopYear, boolean isAfterSave, List<OtherMonthlyInputs> dtoList) {
+    try {
+        if (!isAfterSave) {
+            dtoList = getOtherMonthlyInputs(plantId, aopYear);
+        }
+
+        Workbook workbook = new XSSFWorkbook();
+        Sheet sheet = workbook.createSheet("PIMS Monthly Throughput");
+
+        // Header style
+        CellStyle headerStyle = workbook.createCellStyle();
+        Font headerFont = workbook.createFont();
+        headerFont.setBold(true);
+        headerStyle.setFont(headerFont);
+        headerStyle.setFillForegroundColor(IndexedColors.GREY_40_PERCENT.getIndex());
+        headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        headerStyle.setBorderTop(BorderStyle.THIN);
+        headerStyle.setBorderBottom(BorderStyle.THIN);
+        headerStyle.setBorderLeft(BorderStyle.THIN);
+        headerStyle.setBorderRight(BorderStyle.THIN);
+        headerStyle.setAlignment(HorizontalAlignment.CENTER);
+
+        // Locked style (greyed out, non-editable)
+        CellStyle lockedStyle = workbook.createCellStyle();
+        lockedStyle.setLocked(true);
+        lockedStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        lockedStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        lockedStyle.setBorderTop(BorderStyle.THIN);
+        lockedStyle.setBorderBottom(BorderStyle.THIN);
+        lockedStyle.setBorderLeft(BorderStyle.THIN);
+        lockedStyle.setBorderRight(BorderStyle.THIN);
+
+        // Unlocked style (editable)
+        CellStyle unlockedStyle = workbook.createCellStyle();
+        unlockedStyle.setLocked(false);
+        unlockedStyle.setBorderTop(BorderStyle.THIN);
+        unlockedStyle.setBorderBottom(BorderStyle.THIN);
+        unlockedStyle.setBorderLeft(BorderStyle.THIN);
+        unlockedStyle.setBorderRight(BorderStyle.THIN);
+
+        int currentRow = 0;
+
+        List<String> headerNames = new ArrayList<>(Arrays.asList(
+            "Type", "Particulars", "UOM",
+            "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar",
+            "Remarks", "NormParameter_Id", "AOPYear", "PlantId"
+        ));
+
+        if (isAfterSave) {
+            headerNames.add("Status");
+            headerNames.add("Error Description");
+        }
+
+        Row headerRow = sheet.createRow(currentRow++);
+        for (int col = 0; col < headerNames.size(); col++) {
+            Cell cell = headerRow.createCell(col);
+            cell.setCellValue(headerNames.get(col));
+            cell.setCellStyle(headerStyle);
+        }
+
+        for (OtherMonthlyInputs dto : dtoList) {
+            Row row = sheet.createRow(currentRow++);
+
+            // Col 0: Type (Locked, greyed out)
+            Cell c0 = row.createCell(0);
+            c0.setCellValue(dto.getNormParameterType() != null ? dto.getNormParameterType() : "");
+            c0.setCellStyle(lockedStyle);
+
+            // Col 1: Particulars (Locked, greyed out)
+            Cell c1 = row.createCell(1);
+            c1.setCellValue(dto.getDisplayName() != null ? dto.getDisplayName() : (dto.getName() != null ? dto.getName() : ""));
+            c1.setCellStyle(lockedStyle);
+
+            // Col 2: UOM (Locked, greyed out)
+            Cell c2 = row.createCell(2);
+            c2.setCellValue(dto.getUom() != null ? dto.getUom() : "");
+            c2.setCellStyle(lockedStyle);
+
+            // Cols 3 to 14: 12 months (Unlocked, editable)
+            String[] months = new String[] {
+                dto.getApr(), dto.getMay(), dto.getJun(), dto.getJul(), dto.getAug(), dto.getSep(),
+                dto.getOct(), dto.getNov(), dto.getDec(), dto.getJan(), dto.getFeb(), dto.getMar()
+            };
+
+            for (int m = 0; m < 12; m++) {
+                Cell c = row.createCell(3 + m);
+                String val = months[m];
+                if (val != null && !val.trim().isEmpty()) {
+                    try {
+                        double d = Double.parseDouble(val.trim());
+                        c.setCellValue(d);
+                    } catch (Exception ex) {
+                        c.setCellValue(val);
+                    }
+                } else {
+                    c.setCellValue("");
+                }
+                c.setCellStyle(unlockedStyle);
+            }
+
+            // Col 15: Remarks (Unlocked, editable)
+            Cell c15 = row.createCell(15);
+            c15.setCellValue(dto.getRemarks() != null ? dto.getRemarks() : "");
+            c15.setCellStyle(unlockedStyle);
+
+            // Hidden Col 16: NormParameter_Id
+            Cell c16 = row.createCell(16);
+            UUID npId = dto.getNormParameterId() != null ? dto.getNormParameterId() : dto.getId();
+            c16.setCellValue(npId != null ? npId.toString() : "");
+
+            // Hidden Col 17: AOPYear
+            Cell c17 = row.createCell(17);
+            c17.setCellValue(aopYear != null ? aopYear : "");
+
+            // Hidden Col 18: PlantId
+            Cell c18 = row.createCell(18);
+            c18.setCellValue(plantId != null ? plantId.toString() : "");
+
+            if (isAfterSave) {
+                // Col 19: Status
+                Cell c19 = row.createCell(19);
+                c19.setCellValue(dto.getSaveStatus() != null ? dto.getSaveStatus() : "");
+
+                // Col 20: Error Description
+                Cell c20 = row.createCell(20);
+                c20.setCellValue(dto.getErrDescription() != null ? dto.getErrDescription() : "");
+            }
+        }
+
+        // Hide columns 16, 17, 18
+        sheet.setColumnHidden(16, true);
+        sheet.setColumnHidden(17, true);
+        sheet.setColumnHidden(18, true);
+
+        // Protect sheet so locked cells cannot be edited in Excel
+        sheet.protectSheet("");
+
+        // Auto-size columns
+        for (int i = 0; i < headerNames.size(); i++) {
+            if (i < 16 || i > 18) {
+                sheet.autoSizeColumn(i);
+            }
+        }
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        workbook.write(out);
+        workbook.close();
+        return out.toByteArray();
+    } catch (Exception e) {
+        throw new RuntimeException("Failed to export Other monthly inputs data", e);
+    }
+}
+
+@Transactional
+@Override
+public AOPMessageVM importOtherMonthlyInputs(UUID plantId, String aopYear, MultipartFile file) {
+    if (file.isEmpty() || (file.getOriginalFilename() != null && !file.getOriginalFilename().endsWith(".xlsx"))) {
+        throw new IllegalArgumentException("Invalid or empty Excel file.");
+    }
+
+    try (Workbook workbook = new XSSFWorkbook(file.getInputStream())) {
+        Sheet sheet = workbook.getSheetAt(0);
+        if (sheet == null || sheet.getPhysicalNumberOfRows() == 0) {
+            throw new RuntimeException("Excel sheet is empty");
+        }
+
+        // Fetch existing data to compare values and remarks
+        List<OtherMonthlyInputs> existingList = getOtherMonthlyInputs(plantId, aopYear);
+        Map<String, OtherMonthlyInputs> existingMap = new HashMap<>();
+        for (OtherMonthlyInputs item : existingList) {
+            UUID id = item.getNormParameterId() != null ? item.getNormParameterId() : item.getId();
+            if (id != null) {
+                existingMap.put(id.toString().toLowerCase(), item);
+            }
+            if (item.getDisplayName() != null) {
+                existingMap.put(item.getDisplayName().trim().toLowerCase(), item);
+            }
+        }
+
+        List<OtherMonthlyInputs> importedList = new ArrayList<>();
+        List<OtherMonthlyInputs> failedList = new ArrayList<>();
+        List<OtherMonthlyInputs> toSaveList = new ArrayList<>();
+
+        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            Row row = sheet.getRow(i);
+            if (row == null) continue;
+
+            String type = getCellString(row.getCell(0));
+            String particulars = getCellString(row.getCell(1));
+            String uom = getCellString(row.getCell(2));
+
+            String apr = getCellString(row.getCell(3));
+            String may = getCellString(row.getCell(4));
+            String jun = getCellString(row.getCell(5));
+            String jul = getCellString(row.getCell(6));
+            String aug = getCellString(row.getCell(7));
+            String sep = getCellString(row.getCell(8));
+            String oct = getCellString(row.getCell(9));
+            String nov = getCellString(row.getCell(10));
+            String dec = getCellString(row.getCell(11));
+            String jan = getCellString(row.getCell(12));
+            String feb = getCellString(row.getCell(13));
+            String mar = getCellString(row.getCell(14));
+            String remarks = getCellString(row.getCell(15));
+
+            String normParamId = getCellString(row.getCell(16));
+
+            if (particulars.isEmpty() && normParamId.isEmpty() && remarks.isEmpty() && apr.isEmpty()) {
+                continue;
+            }
+
+            OtherMonthlyInputs dto = OtherMonthlyInputs.builder()
+                .normParameterType(type)
+                .displayName(particulars)
+                .name(particulars)
+                .uom(uom)
+                .apr(apr).may(may).jun(jun).jul(jul)
+                .aug(aug).sep(sep).oct(oct).nov(nov)
+                .dec(dec).jan(jan).feb(feb).mar(mar)
+                .remarks(remarks)
+                .build();
+
+            if (!normParamId.isEmpty()) {
+                try {
+                    dto.setNormParameterId(UUID.fromString(normParamId));
+                    dto.setId(UUID.fromString(normParamId));
+                } catch (Exception ignored) {}
+            }
+
+            // Find existing record
+            OtherMonthlyInputs existing = null;
+            if (dto.getNormParameterId() != null) {
+                existing = existingMap.get(dto.getNormParameterId().toString().toLowerCase());
+            }
+            if (existing == null && !particulars.isEmpty()) {
+                existing = existingMap.get(particulars.trim().toLowerCase());
+                if (existing != null && dto.getNormParameterId() == null) {
+                    dto.setNormParameterId(existing.getNormParameterId() != null ? existing.getNormParameterId() : existing.getId());
+                    dto.setId(dto.getNormParameterId());
+                }
+            }
+
+            // Validation rules:
+            // 1. Check if values changed
+            boolean valuesChanged = false;
+            if (existing != null) {
+                valuesChanged = isValueChanged(existing.getApr(), apr)
+                    || isValueChanged(existing.getMay(), may)
+                    || isValueChanged(existing.getJun(), jun)
+                    || isValueChanged(existing.getJul(), jul)
+                    || isValueChanged(existing.getAug(), aug)
+                    || isValueChanged(existing.getSep(), sep)
+                    || isValueChanged(existing.getOct(), oct)
+                    || isValueChanged(existing.getNov(), nov)
+                    || isValueChanged(existing.getDec(), dec)
+                    || isValueChanged(existing.getJan(), jan)
+                    || isValueChanged(existing.getFeb(), feb)
+                    || isValueChanged(existing.getMar(), mar);
+            } else {
+                valuesChanged = true;
+            }
+
+            String errorMsg = null;
+            if (valuesChanged) {
+                if (remarks == null || remarks.trim().isEmpty()) {
+                    errorMsg = "Remarks are mandatory when values are updated.";
+                } else if (existing != null && existing.getRemarks() != null && remarks.trim().equalsIgnoreCase(existing.getRemarks().trim())) {
+                    errorMsg = "Remarks must be different from previous remarks when values change.";
+                }
+            }
+
+            if (errorMsg != null) {
+                dto.setSaveStatus("Failed");
+                dto.setErrDescription(errorMsg);
+                failedList.add(dto);
+            } else {
+                dto.setSaveStatus("Success");
+                toSaveList.add(dto);
+            }
+            importedList.add(dto);
+        }
+
+        AOPMessageVM aopMessageVM = new AOPMessageVM();
+        if (!failedList.isEmpty()) {
+            if (!toSaveList.isEmpty()) {
+                updateOtherMonthlyInputs(toSaveList, plantId, aopYear);
+            }
+            byte[] errorFile = exportOtherMonthlyInputs(plantId, aopYear, true, importedList);
+            String base64 = Base64.getEncoder().encodeToString(errorFile);
+            aopMessageVM.setCode(400);
+            aopMessageVM.setData(base64);
+            aopMessageVM.setMessage("Import failed with " + failedList.size() + " validation errors. Please check the downloaded error file.");
+        } else {
+            updateOtherMonthlyInputs(toSaveList, plantId, aopYear);
+            aopMessageVM.setCode(200);
+            aopMessageVM.setMessage("Excel file imported successfully!");
+        }
+
+        return aopMessageVM;
+    } catch (IllegalArgumentException e) {
+        throw e;
+    } catch (Exception ex) {
+        throw new RuntimeException("Failed to import Other monthly inputs data: " + ex.getMessage(), ex);
+    }
+}
+
+private String getCellString(Cell cell) {
+    if (cell == null) return "";
+    switch (cell.getCellType()) {
+        case STRING:
+            return cell.getStringCellValue().trim();
+        case NUMERIC:
+            double d = cell.getNumericCellValue();
+            if (d == (long) d) {
+                return String.format("%d", (long) d);
+            } else {
+                return String.valueOf(d);
+            }
+        case BOOLEAN:
+            return String.valueOf(cell.getBooleanCellValue());
+        case FORMULA:
+            try {
+                return String.valueOf(cell.getNumericCellValue());
+            } catch (Exception e) {
+                return cell.getStringCellValue().trim();
+            }
+        default:
+            return "";
+    }
+}
+
+private boolean isValueChanged(String oldVal, String newVal) {
+    if ((oldVal == null || oldVal.trim().isEmpty()) && (newVal == null || newVal.trim().isEmpty())) {
+        return false;
+    }
+    if (oldVal == null || newVal == null) {
+        return true;
+    }
+    try {
+        double d1 = Double.parseDouble(oldVal.trim());
+        double d2 = Double.parseDouble(newVal.trim());
+        return Math.abs(d1 - d2) > 0.000001;
+    } catch (Exception e) {
+        return !oldVal.trim().equalsIgnoreCase(newVal.trim());
+    }
+}
 
 }
+
+
+
