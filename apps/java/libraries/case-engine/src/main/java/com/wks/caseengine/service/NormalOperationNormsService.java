@@ -26,6 +26,7 @@ public interface NormalOperationNormsService {
 	AOPMessageVM getNormsTransactionFinalNorms(String plantId, String aopYear);
 	public byte[] createExcel(String year, UUID plantFKId,boolean isAfterSave,List<MCUNormsValueDTO> dtoList,String mode,String gradeId);
 	public byte[] createExcelSAP(String year, UUID plantFKId,boolean isAfterSave,List<MCUNormsValueDTO> dtoList,String mode,String gradeId);
+	public byte[] createExcelSAPWithAvg(String year, UUID plantFKId,boolean isAfterSave,List<MCUNormsValueDTO> dtoList,String mode,String gradeId);
 	public byte[] createExcelWithSapCode(String year, UUID plantFKId,boolean isAfterSave,List<MCUNormsValueDTO> dtoList,String mode,String gradeId);
 	public byte[] exportSteadyStateNormsChemical(String year, UUID plantFKId,boolean isAfterSave,List<MCUNormsValueDTO> dtoList);
 	public byte[] exportSteadyStateNorms(String year, UUID plantFKId,boolean isAfterSave,List<MCUNormsValueDTO> dtoList,String mode);
