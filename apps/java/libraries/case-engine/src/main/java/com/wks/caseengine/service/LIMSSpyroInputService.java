@@ -13,6 +13,7 @@ import com.wks.caseengine.message.vm.AOPMessageVM;
 public interface LIMSSpyroInputService {
 	
     AOPMessageVM getLIMSSpyroInput(String plantId, String aopYear);
+    AOPMessageVM loadNaphthaVmd(String plantId, String aopYear);
 	AOPMessageVM getLIMSDate(String plantId, String aopYear);
     AOPMessageVM loadLIMSSpyroInput(String plantId, String aopYear, String startDate, String endDate);
     AOPMessageVM saveLIMSSpyroInput(String year, String plantFKId, List<LIMSSpyroInputDTO> lIMSSpyroInputDTOs);

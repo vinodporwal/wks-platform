@@ -121,6 +121,7 @@ const SteadyStateConsumption = () => {
   // calculationObject for conditional calculateDisabled
   const [calculationObject, setCalculationObject] = useState([])
   const siteName = (siteObject?.name || '').trim().toUpperCase()
+  const isVmdSite = siteName.toLowerCase() === 'vmd'
   const plantName = (plantObject?.name || '').trim()
   const isDtaUnitPlants = siteName.toLowerCase() === 'dta' &&
     (
@@ -579,6 +580,28 @@ const SteadyStateConsumption = () => {
         editable: true,
         customCell: MonthDataCell,
       },
+      ...(isVmdSite
+        ? [
+            {
+              field: 'periodAvg',
+              title: 'Period Avg',
+              widthT: 140,
+              minWidth: 140,
+              type: 'number1',
+              editable: false,
+              customCell: MonthDataCell,
+            },
+            {
+              field: 'prevYearAvg',
+              title: 'Prev Year Avg',
+              widthT: 140,
+              minWidth: 140,
+              type: 'number1',
+              editable: false,
+              customCell: MonthDataCell,
+            },
+          ]
+        : []),
       {
         field: 'remarks',
         title: 'Remark',
@@ -588,7 +611,7 @@ const SteadyStateConsumption = () => {
         editable: true,
       },
     ]
-  }, [headerMap, MonthDataCell])
+  }, [headerMap, MonthDataCell, isVmdSite])
 
   useEffect(() => {
     if (PLANT_ID && AOP_YEAR) {

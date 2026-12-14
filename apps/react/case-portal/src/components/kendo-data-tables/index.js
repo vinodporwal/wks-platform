@@ -2901,7 +2901,11 @@ const KendoDataTables = ({
                   onClick={downloadExcelForConfiguration}
                   // disabled={isButtonDisabled || READ_ONLY || rows?.length === 0}
                   //ANY ONE CAN EXPORT
-                  disabled={isButtonDisabled || rows?.length === 0}
+                  disabled={
+                    isButtonDisabled ||
+                    rows?.length === 0 ||
+                    permissions?.disableExport
+                  }
                 >
                   Export
                 </Button>
@@ -2940,7 +2944,11 @@ const KendoDataTables = ({
                       />
                     }
                     className='btn-import'
-                    disabled={isButtonDisabled || READ_ONLY}
+                    disabled={
+                      isButtonDisabled ||
+                      READ_ONLY ||
+                      permissions?.disableImport
+                    }
                   >
                     Import
                   </Button>

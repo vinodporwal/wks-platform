@@ -1,15 +1,22 @@
 package com.wks.caseengine.rest.pcg;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.wks.caseengine.pcg.service.NormBasisPCGService;
 import com.wks.caseengine.pcg.dto.GasifierDropdownAopBasisDTO;
+import com.wks.caseengine.pcg.dto.OtherMonthlyInputs;
 import com.wks.caseengine.pcg.dto.TCGTransactionDTO;
 import com.wks.caseengine.pcg.dto.TargetActualDafThroughtFilterDTO;
 import com.wks.caseengine.pcg.dto.TargetGasifierFilterDTO;
@@ -137,5 +144,71 @@ public class NormBasisPCGController {
     public ResponseEntity<AOPMessageVM> saveTCGTransactionData(@RequestBody List<TCGTransactionDTO> tcgTransactionDTOList, @RequestParam String plantId, @RequestParam String aopYear) {
         AOPMessageVM aopMessageVM = normBasisService.saveTCGTransactionData(tcgTransactionDTOList, plantId, aopYear);
         return ResponseEntity.ok(aopMessageVM);
+    }
+
+    @GetMapping("/other-monthly-inputs")
+    public ResponseEntity<List<OtherMonthlyInputs>> getAllOtherMonthlyInputs(
+            @RequestParam String plantId, 
+            @RequestParam String aopYear) {
+        
+        if (plantId == null || plantId.isEmpty() || aopYear == null || aopYear.isEmpty()) {
+            throw new IllegalArgumentException("Plant ID and AOP Year are required");
+        }
+
+        List<OtherMonthlyInputs> dtos = normBasisService.getOtherMonthlyInputs(UUID.fromString(plantId), aopYear);
+        return ResponseEntity.ok(dtos);
+    }
+
+    @PostMapping("/other-monthly-inputs")
+    public ResponseEntity<Void> updateOtherMonthlyInputs(
+            @RequestBody List<OtherMonthlyInputs> dtos, 
+            @RequestParam String plantId, 
+            @RequestParam String aopYear) {
+        normBasisService.updateOtherMonthlyInputs(dtos, UUID.fromString(plantId), aopYear);
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/other-monthly-inputs-export")
+    public ResponseEntity<byte[]> exportOtherMonthlyInputs(
+
+            @RequestParam(value = "plantId") String plantId,
+            @RequestParam(value = "aopYear") String aopYear
+           ) {
+        try {
+        
+
+            if (plantId == null || plantId.isEmpty() || aopYear == null || aopYear.isEmpty()) {
+                throw new IllegalArgumentException("Plant ID and AOP Year are required for export");
+            }
+
+            byte[] excelBytes = normBasisService.exportOtherMonthlyInputs(UUID.fromString(plantId), aopYear, false, null);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDisposition(ContentDisposition.builder("attachment")
+                    .filename("Production_Norms_PIMS_Monthly_Throughput_" + aopYear + ".xlsx")
+                    .build());
+            headers.setContentLength(excelBytes.length);
+
+            return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PostMapping(value = {
+        "/other-monthly-inputs-import"
+    }, consumes = "multipart/form-data")
+    public AOPMessageVM importOtherMonthlyInputs(
+            @RequestParam(value = "plantId") String plantId,
+            @RequestParam(value = "aopYear") String aopYear,
+            @RequestParam("file") MultipartFile file) {
+        
+        if (plantId == null || plantId.isEmpty() || aopYear == null || aopYear.isEmpty()) {
+            throw new IllegalArgumentException("Plant ID and AOP Year are required for import");
+        }
+
+        return normBasisService.importOtherMonthlyInputs(UUID.fromString(plantId), aopYear, file);
     }
 }
