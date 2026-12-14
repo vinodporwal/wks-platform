@@ -68,6 +68,7 @@ public interface CPPPowerSourceOperationHoursRepository extends JpaRepository<CP
         INNER JOIN dbo.CPPImportPower ip WITH (NOLOCK)
             ON ip.Id = psoh.PowerSource_FK_Id
         AND ip.AOPYear = psoh.AOPYear
+        AND ISNULL(ip.IsDeleted, 0) = 0
 
         INNER JOIN dbo.NormParameters np WITH (NOLOCK)
             ON np.Id = ip.NormParameter_FK_Id
@@ -141,6 +142,7 @@ public interface CPPPowerSourceOperationHoursRepository extends JpaRepository<CP
         LEFT JOIN NormParameters unp3 WITH(NOLOCK) ON unp3.Id = ip.Utility_NormParameter_FK_Id
         WHERE ip.CPPPlant_FK_ID IN :plantIds
         AND ip.AOPYear = :aopYear
+        AND ISNULL(ip.IsDeleted, 0) = 0
 
         ORDER BY plantName, namePrefix, nameNumber, sortDisplayName;
         """, nativeQuery = true)

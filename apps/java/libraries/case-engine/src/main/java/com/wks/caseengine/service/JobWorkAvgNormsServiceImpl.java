@@ -32,10 +32,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.wks.caseengine.dto.JobWorkAvgNormsDTO;
 import com.wks.caseengine.entity.Plants;
+import com.wks.caseengine.entity.Verticals;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 @Service
@@ -52,6 +54,9 @@ public class JobWorkAvgNormsServiceImpl implements JobWorkAvgNormsService {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private AOPCalculationUtility aopCalculationUtility;
 
     @Override
     public AOPMessageVM getJobWorkAvgNormsData(UUID plantId, String aopYear) {
@@ -126,10 +131,19 @@ public class JobWorkAvgNormsServiceImpl implements JobWorkAvgNormsService {
             userName = "System";
         }
 
+        UUID plantId = null;
+        String aopYear = null;
+
         if (dtoList != null) {
             for (JobWorkAvgNormsDTO dto : dtoList) {
                 if (dto.getMaterialId() == null || dto.getAopYear() == null) {
                     continue;
+                }
+                if (plantId == null && dto.getPlantId() != null) {
+                    plantId = dto.getPlantId();
+                }
+                if (aopYear == null) {
+                    aopYear = dto.getAopYear();
                 }
 
                 String checkSql = "SELECT COUNT(*) FROM [JobWorkAvgNormsTransaction] WHERE MaterialSelectionFkId = ? AND aopYear = ?";
@@ -161,6 +175,17 @@ public class JobWorkAvgNormsServiceImpl implements JobWorkAvgNormsService {
                         dto.getAopYear(),
                         userName
                     );
+                }
+            }
+        }
+
+        if (plantId != null && aopYear != null) {
+            Plants plant = plantsRepository.findById(plantId).orElse(null);
+            if (plant != null && plant.getVerticalFKId() != null) {
+                Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).orElse(null);
+                if (vertical != null) {
+                    String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+                    aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
                 }
             }
         }

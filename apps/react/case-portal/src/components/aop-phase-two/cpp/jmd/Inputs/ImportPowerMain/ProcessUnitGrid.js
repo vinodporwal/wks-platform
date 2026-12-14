@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { Box, Tooltip, IconButton } from '@mui/material'
 import EditIcon from '@mui/icons-material/Edit'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
@@ -16,6 +16,11 @@ import { useDebounce } from 'hooks/useDebounce'
 import { generateExcelName } from 'components/aop-phase-two/common/utilities/excelNameUtil'
 import DeleteDialog from 'components/aop-phase-two/common/AdvanceKendoTable/components/DeleteDialog'
 import AddProcessUnitDialog from './components/AddProcessUnitDialog'
+import {
+  buildProcessUnitDemandKwh,
+  buildOpHoursBySource,
+  getMonthlyMaxMap,
+} from './processUnitDemand'
 import { downloadBase64Excel } from 'components/aop-phase-two/common/utilities/downloadBase64Excel'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
 
@@ -49,7 +54,13 @@ const MONTH_TO_INDEX = {
   mar: 3,
 }
 
-const ProcessUnitGrid = ({ importData }) => {
+// Temporary client-side id for rows not yet saved (backend id must be null/UUID)
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+let tempIdCounter = 0
+const generateTempId = () => `tmp_pua_${Date.now()}_${tempIdCounter++}`
+
+const ProcessUnitGrid = ({ importData, refreshKey }) => {
   const keycloak = useSession()
 
   const [modifiedCells, setModifiedCells] = useState({})
@@ -83,6 +94,7 @@ const ProcessUnitGrid = ({ importData }) => {
   const [originalRows, setOriginalRows] = useState([])
   const [sourceRows, setSourceRows] = useState([])
   const [plantRequirementData, setPlantRequirementData] = useState([])
+  const [importOpHours, setImportOpHours] = useState([])
 
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
@@ -98,7 +110,7 @@ const ProcessUnitGrid = ({ importData }) => {
     { field: 'id', title: 'ID', hidden: true },
     {
       field: 'procurementPlant',
-      title: 'Plant',
+      title: 'Procurement Plant',
       width: 150,
       minWidth: 150,
       type: 'text',
@@ -106,17 +118,33 @@ const ProcessUnitGrid = ({ importData }) => {
     },
     {
       field: 'utility',
-      title: 'Utility',
+      title: 'Utility Name',
       width: 180,
       minWidth: 180,
       type: 'text',
       editable: false,
     },
     {
+      field: 'utilityCode',
+      title: 'Utility Code',
+      width: 150,
+      minWidth: 150,
+      type: 'text',
+      editable: false,
+    },
+    {
       field: 'material',
-      title: 'Material',
+      title: 'Material Name',
       width: 180,
       minWidth: 180,
+      type: 'text',
+      editable: false,
+    },
+    {
+      field: 'materialCode',
+      title: 'Material Code',
+      width: 150,
+      minWidth: 150,
       type: 'text',
       editable: false,
     },
@@ -205,8 +233,8 @@ const ProcessUnitGrid = ({ importData }) => {
       }
 
       // sourceRows is set from importData (parent component) via useEffect
-      // Use current sourceRows ref to compute balances
-      const rowsWithBalance = computeBalanceRows(allocations, sourceRows)
+      // Use ref to compute balances without making this callback unstable
+      const rowsWithBalance = computeBalanceRows(allocations, sourceRowsRef.current)
       const finalRows = buildTotalRows(rowsWithBalance)
 
       setRows(finalRows)
@@ -218,7 +246,7 @@ const ProcessUnitGrid = ({ importData }) => {
     } finally {
       setLoading(false)
     }
-  }, [keycloak, PLANT_ID_LIST, AOP_YEAR, sourceRows])
+  }, [keycloak, PLANT_ID_LIST, AOP_YEAR])
 
   const fetchPlantRequirementData = useCallback(async () => {
     setLoading(true)
@@ -236,7 +264,6 @@ const ProcessUnitGrid = ({ importData }) => {
         return
       }
 
-      console.log('res', res)
       const formattedData = res?.map((item, index) => ({
         ...item,
         remarks: item.remarks || '',
@@ -253,19 +280,54 @@ const ProcessUnitGrid = ({ importData }) => {
     }
   }, [keycloak, PLANT_ID_LIST, AOP_YEAR])
 
+  const fetchImportOpHours = useCallback(async () => {
+    try {
+      const res = await InputApiService.getOperationHoursData(
+        keycloak,
+        PLANT_ID_LIST,
+        AOP_YEAR,
+      )
+      setImportOpHours(res?.data?.ImportOperationalHours || [])
+    } catch (error) {
+      console.error('Error fetching import operational hours:', error)
+      setImportOpHours([])
+    }
+  }, [keycloak, PLANT_ID_LIST, AOP_YEAR])
+
   useDebounce(
     () => {
       if (PLANT_ID_LIST?.length && AOP_YEAR) {
         fetchProcessUnitData()
         fetchPlantRequirementData()
+        fetchImportOpHours()
         setModifiedCells({})
       }
     },
     1000,
-    [PLANT_ID_LIST, AOP_YEAR, fetchProcessUnitData, fetchPlantRequirementData],
+    [
+      PLANT_ID_LIST,
+      AOP_YEAR,
+      fetchProcessUnitData,
+      fetchPlantRequirementData,
+      fetchImportOpHours,
+    ],
   )
 
+  // Refetch allocations when a source is deleted upstream (parent bumps refreshKey)
+  useEffect(() => {
+    if (refreshKey > 0 && PLANT_ID_LIST?.length && AOP_YEAR) {
+      fetchProcessUnitData()
+    }
+  }, [refreshKey, fetchProcessUnitData, PLANT_ID_LIST, AOP_YEAR])
+
   useEffect(() => setSourceRows(importData), [importData])
+
+  // Ref mirror so fetch callbacks don't depend on sourceRows identity —
+  // otherwise the debounced fetch refires every time importData arrives
+  const sourceRowsRef = useRef(sourceRows)
+  useEffect(() => {
+    sourceRowsRef.current = sourceRows
+  }, [sourceRows])
 
   // ── Balance / total helpers ────────────────────────────────────────────────
 
@@ -328,10 +390,11 @@ const ProcessUnitGrid = ({ importData }) => {
 
     const plantGroups = {}
     dataRows.forEach((row) => {
-      if (!plantGroups[row.procurementPlant]) {
-        plantGroups[row.procurementPlant] = []
+      const groupKey = row.procurementPlant
+      if (!plantGroups[groupKey]) {
+        plantGroups[groupKey] = []
       }
-      plantGroups[row.procurementPlant].push(row)
+      plantGroups[groupKey].push(row)
     })
 
     const result = []
@@ -339,6 +402,7 @@ const ProcessUnitGrid = ({ importData }) => {
       result.push(...plantGroups[plant])
       const totalRow = {
         id: `TOTAL_${plant}`,
+        plantName: plant,
         procurementPlant: plant,
         utility: '',
         material: '',
@@ -361,6 +425,7 @@ const ProcessUnitGrid = ({ importData }) => {
 
     const grandRow = {
       id: 'GRAND_TOTAL',
+      plantName: 'Total',
       procurementPlant: 'Total',
       title: 'Total',
       utility: '',
@@ -390,10 +455,32 @@ const ProcessUnitGrid = ({ importData }) => {
     return buildTotalRows(rowsWithBalance)
   }
 
-  // Custom item change — recalculates balances and totals
+  // Monthly Power_Dis kWh demand per process unit + op-hours per source
+  const demandKwh = useMemo(
+    () => buildProcessUnitDemandKwh(plantRequirementData),
+    [plantRequirementData],
+  )
+  const opHoursBySource = useMemo(
+    () => buildOpHoursBySource(importOpHours),
+    [importOpHours],
+  )
+  const getRowMaxMap = useCallback(
+    (processUnit, sourceId) =>
+      getMonthlyMaxMap(
+        demandKwh,
+        opHoursBySource,
+        processUnit,
+        sourceId,
+        AOP_YEAR,
+      ),
+    [demandKwh, opHoursBySource, AOP_YEAR],
+  )
+
+  // Custom item change — recalculates balances and totals.
+  // Month cells exceeding the process unit's max are rejected immediately.
   const customItemChange = useCallback(
-    (event, setRowsFunc) => {
-      const { field } = event
+    (event, setRowsFunc, setModifiedCellsFunc) => {
+      const { field, dataItem, value } = event
       if (
         !MONTH_FIELDS.includes(field) &&
         field !== 'processUnit' &&
@@ -402,23 +489,61 @@ const ProcessUnitGrid = ({ importData }) => {
         return
       }
 
+      if (MONTH_FIELDS.includes(field)) {
+        const maxVal = getRowMaxMap(
+          dataItem?.processUnit,
+          dataItem?.sourceId,
+        )?.[field]
+        const numVal = parseFloat(value)
+        if (maxVal !== undefined && !isNaN(numVal) && numVal > maxVal + 0.01) {
+          const monthName = headerMap[MONTH_TO_INDEX[field]] || field
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message: `${dataItem?.processUnit} ${monthName}: Illustrative Qty ${numVal} MW exceeds max ${maxVal} MW`,
+            severity: 'error',
+          })
+
+          // Revert the cell to its previous value
+          const prevVal = rows.find((r) => r.id === dataItem?.id)?.[field]
+          setRowsFunc((currentRows) => {
+            const reverted = currentRows.map((r) =>
+              r.id === dataItem?.id ? { ...r, [field]: prevVal } : r,
+            )
+            return recalcRows(reverted)
+          })
+          if (setModifiedCellsFunc) {
+            setModifiedCellsFunc((prev) => {
+              const key = dataItem?.id
+              if (!prev[key]) return prev
+              return { ...prev, [key]: { ...prev[key], [field]: prevVal } }
+            })
+          }
+          return
+        }
+      }
+
       setRowsFunc((currentRows) => recalcRows(currentRows))
     },
-    [sourceRows],
+    [sourceRows, getRowMaxMap, rows, headerMap],
   )
 
   // ── Row actions ────────────────────────────────────────────────────────────
 
   const handleAddRow = (newRow) => {
+    const rowWithId = {
+      ...newRow,
+      id: newRow.id ?? generateTempId(),
+      inEdit: true,
+    }
     setRows((currentRows) => {
       const dataRows = currentRows.filter((row) => !row.isTotal)
-      const updated = [...dataRows, { ...newRow, inEdit: true }]
+      const updated = [...dataRows, rowWithId]
       return recalcRows(updated)
     })
 
     setModifiedCells((prev) => ({
       ...prev,
-      [newRow.id]: { ...newRow, inEdit: true },
+      [rowWithId.id]: rowWithId,
     }))
   }
 
@@ -452,7 +577,8 @@ const ProcessUnitGrid = ({ importData }) => {
   // ── Edit action cell ───────────────────────────────────────────────────────
 
   const EditActionCell = ({ dataItem, tdProps }) => {
-    if (dataItem?.isTotal) {
+    // Group header rows (dataItem.items) and total rows have no actions
+    if (dataItem?.isTotal || dataItem?.items) {
       return <td {...tdProps} />
     }
     return (
@@ -504,7 +630,7 @@ const ProcessUnitGrid = ({ importData }) => {
     editButton: true,
     saveBtn: true,
     allAction: true,
-    showImport: true,
+    showImport: false,
     showExport: true,
     ExcelName: `Process Unit Allocation - ${AOP_YEAR}`,
     showTitleNameBusiness: true,
@@ -569,6 +695,26 @@ const ProcessUnitGrid = ({ importData }) => {
       return
     }
 
+    // Per-process-unit max check — same rule as AddProcessUnitDialog:
+    // Illustrative Qty cannot exceed the unit's monthly Power_Dis demand (MW)
+    for (const row of modifiedData) {
+      const maxVals = getRowMaxMap(row.processUnit, row.sourceId)
+      if (!maxVals) continue
+      for (const m of MONTH_FIELDS) {
+        const val = Math.round((parseFloat(row[m]) || 0) * 100) / 100
+        if (val > maxVals[m] + 0.01) {
+          const monthName = headerMap[MONTH_TO_INDEX[m]] || m
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message: `${row.processUnit} ${monthName}: Illustrative Qty ${val} MW exceeds max ${maxVals[m]} MW`,
+            severity: 'error',
+          })
+          setLoading(false)
+          return
+        }
+      }
+    }
+
     // Body = direct array of allocation records (plantIds + aopYear sent as query params)
     const processUnitAllocations = modifiedData.map((row) => {
       const stripped = { ...row }
@@ -582,9 +728,9 @@ const ProcessUnitGrid = ({ importData }) => {
         delete stripped[`source_${m}`]
       })
 
-      // For new rows id is null (CREATE) — remove it so backend sees null → INSERT
+      // For new rows id is a temp client id (not a UUID) → remove it so backend sees null → INSERT
       // For existing rows id is a real UUID (UPDATE) — keep it
-      if (!stripped.id) {
+      if (!stripped.id || !UUID_REGEX.test(String(stripped.id))) {
         delete stripped.id
       }
 
@@ -598,12 +744,6 @@ const ProcessUnitGrid = ({ importData }) => {
       })
 
       return stripped
-    })
-
-    console.log('SAVE PAYLOAD', {
-      plantIds: PLANT_ID_LIST,
-      aopYear: AOP_YEAR,
-      processUnitAllocations,
     })
 
     try {
@@ -716,8 +856,8 @@ const ProcessUnitGrid = ({ importData }) => {
 
     try {
       // Call real DELETE API — use the row's actual DB UUID.
-      // For rows not yet saved (id is null), only remove locally.
-      if (rowToDelete.id != null) {
+      // For rows not yet saved (temp client id, not a UUID), only remove locally.
+      if (rowToDelete.id != null && UUID_REGEX.test(String(rowToDelete.id))) {
         await InputApiService.deleteProcessUnitAllocation(
           keycloak,
           rowToDelete.id,
@@ -804,6 +944,8 @@ const ProcessUnitGrid = ({ importData }) => {
         editRowData={editRowData}
         sourceRows={sourceRows}
         plantRequirementData={plantRequirementData}
+        demandKwh={demandKwh}
+        opHoursBySource={opHoursBySource}
         financialYear={AOP_YEAR}
         existingRows={rows}
       />

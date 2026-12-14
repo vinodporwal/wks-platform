@@ -27,6 +27,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 
 import { generateHeaderNames } from 'components/Utilities/generateHeaders'
 import ProductionVolumeDataBasisPeNew from '../Reports/DataSetNewUI/ProductionVolumeDataBasisPeNew'
+import { buildStyledExcelWorkbook } from './DataSetUtility/excelExportUtils'
 
 const MONTH_MAP = {
   jan: 1, january: 1,
@@ -367,30 +368,6 @@ const ProductionVolumeDataBasisPeLegacy = () => {
     tabIndex,
   ])
 
-  // eslint-disable-next-line
-  const INVALID_SHEET_CHARS_RE = /[\\\/\?\*\[\]\:]/g
-  function sanitizeSheetName(name = '', fallback = 'Sheet') {
-    let s = String(name || '')
-      .replace(INVALID_SHEET_CHARS_RE, ' ')
-      .trim()
-    if (s.length === 0) s = fallback
-    if (s.length > 31) s = s.slice(0, 31)
-    return s
-  }
-
-  function normalizeCellValue(v) {
-    if (v === undefined || v === null) return ''
-    if (v instanceof Date) return v
-    if (typeof v === 'object') {
-      try {
-        return JSON.stringify(v)
-      } catch {
-        return String(v)
-      }
-    }
-    return v
-  }
-
   const exportAllGrids = useCallback(() => {
     const keys = Object.keys(exportRefs.current || {})
     const firstKey = keys.find((k) => exportRefs.current[k])
@@ -398,39 +375,8 @@ const ProductionVolumeDataBasisPeLegacy = () => {
     const baseRef = exportRefs.current[firstKey]
     if (!baseRef || typeof baseRef.save !== 'function') return
 
-    const sheets = gridNames
-      .map((gridName, idx) => {
-        const d = dataMap[gridName] || { rows: [], columns: [] }
-        const cols = d.columns || []
-        const rows = d.rows || []
-        if (!cols.length && !rows.length) return null
-
-        const sheetColumns = cols.map((c) => ({
-          autoWidth: true,
-          title: c.title || c.field || '',
-        }))
-
-        const headerRow = {
-          cells: cols.map((c) => ({ value: c.title || c.field || '' })),
-        }
-
-        const dataRows = rows.map((r) => ({
-          cells: cols.map((c) => ({ value: normalizeCellValue(r?.[c.field]) })),
-        }))
-
-        const sheetRows = [headerRow, ...dataRows]
-
-        return {
-          title: sanitizeSheetName(gridName, `Sheet${idx + 1}`),
-          columns: sheetColumns,
-          rows: sheetRows,
-        }
-      })
-      .filter(Boolean)
-
-    if (!sheets.length) return
-
-    const workbookOptions = { sheets }
+    const workbookOptions = buildStyledExcelWorkbook(gridNames, dataMap)
+    if (!workbookOptions) return
 
     try {
       baseRef.save(workbookOptions)

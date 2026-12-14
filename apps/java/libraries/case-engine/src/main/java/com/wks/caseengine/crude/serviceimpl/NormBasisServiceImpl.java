@@ -248,6 +248,9 @@ public class NormBasisServiceImpl implements NormBasisService {
 
      }
 
+      String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+      aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
+
 
 
 
@@ -291,6 +294,9 @@ public class NormBasisServiceImpl implements NormBasisService {
         return aopMessageVM;
 
      }
+
+      String dependentScreen = aopCalculationUtility.resolveDependentScreen("load-configuration", vertical.getName());
+      aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
 
 
     //    normBasisRepository.normCalculation(plantId, aopYear, siteId, periodFrom, periodTo);
@@ -390,11 +396,8 @@ public void updatePimsThroughput(List<NormBasisDTO> normBasisDTOs, UUID plantId,
         jdbcTemplate.batchUpdate(sql, updates);
     }
 
-    if(refineryUtility) {
     String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
     aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
-
-    }
 
 }
 
@@ -498,6 +501,11 @@ public void updatePimsMonthlyThroughput(List<PIMSMonthlyThroughputDTO> dtos, UUI
 
     if (!batchArgs.isEmpty()) {
         jdbcTemplate.batchUpdate(sql, batchArgs);
+
+        Plants plant = plantsRepository.findById(plantId).get();
+        Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+        String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+        aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
     }
 }
 

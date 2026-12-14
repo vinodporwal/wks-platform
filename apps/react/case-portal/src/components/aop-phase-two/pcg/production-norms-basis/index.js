@@ -16,6 +16,7 @@ import ManualEntry from './ManualEntry'
 import TargetGasifierOperation from './TargetGasifierOperation'
 import GasifierOperation from './gasifierOperation'
 import TcgOnlineOffline from './TcgOnlineOffline'
+import OtherMonthlyInputs from './OtherMonthlyInputs'
 
 const ProductionNormsBasisPCG = () => {
   const keycloak = useSession()
@@ -201,17 +202,16 @@ const ProductionNormsBasisPCG = () => {
   const [start, end] = AOP_YEAR ? AOP_YEAR.split('-').map(Number) : [0, 0]
   const prevYearFormatted = `${start - 1}-${(start - 1 + 1).toString().slice(-2)}`
 
-  // Helper function to get tab display name by matching the UUID from tabs array
+  // Helper function to get tab internal name by matching the UUID from tabs array
   const getTabName = (tabId) => {
     if (!tabId || !availableTabs.length) return null
     const tab = availableTabs.find(
       (t) => t.id.toLowerCase() === tabId.toLowerCase(),
     )
-    return tab ? tab.displayName : null
+    return tab ? tab.name : null
   }
 
-
-  // Dynamic tab list from API (filtered to exclude 'Report Manual Entry')
+  // Dynamic tab list from API (show displayName in UI, match logic on name)
   const filteredTabs = tabs
     .map((tabId) => {
       const tabInfo = availableTabs.find(
@@ -220,16 +220,15 @@ const ProductionNormsBasisPCG = () => {
 
       if (!tabInfo) return null
 
-      const name = tabInfo.displayName
-      if (name === 'Constants' && isDisplayConstantToManualEntry) {
-        return {
-          id: tabId,
-          name: 'Manual Entry',
-        }
-      }
+      const displayName =
+        tabInfo.name === 'Constants' && isDisplayConstantToManualEntry
+          ? 'Manual Entry'
+          : tabInfo.displayName
+
       return {
         id: tabId,
-        name,
+        name: tabInfo.name,
+        displayName,
       }
     })
     .filter(Boolean)
@@ -239,11 +238,10 @@ const ProductionNormsBasisPCG = () => {
       return null
     }
 
-    const currentTabId = filteredTabs[tabIndex]?.id
-    if (!currentTabId) return null
+    const currentTab = filteredTabs[tabIndex]
+    if (!currentTab?.id) return null
 
-    const tabData = getTabName(currentTabId)
-    const currentTabName = typeof tabData === 'object' ? tabData.name : tabData
+    const currentTabName = currentTab.name || getTabName(currentTab.id)
 
     switch (currentTabName) {
       case 'Configuration':
@@ -262,6 +260,8 @@ const ProductionNormsBasisPCG = () => {
       case 'pims-monthly-throughput':
       case 'pims-monthly-throughtput':
         return <PIMSMontlyThroughput startDate={startDate} endDate={endDate} />
+      case 'Other Monthly Inputs':
+        return <OtherMonthlyInputs startDate={startDate} endDate={endDate} />
       case 'Report Manual Entry':
         return <ManualEntry />
 
@@ -304,7 +304,7 @@ const ProductionNormsBasisPCG = () => {
           <TabSection
             tabIndex={tabIndex}
             setTabIndex={setTabIndex}
-            tabs={filteredTabs.map((tab) => tab.name)}
+            tabs={filteredTabs.map((tab) => tab.displayName)}
           />
         </Stack>
       )}

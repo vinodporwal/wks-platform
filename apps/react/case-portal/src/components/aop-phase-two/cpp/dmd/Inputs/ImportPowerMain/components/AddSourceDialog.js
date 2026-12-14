@@ -5,21 +5,25 @@ import {
   DialogContent,
   DialogActions,
   TextField,
+  Autocomplete,
   Button,
   Box,
   Grid,
-  MenuItem,
   Typography,
 } from '@mui/material'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
 import { getRoleName } from 'services/role-service'
 import { InputApiService } from 'components/aop-phase-two/services/cpp/jmd/inputApiService'
+import { UtilityPlantApiServiceV2 } from 'components/aop-phase-two/services/cpp/jmd/utilityPlantApiServiceV2'
 import { SaveIcon as SaveImageIcon } from 'assets/images/icons'
 
 const INITIAL_FORM_DATA = {
   cppPlant: '',
   procurementPlant: '',
+  utilityPlant: '',
+  utilityCostCenter: '',
+  materialCostCenter: '',
   name: '',
   displayName: '',
   sapCode: '',
@@ -29,6 +33,9 @@ const INITIAL_FORM_DATA = {
 const INITIAL_FORM_ERROR = {
   cppPlant: { isError: false, errorMessage: '' },
   procurementPlant: { isError: false, errorMessage: '' },
+  utilityPlant: { isError: false, errorMessage: '' },
+  utilityCostCenter: { isError: false, errorMessage: '' },
+  materialCostCenter: { isError: false, errorMessage: '' },
   name: { isError: false, errorMessage: '' },
   displayName: { isError: false, errorMessage: '' },
   sapCode: { isError: false, errorMessage: '' },
@@ -36,16 +43,39 @@ const INITIAL_FORM_ERROR = {
 }
 
 // Fields that are required for form submission
-const REQUIRED_FIELDS = ['cppPlant', 'procurementPlant', 'name', 'uom']
+const REQUIRED_FIELDS = [
+  'cppPlant',
+  'procurementPlant',
+  'utilityPlant',
+  'utilityCostCenter',
+  'materialCostCenter',
+  'name',
+  'sapCode',
+  'uom',
+]
 
 // Human-readable labels for each field
 const FIELD_LABELS = {
   cppPlant: 'CPP Plant',
   procurementPlant: 'Procurement Plant',
+  utilityPlant: 'Utility Plant',
+  utilityCostCenter: 'Utility Cost Center',
+  materialCostCenter: 'Material Cost Center',
   name: 'Name',
   displayName: 'Display Name',
   sapCode: 'SAP Code',
   uom: 'UOM',
+}
+
+// UUIDs from different sources (Redux plant list vs SQL-backed APIs) can
+// differ in casing — compare ids case-insensitively everywhere.
+const sameId = (a, b) =>
+  a != null && b != null && String(a).toLowerCase() === String(b).toLowerCase()
+
+// Cost center option label: "Name - CODE (PlantName)"
+const costCenterLabel = (option) => {
+  const nameCode = [option.label, option.code].filter(Boolean).join(' - ')
+  return option.plantName ? `${nameCode} (${option.plantName})` : nameCode
 }
 
 const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
@@ -55,11 +85,15 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
   const [formData, setFormData] = useState(INITIAL_FORM_DATA)
   const [formError, setFormError] = useState(INITIAL_FORM_ERROR)
   const [isButtonDisabled, setIsButtonDisabled] = useState(false)
+  const [submitError, setSubmitError] = useState('')
   const [procurementPlantOptions, setProcurementPlantOptions] = useState([])
+  const [utilityPlantOptions, setUtilityPlantOptions] = useState([])
+  const [costCenterOptions, setCostCenterOptions] = useState([])
 
   // Read plant list, year, and role flags from the global store
-  const { jmdSelectedPlants, year, oldYear, isReleased, plantObject } =
-    useSelector((state) => state.dataGridStore)
+  const { plantObject, year, oldYear, isReleased } = useSelector(
+    (state) => state.dataGridStore,
+  )
 
   const IS_OLD_YEAR = oldYear?.oldYear
   const IS_RELEASED = isReleased
@@ -67,12 +101,12 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
   const AOP_YEAR = year?.selectedYear
 
   const cppPlantOptions = useMemo(() => {
-    const options = ([plantObject] || []).map((plant) => ({
+    const options = (plantObject ? [plantObject] : []).map((plant) => ({
       value: plant.id,
       label: plant.name || plant.id,
     }))
     if (isEditMode && editRowData?.cppPlantFkId) {
-      if (!options.find((o) => o.value === editRowData.cppPlantFkId)) {
+      if (!options.find((o) => sameId(o.value, editRowData.cppPlantFkId))) {
         options.push({
           value: editRowData.cppPlantFkId,
           label: editRowData.plantName || editRowData.cppPlantFkId,
@@ -103,7 +137,9 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
           // In edit mode, ensure the existing selection is present
           if (isEditMode && editRowData?.importPlantFkId) {
             if (
-              !apiOptions.find((o) => o.value === editRowData.importPlantFkId)
+              !apiOptions.find((o) =>
+                sameId(o.value, editRowData.importPlantFkId),
+              )
             ) {
               apiOptions.push({
                 value: editRowData.importPlantFkId,
@@ -122,6 +158,121 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
     fetchProcurementPlants()
   }, [formData.cppPlant, keycloak, isEditMode, editRowData])
 
+  // Fetch utility plants whenever cppPlant changes
+  useEffect(() => {
+    const fetchUtilityPlants = async () => {
+      if (!formData.cppPlant) {
+        setUtilityPlantOptions([])
+        return
+      }
+      try {
+        const response = await InputApiService.getImportUtilityPlants(
+          keycloak,
+          formData.cppPlant,
+        )
+        if (response && response.data) {
+          const apiOptions = response.data.map((plant) => ({
+            value: plant.id,
+            label: plant.name || plant.id,
+          }))
+
+          // In edit mode, ensure the existing selection is present
+          if (isEditMode && editRowData?.utilityPlantId) {
+            if (
+              !apiOptions.find((o) =>
+                sameId(o.value, editRowData.utilityPlantId),
+              )
+            ) {
+              apiOptions.push({
+                value: editRowData.utilityPlantId,
+                label:
+                  editRowData.utilityPlantName || editRowData.utilityPlantId,
+              })
+            }
+          }
+          // Default-select the utility plant — each CPP plant has exactly one
+          // Utility plant with a single Power_dis norm. The functional update
+          // keeps any existing selection (e.g. edit-mode prefill) untouched.
+          if (apiOptions.length > 0) {
+            setFormData((prev) => ({
+              ...prev,
+              utilityPlant: prev.utilityPlant || apiOptions[0].value,
+            }))
+          }
+          setUtilityPlantOptions(apiOptions)
+        }
+      } catch (error) {
+        console.error('Error fetching utility plants:', error)
+      }
+    }
+
+    fetchUtilityPlants()
+  }, [formData.cppPlant, keycloak, isEditMode, editRowData])
+
+  // Fetch cost centers from the CPPPlantFuelSourceMapping plant cluster of
+  // the selected CPP plant — same cross-plant source as the Fixed
+  // Consumption dialog (e.g. C2 -> DTA, DTA-PCG; SEZ -> SEZ-PCG)
+  useEffect(() => {
+    const fetchCostCenters = async () => {
+      if (!formData.cppPlant) {
+        setCostCenterOptions([])
+        return
+      }
+      try {
+        const response =
+          await UtilityPlantApiServiceV2.getFixedConsumptionPlantOptions(
+            keycloak,
+            formData.cppPlant,
+          )
+        if (response && response.data) {
+          const apiOptions = (response.data.costCenters || []).map((cc) => ({
+            value: cc.id,
+            label: cc.costCenterName || cc.id,
+            code: cc.costCenterCode || '',
+            plantName: cc.cppPlantName || '',
+          }))
+
+          // In edit mode, ensure existing selections are present
+          if (isEditMode) {
+            const extras = []
+            if (
+              editRowData?.utilityCostCenterId &&
+              !apiOptions.find((o) =>
+                sameId(o.value, editRowData.utilityCostCenterId),
+              )
+            ) {
+              extras.push({
+                value: editRowData.utilityCostCenterId,
+                label:
+                  editRowData.utilityCostCenterName ||
+                  editRowData.utilityCostCenterId,
+              })
+            }
+            if (
+              editRowData?.materialCostCenterId &&
+              !apiOptions.find((o) =>
+                sameId(o.value, editRowData.materialCostCenterId),
+              )
+            ) {
+              extras.push({
+                value: editRowData.materialCostCenterId,
+                label:
+                  editRowData.materialCostCenterName ||
+                  editRowData.materialCostCenterId,
+              })
+            }
+            apiOptions.push(...extras)
+          }
+          setCostCenterOptions(apiOptions)
+        }
+      } catch (error) {
+        console.error('Error fetching cost centers:', error)
+      }
+    }
+
+    fetchCostCenters()
+  }, [formData.cppPlant, keycloak, isEditMode, editRowData])
+
   // Reset / pre-populate form whenever the dialog opens
   useEffect(() => {
     if (open) {
@@ -130,6 +281,9 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
         setFormData({
           cppPlant: editRowData.cppPlantFkId || '',
           procurementPlant: editRowData.importPlantFkId || '',
+          utilityPlant: editRowData.utilityPlantId || '',
+          utilityCostCenter: editRowData.utilityCostCenterId || '',
+          materialCostCenter: editRowData.materialCostCenterId || '',
           name: editRowData.materialName || '',
           displayName: editRowData.materialDisplayName || '',
           sapCode: editRowData.materialCode || '',
@@ -141,11 +295,26 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
       }
       setFormError(INITIAL_FORM_ERROR)
       setIsButtonDisabled(false)
+      setSubmitError('')
     }
   }, [open, editRowData])
 
   const handleFieldChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
+    setFormData((prev) => {
+      const updates = { [field]: value }
+
+      // Reset dependent fields when CPP plant changes — the plant-scoped
+      // dropdowns (procurement/utility plants, cost centers) are refetched,
+      // so stale ids from the previous plant must not linger in formData.
+      if (field === 'cppPlant') {
+        updates.procurementPlant = ''
+        updates.utilityPlant = ''
+        updates.utilityCostCenter = ''
+        updates.materialCostCenter = ''
+      }
+
+      return { ...prev, ...updates }
+    })
     // Clear error for the changed field
     if (formError[field]?.isError) {
       setFormError((prev) => ({
@@ -184,6 +353,9 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
       const sourceData = {
         cppPlant: formData.cppPlant,
         procurementPlant: formData.procurementPlant,
+        utilityPlant: formData.utilityPlant,
+        utilityCostCenter: formData.utilityCostCenter || null,
+        materialCostCenter: formData.materialCostCenter || null,
         name: formData.name,
         displayName: formData.displayName,
         sapCode: formData.sapCode,
@@ -197,6 +369,9 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
           editRowData.normParameterFkId,
           {
             procurementPlant: formData.procurementPlant,
+            utilityPlant: formData.utilityPlant,
+            utilityCostCenter: formData.utilityCostCenter || null,
+            materialCostCenter: formData.materialCostCenter || null,
             name: formData.name,
             displayName: formData.displayName,
             sapCode: formData.sapCode,
@@ -218,6 +393,11 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
         isEditMode ? 'Error updating source:' : 'Error adding source:',
         error,
       )
+      setSubmitError(
+        isEditMode
+          ? 'Failed to update source. Please try again.'
+          : 'Failed to add source. Please try again.',
+      )
     } finally {
       setIsButtonDisabled(false)
     }
@@ -230,61 +410,86 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
   return (
     <Dialog open={open} onClose={handleCancel} maxWidth='sm' fullWidth>
       <DialogTitle sx={{ borderBottom: '1px solid #ccc' }}>
-        <Typography variant='h6' className='dialog-title'>
+        <Typography variant='h4' className='dialog-title'>
           {isEditMode ? 'Edit Source' : 'Add Source'}
         </Typography>
       </DialogTitle>
       <DialogContent dividers>
         <Box sx={{ mt: 2 }}>
+          {submitError && (
+            <Typography color='error' variant='body2' sx={{ mb: 2 }}>
+              {submitError}
+            </Typography>
+          )}
           <Grid container spacing={2}>
-            {/* CPP Plant — dropdown */}
-            <Grid item xs={6}>
-              <TextField
-                select
+            {/* CPP Plant — autocomplete */}
+            <Grid item xs={12}>
+              <Autocomplete
                 fullWidth
-                label={FIELD_LABELS.cppPlant}
-                value={formData.cppPlant}
-                onChange={(e) => handleFieldChange('cppPlant', e.target.value)}
-                error={formError.cppPlant.isError}
-                helperText={formError.cppPlant.errorMessage}
-                required
                 size='small'
+                options={cppPlantOptions}
+                getOptionLabel={(option) => option.label}
+                value={
+                  cppPlantOptions.find((o) =>
+                    sameId(o.value, formData.cppPlant),
+                  ) || null
+                }
+                onChange={(e, newValue) =>
+                  handleFieldChange('cppPlant', newValue?.value || '')
+                }
                 disabled={isEditMode}
-              >
-                {cppPlantOptions.map((option) => (
-                  <MenuItem key={option.value} value={option.value}>
-                    {option.label}
-                  </MenuItem>
-                ))}
-              </TextField>
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={FIELD_LABELS.cppPlant}
+                    required
+                    error={formError.cppPlant.isError}
+                    helperText={formError.cppPlant.errorMessage}
+                  />
+                )}
+              />
             </Grid>
 
-            {/* Procurement Plant — dropdown */}
-            <Grid item xs={6}>
-              <TextField
-                select
-                fullWidth
-                label={FIELD_LABELS.procurementPlant}
-                value={formData.procurementPlant}
-                onChange={(e) =>
-                  handleFieldChange('procurementPlant', e.target.value)
-                }
-                error={formError.procurementPlant.isError}
-                helperText={formError.procurementPlant.errorMessage}
-                required
-                size='small'
-                disabled={isEditMode}
+            {/* Sender group */}
+            <Grid item xs={12}>
+              <Typography
+                variant='h4'
+                sx={{ fontWeight: 600, display: 'block' }}
               >
-                {procurementPlantOptions.map((option) => (
-                  <MenuItem key={option.value} value={option.value}>
-                    {option.label}
-                  </MenuItem>
-                ))}
-              </TextField>
+                Sender
+              </Typography>
+            </Grid>
+
+            {/* Procurement Plant — autocomplete */}
+            <Grid item xs={12}>
+              <Autocomplete
+                fullWidth
+                size='small'
+                options={procurementPlantOptions}
+                getOptionLabel={(option) => option.label}
+                value={
+                  procurementPlantOptions.find((o) =>
+                    sameId(o.value, formData.procurementPlant),
+                  ) || null
+                }
+                onChange={(e, newValue) =>
+                  handleFieldChange('procurementPlant', newValue?.value || '')
+                }
+                disabled={isEditMode}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={FIELD_LABELS.procurementPlant}
+                    required
+                    error={formError.procurementPlant.isError}
+                    helperText={formError.procurementPlant.errorMessage}
+                  />
+                )}
+              />
             </Grid>
 
             {/* Name */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
                 label={FIELD_LABELS.name}
@@ -299,7 +504,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             </Grid>
 
             {/* Display Name */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
                 label={FIELD_LABELS.displayName}
@@ -314,7 +519,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             </Grid>
 
             {/* SAP Code */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
                 label={FIELD_LABELS.sapCode}
@@ -322,12 +527,13 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 onChange={(e) => handleFieldChange('sapCode', e.target.value)}
                 error={formError.sapCode.isError}
                 helperText={formError.sapCode.errorMessage}
+                required
                 size='small'
               />
             </Grid>
 
             {/* UOM */}
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
                 label={FIELD_LABELS.uom}
@@ -337,6 +543,97 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 helperText={formError.uom.errorMessage}
                 required
                 size='small'
+              />
+            </Grid>
+
+            {/* Material Cost Center — autocomplete (optional) */}
+            <Grid item xs={12}>
+              <Autocomplete
+                fullWidth
+                size='small'
+                options={costCenterOptions}
+                getOptionLabel={costCenterLabel}
+                value={
+                  costCenterOptions.find((o) =>
+                    sameId(o.value, formData.materialCostCenter),
+                  ) || null
+                }
+                onChange={(e, newValue) =>
+                  handleFieldChange('materialCostCenter', newValue?.value || '')
+                }
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={FIELD_LABELS.materialCostCenter}
+                    required
+                    error={formError.materialCostCenter.isError}
+                    helperText={formError.materialCostCenter.errorMessage}
+                  />
+                )}
+              />
+            </Grid>
+
+            {/* Receiver group */}
+            <Grid item xs={12}>
+              <Typography
+                variant='h4'
+                sx={{ fontWeight: 600, display: 'block' }}
+              >
+                Receiver
+              </Typography>
+            </Grid>
+
+            {/* Utility Plant — autocomplete */}
+            <Grid item xs={12}>
+              <Autocomplete
+                fullWidth
+                size='small'
+                options={utilityPlantOptions}
+                getOptionLabel={(option) => option.label}
+                value={
+                  utilityPlantOptions.find((o) =>
+                    sameId(o.value, formData.utilityPlant),
+                  ) || null
+                }
+                onChange={(e, newValue) =>
+                  handleFieldChange('utilityPlant', newValue?.value || '')
+                }
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={FIELD_LABELS.utilityPlant}
+                    required
+                    error={formError.utilityPlant.isError}
+                    helperText={formError.utilityPlant.errorMessage}
+                  />
+                )}
+              />
+            </Grid>
+
+            {/* Utility Cost Center — autocomplete (optional) */}
+            <Grid item xs={12}>
+              <Autocomplete
+                fullWidth
+                size='small'
+                options={costCenterOptions}
+                getOptionLabel={costCenterLabel}
+                value={
+                  costCenterOptions.find((o) =>
+                    sameId(o.value, formData.utilityCostCenter),
+                  ) || null
+                }
+                onChange={(e, newValue) =>
+                  handleFieldChange('utilityCostCenter', newValue?.value || '')
+                }
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={FIELD_LABELS.utilityCostCenter}
+                    required
+                    error={formError.utilityCostCenter.isError}
+                    helperText={formError.utilityCostCenter.errorMessage}
+                  />
+                )}
               />
             </Grid>
           </Grid>

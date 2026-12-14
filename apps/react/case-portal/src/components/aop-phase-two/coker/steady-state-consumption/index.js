@@ -11,6 +11,7 @@ import { validateRowDataWithRemarks } from '../../common/commonUtilityFunctions'
 import { SteadyStateConsumptionApiService } from '../../services/coker/steadyStateConsumptionApiService'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { generateExcelName } from 'components/aop-phase-two/common/utilities/excelNameUtil'
+import { downloadBase64Excel } from 'components/aop-phase-two/common/utilities/downloadBase64Excel'
 
 const SteadyStateConsumptionCoker = () => {
   const keycloak = useSession()
@@ -36,9 +37,9 @@ const SteadyStateConsumptionCoker = () => {
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
   const EXCEL_EXPORT_TITLE = generateExcelName(
-      dataGridStore,
-      'Steady_State_Consumption'
-    )
+    dataGridStore,
+    'Steady_State_Consumption'
+  )
 
   const columns = [
     {
@@ -58,7 +59,7 @@ const SteadyStateConsumptionCoker = () => {
       minWidth: 200,
       type: 'text',
       editable: false,
-      locked: false,
+      locked: true,
     },
     {
       field: 'productName',
@@ -422,13 +423,42 @@ const SteadyStateConsumptionCoker = () => {
           AOP_YEAR,
           file,
         )
-      setRows([])
-      setOriginalRows([])
-      setSnackbarData({
-        message: 'Data imported successfully!',
-        severity: 'success',
-      })
-      await fetchData()
+
+      if (importedData?.code === 200) {
+        setRows([])
+        setOriginalRows([])
+        setSnackbarData({
+          message: importedData?.message || 'Data imported successfully!',
+          severity: 'success',
+        })
+        await fetchData()
+      } else if (importedData?.code === 400 && importedData?.data) {
+        try {
+          downloadBase64Excel(
+            importedData.data,
+            `Steady_State_Consumption_Errors_${Date.now()}.xlsx`,
+          )
+          setSnackbarData({
+            message:
+              importedData?.message ||
+              'Partial data has been saved. Please check the downloaded error file.',
+            severity: 'warning',
+          })
+          await fetchData()
+        } catch (downloadError) {
+          console.error('Error downloading error file:', downloadError)
+          setSnackbarData({
+            message: 'Import failed but could not download error file.',
+            severity: 'error',
+          })
+        }
+      } else {
+        setSnackbarData({
+          message:
+            importedData?.message || 'Import failed. Please try again.',
+          severity: 'error',
+        })
+      }
     } catch (error) {
       console.error('Error importing steady state consumption data:', error)
       setSnackbarData({
@@ -483,7 +513,7 @@ const SteadyStateConsumptionCoker = () => {
         currentRemark={currentRemark}
         setCurrentRemark={setCurrentRemark}
         currentRowId={currentRowId}
-        setCurrentRowId={() => {}}
+        setCurrentRowId={() => { }}
         saveChanges={saveChanges}
         handleExport={handleExport}
         handleExcelUpload={handleImport}

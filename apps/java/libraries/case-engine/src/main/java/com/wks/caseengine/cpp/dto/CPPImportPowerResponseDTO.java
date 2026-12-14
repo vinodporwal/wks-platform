@@ -47,6 +47,8 @@ public class CPPImportPowerResponseDTO {
     private String utilityPlantName;
     private UUID utilityCostCenterId;
     private String utilityCostCenterName;
+    private String utilityCostCenterCode;
     private UUID materialCostCenterId;
     private String materialCostCenterName;
+    private String materialCostCenterCode;
 }

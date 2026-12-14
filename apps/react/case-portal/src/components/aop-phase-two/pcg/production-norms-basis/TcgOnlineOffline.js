@@ -48,7 +48,7 @@ const monthColumns = [
 const TcgOnlineOffline = () => {
   const keycloak = useSession()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, year } = dataGridStore
+  const { plantObject, year, siteObject, verticalObject } = dataGridStore
 
   const PLANT_ID = plantObject?.id
   const AOP_YEAR = year?.selectedYear
@@ -70,10 +70,22 @@ const TcgOnlineOffline = () => {
   const valueFormat = useMemo(() => customValueFormatterPhaseTwo(5), [])
   const headerMap = useMemo(() => generateHeaderNames(AOP_YEAR), [AOP_YEAR])
 
+  const PLANT_NAME = plantObject?.name?.toLowerCase()
+  const SITE_NAME = siteObject?.name?.toLowerCase()
+  const VERTICAL_NAME = verticalObject?.toLowerCase()
+
   const showError = (message) => {
     setSnackbarOpen(true)
     setSnackbarData({ message, severity: 'error' })
   }
+
+  const gridTitle = useMemo(() => {
+    let name = 'TGC Online/Offline'
+    if(['DTA','SEZ'].includes(SITE_NAME) && ['sru'].includes(PLANT_NAME)){
+      name = 'AGR Inline/Bypass'
+    }
+    return name;
+  }, [SITE_NAME, PLANT_NAME])
 
   const columns = useMemo(
     () => [
@@ -276,7 +288,7 @@ const TcgOnlineOffline = () => {
     showImport: false,
     showTitleNameBusiness: true,
     showTitle: true,
-    titleName: 'TGC Online/Offline',
+    titleName: gridTitle,
     showDropdown: false,
     remarksEditable: true,
   }

@@ -44,4 +44,22 @@ public interface CPPCarryForwardService {
      *         empty result).
      */
     boolean ensureHeatRateYearData(UUID siteId, UUID verticalId, String aopYear);
+
+    /**
+     * Runs dbo.CPP_CarryForwardProcessDemand once for the given
+     * site/vertical. Copies previous-FY CalculatedProcessDemand rows
+     * into the target year for every demand line under the site's CPP
+     * plants (ProcessDemandMaster.cpp_plant_FK_Id → Plants with
+     * SourceName IS NULL) that doesn't have target-year data yet.
+     * Idempotent per (process_plant_id, cpp_utility_id, cpp_plant_id) —
+     * existing target-year rows are skipped.
+     *
+     * @param siteId      site ID (Plants.Site_FK_Id of the CPP plant)
+     * @param verticalId  vertical ID (Plants.Vertical_FK_Id of the CPP plant)
+     * @param aopYear     target financial year, e.g. "2026-27"
+     * @return true when the SP executed successfully; false on failure or
+     *         invalid input (callers should then return the original
+     *         result).
+     */
+    boolean ensureProcessDemandYearData(UUID siteId, UUID verticalId, String aopYear);
 }

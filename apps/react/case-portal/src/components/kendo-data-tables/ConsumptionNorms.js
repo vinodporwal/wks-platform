@@ -656,6 +656,13 @@ const ConsumptionNorms = () => {
     }
   }
 
+  const isCcrPlatformer =
+    (plantObject?.name || '')
+      .toLowerCase()
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() === 'ccr platformer'
+
   const adjustedPermissions = getAdjustedPermissions(
     {
       showAction: false,
@@ -723,7 +730,7 @@ const ConsumptionNorms = () => {
       ExcelName: `${EXCEL_EXPORT_TITLE}_${SCREEN_NAME}`,
       isHeight: lowerVertName !== 'meg' && rows?.length > 10,
       showTitleNameBusiness: true,
-      showReleaseBtn: false,
+      showReleaseBtn: isCcrPlatformer,
       titleName: IS_PTA_PMD_PIA
         ? `Overall AOP Consumption (Norms)`
         : `${SCREEN_NAME}`,

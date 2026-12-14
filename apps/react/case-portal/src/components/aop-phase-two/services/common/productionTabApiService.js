@@ -46,6 +46,12 @@ export const ProductionTabApiService = {
   // Data Filter
   getDataFilterData,
   saveDataFilterData,
+
+  // Other Monthly Input APIs
+  getOtherMonthlyInputData,
+  saveOtherMonthlyInputData,
+  importOtherMonthlyInputExcel,
+  exportOtherMonthlyInputExcel,
 }
 
 // ========================|| Configuration APIs ||=====================================//
@@ -815,3 +821,109 @@ async function saveDataFilterData(
     return await Promise.reject(e)
   }
 }
+
+// ========================|| Other Monthly Input APIs ||=====================================//
+/**
+ * Get Other Monthly Input data
+ * @param {Object} keycloak - Keycloak session
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @returns {Promise} Other Monthly Input data
+ */
+async function getOtherMonthlyInputData(keycloak, plantId, year) {
+  const url = `${Config.CaseEngineUrl}/task/other-monthly-inputs?plantId=${plantId}&aopYear=${year}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Save Other Monthly Input data
+ * @param {Object} keycloak - Keycloak session
+ * @param {string} year - AOP Year
+ * @param {Array} payload - Data to save
+ * @param {string} plantId - Plant ID
+ * @param {string} siteId - Site ID
+ * @param {string} periodFrom - Period start date
+ * @param {string} periodTo - Period end date
+ * @returns {Promise} Save response
+ */
+async function saveOtherMonthlyInputData(
+  keycloak,
+  year,
+  payload,
+  plantId,
+  siteId,
+  periodFrom,
+  periodTo,
+) {
+  const url = `${Config.CaseEngineUrl}/task/other-monthly-inputs?plantId=${plantId}&aopYear=${year}&siteId=${siteId || ''}&periodFrom=${periodFrom || ''}&periodTo=${periodTo || ''}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  const body = JSON.stringify(payload)
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers,
+      body,
+    })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    const result = await json(keycloak, resp)
+    return result || { success: true }
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Import Other Monthly Input Excel file
+ * @param {File} file - Excel file
+ * @param {Object} keycloak - Keycloak session
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @returns {Promise} Import response
+ */
+async function importOtherMonthlyInputExcel(file, keycloak, plantId, year) {
+  return ImportExportApiService.saveExcelData(
+    file,
+    keycloak,
+    'production-norms/other-monthly-inputs/import',
+    plantId,
+    year,
+  )
+}
+
+/**
+ * Export Other Monthly Input Excel file
+ * @param {Object} keycloak - Keycloak session
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @returns {Promise} Export response
+ */
+async function exportOtherMonthlyInputExcel(keycloak, plantId, year) {
+  return ImportExportApiService.exportExcelData(keycloak, {
+    endpoint: `production-norms/other-monthly-inputs/export/${plantId}/${year}`,
+    queryParams: {},
+    fileName: `Production_Norms_Other_Monthly_Inputs_${year}.xlsx`,
+    method: 'GET',
+  })
+}
+

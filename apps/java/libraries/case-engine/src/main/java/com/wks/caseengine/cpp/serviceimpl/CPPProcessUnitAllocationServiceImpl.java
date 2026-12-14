@@ -235,7 +235,11 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
         dto.setProcurementPlant(p.getProcurementPlant());
         dto.setPlantName(p.getPlantName());
         dto.setUtility(p.getUtility());
+        dto.setUtilityCode(p.getUtilityCode());
+        dto.setUtilityName(p.getUtilityName());
         dto.setMaterial(p.getMaterial());
+        dto.setMaterialCode(p.getMaterialCode());
+        dto.setMaterialName(p.getMaterialName());
         dto.setMaterialDisplayName(p.getMaterialDisplayName());
         dto.setUom(p.getUom());
         dto.setProcessUnit(p.getProcessUnit());
@@ -648,10 +652,12 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
         Row headerRow = sheet.createRow(currentRow++);
         col = 0;
 
-        createCell(headerRow, col++, "Procurement Plant", headerStyle);
         createCell(headerRow, col++, "Plant Name", headerStyle);
+        createCell(headerRow, col++, "Procurement Plant", headerStyle);
         createCell(headerRow, col++, "Utility", headerStyle);
+        createCell(headerRow, col++, "Utility Code", headerStyle);
         createCell(headerRow, col++, "Material", headerStyle);
+        createCell(headerRow, col++, "Material Code", headerStyle);
         createCell(headerRow, col++, "UOM", headerStyle);
         createCell(headerRow, col++, "Process Unit", headerStyle);
 
@@ -689,10 +695,12 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
                 col = 0;
                 logger.debug("[Excel Generation] Writing row {} for processUnit: {}", rowCount, dto.getProcessUnit());
 
-                createCell(row, col++, dto.getProcurementPlant(), dataStyle);
                 createCell(row, col++, dto.getPlantName(), dataStyle);
+                createCell(row, col++, dto.getProcurementPlant(), dataStyle);
                 createCell(row, col++, dto.getUtility(), dataStyle);
+                createCell(row, col++, dto.getUtilityCode(), dataStyle);
                 createCell(row, col++, dto.getMaterial(), dataStyle);
+                createCell(row, col++, dto.getMaterialCode(), dataStyle);
                 createCell(row, col++, dto.getUom(), dataStyle);
                 createCell(row, col++, dto.getProcessUnit(), dataStyle);
 
@@ -789,22 +797,24 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
             Sheet sheet = workbook.getSheetAt(0);
 
             // Export column layout (must stay in sync with generateAllocationExcel):
-            // col 0  = Procurement Plant
-            // col 1  = Plant Name
+            // col 0  = Plant Name
+            // col 1  = Procurement Plant
             // col 2  = Utility
-            // col 3  = Material
-            // col 4  = UOM
-            // col 5  = Process Unit
-            // For each month (12 months × 3 columns = 36, cols 6-41):
+            // col 3  = Utility Code
+            // col 4  = Material
+            // col 5  = Material Code
+            // col 6  = UOM
+            // col 7  = Process Unit
+            // For each month (12 months × 3 columns = 36, cols 8-43):
             //   col N   = {Month} Power Qty      (source{Month})
             //   col N+1 = {Month} Illustrative Qty ({month})
             //   col N+2 = {Month} Balance        (balance{Month})
-            // col 42 = Remarks
-            // col 43 = id (hidden)
-            // col 44 = cppPlantId (hidden)
-            // col 45 = sourceId (hidden)
-            // col 46 = normParameterFkId (hidden)
-            // col 47 = processPlantCode (hidden)
+            // col 44 = Remarks
+            // col 45 = id (hidden)
+            // col 46 = cppPlantId (hidden)
+            // col 47 = sourceId (hidden)
+            // col 48 = normParameterFkId (hidden)
+            // col 49 = processPlantCode (hidden)
 
             for (int i = 1; i <= sheet.getLastRowNum(); i++) {
                 Row row = sheet.getRow(i);
@@ -825,65 +835,67 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
 
                 CPPProcessUnitAllocationDTO dto = new CPPProcessUnitAllocationDTO();
 
-                dto.setProcurementPlant(getCellValue(row, 0));
-                dto.setPlantName(getCellValue(row, 1));
+                dto.setPlantName(getCellValue(row, 0));
+                dto.setProcurementPlant(getCellValue(row, 1));
                 dto.setUtility(getCellValue(row, 2));
-                dto.setMaterial(getCellValue(row, 3));
-                dto.setUom(getCellValue(row, 4));
-                dto.setProcessUnit(getCellValue(row, 5));
+                dto.setUtilityCode(getCellValue(row, 3));
+                dto.setMaterial(getCellValue(row, 4));
+                dto.setMaterialCode(getCellValue(row, 5));
+                dto.setUom(getCellValue(row, 6));
+                dto.setProcessUnit(getCellValue(row, 7));
 
-                // Apr: Power Qty (6), Illustrative Qty (7), Balance (8)
-                dto.setSourceApr(getCellBigDecimalValue(row, 6));
-                dto.setApr(getCellBigDecimalValue(row, 7));
-                dto.setBalanceApr(getCellBigDecimalValue(row, 8));
-                // May: Power Qty (9), Illustrative Qty (10), Balance (11)
-                dto.setSourceMay(getCellBigDecimalValue(row, 9));
-                dto.setMay(getCellBigDecimalValue(row, 10));
-                dto.setBalanceMay(getCellBigDecimalValue(row, 11));
-                // Jun: Power Qty (12), Illustrative Qty (13), Balance (14)
-                dto.setSourceJun(getCellBigDecimalValue(row, 12));
-                dto.setJun(getCellBigDecimalValue(row, 13));
-                dto.setBalanceJun(getCellBigDecimalValue(row, 14));
-                // Jul: Power Qty (15), Illustrative Qty (16), Balance (17)
-                dto.setSourceJul(getCellBigDecimalValue(row, 15));
-                dto.setJul(getCellBigDecimalValue(row, 16));
-                dto.setBalanceJul(getCellBigDecimalValue(row, 17));
-                // Aug: Power Qty (18), Illustrative Qty (19), Balance (20)
-                dto.setSourceAug(getCellBigDecimalValue(row, 18));
-                dto.setAug(getCellBigDecimalValue(row, 19));
-                dto.setBalanceAug(getCellBigDecimalValue(row, 20));
-                // Sep: Power Qty (21), Illustrative Qty (22), Balance (23)
-                dto.setSourceSep(getCellBigDecimalValue(row, 21));
-                dto.setSep(getCellBigDecimalValue(row, 22));
-                dto.setBalanceSep(getCellBigDecimalValue(row, 23));
-                // Oct: Power Qty (24), Illustrative Qty (25), Balance (26)
-                dto.setSourceOct(getCellBigDecimalValue(row, 24));
-                dto.setOct(getCellBigDecimalValue(row, 25));
-                dto.setBalanceOct(getCellBigDecimalValue(row, 26));
-                // Nov: Power Qty (27), Illustrative Qty (28), Balance (29)
-                dto.setSourceNov(getCellBigDecimalValue(row, 27));
-                dto.setNov(getCellBigDecimalValue(row, 28));
-                dto.setBalanceNov(getCellBigDecimalValue(row, 29));
-                // Dec: Power Qty (30), Illustrative Qty (31), Balance (32)
-                dto.setSourceDec(getCellBigDecimalValue(row, 30));
-                dto.setDec(getCellBigDecimalValue(row, 31));
-                dto.setBalanceDec(getCellBigDecimalValue(row, 32));
-                // Jan: Power Qty (33), Illustrative Qty (34), Balance (35)
-                dto.setSourceJan(getCellBigDecimalValue(row, 33));
-                dto.setJan(getCellBigDecimalValue(row, 34));
-                dto.setBalanceJan(getCellBigDecimalValue(row, 35));
-                // Feb: Power Qty (36), Illustrative Qty (37), Balance (38)
-                dto.setSourceFeb(getCellBigDecimalValue(row, 36));
-                dto.setFeb(getCellBigDecimalValue(row, 37));
-                dto.setBalanceFeb(getCellBigDecimalValue(row, 38));
-                // Mar: Power Qty (39), Illustrative Qty (40), Balance (41)
-                dto.setSourceMar(getCellBigDecimalValue(row, 39));
-                dto.setMar(getCellBigDecimalValue(row, 40));
-                dto.setBalanceMar(getCellBigDecimalValue(row, 41));
+                // Apr: Power Qty (8), Illustrative Qty (9), Balance (10)
+                dto.setSourceApr(getCellBigDecimalValue(row, 8));
+                dto.setApr(getCellBigDecimalValue(row, 9));
+                dto.setBalanceApr(getCellBigDecimalValue(row, 10));
+                // May: Power Qty (11), Illustrative Qty (12), Balance (13)
+                dto.setSourceMay(getCellBigDecimalValue(row, 11));
+                dto.setMay(getCellBigDecimalValue(row, 12));
+                dto.setBalanceMay(getCellBigDecimalValue(row, 13));
+                // Jun: Power Qty (14), Illustrative Qty (15), Balance (16)
+                dto.setSourceJun(getCellBigDecimalValue(row, 14));
+                dto.setJun(getCellBigDecimalValue(row, 15));
+                dto.setBalanceJun(getCellBigDecimalValue(row, 16));
+                // Jul: Power Qty (17), Illustrative Qty (18), Balance (19)
+                dto.setSourceJul(getCellBigDecimalValue(row, 17));
+                dto.setJul(getCellBigDecimalValue(row, 18));
+                dto.setBalanceJul(getCellBigDecimalValue(row, 19));
+                // Aug: Power Qty (20), Illustrative Qty (21), Balance (22)
+                dto.setSourceAug(getCellBigDecimalValue(row, 20));
+                dto.setAug(getCellBigDecimalValue(row, 21));
+                dto.setBalanceAug(getCellBigDecimalValue(row, 22));
+                // Sep: Power Qty (23), Illustrative Qty (24), Balance (25)
+                dto.setSourceSep(getCellBigDecimalValue(row, 23));
+                dto.setSep(getCellBigDecimalValue(row, 24));
+                dto.setBalanceSep(getCellBigDecimalValue(row, 25));
+                // Oct: Power Qty (26), Illustrative Qty (27), Balance (28)
+                dto.setSourceOct(getCellBigDecimalValue(row, 26));
+                dto.setOct(getCellBigDecimalValue(row, 27));
+                dto.setBalanceOct(getCellBigDecimalValue(row, 28));
+                // Nov: Power Qty (29), Illustrative Qty (30), Balance (31)
+                dto.setSourceNov(getCellBigDecimalValue(row, 29));
+                dto.setNov(getCellBigDecimalValue(row, 30));
+                dto.setBalanceNov(getCellBigDecimalValue(row, 31));
+                // Dec: Power Qty (32), Illustrative Qty (33), Balance (34)
+                dto.setSourceDec(getCellBigDecimalValue(row, 32));
+                dto.setDec(getCellBigDecimalValue(row, 33));
+                dto.setBalanceDec(getCellBigDecimalValue(row, 34));
+                // Jan: Power Qty (35), Illustrative Qty (36), Balance (37)
+                dto.setSourceJan(getCellBigDecimalValue(row, 35));
+                dto.setJan(getCellBigDecimalValue(row, 36));
+                dto.setBalanceJan(getCellBigDecimalValue(row, 37));
+                // Feb: Power Qty (38), Illustrative Qty (39), Balance (40)
+                dto.setSourceFeb(getCellBigDecimalValue(row, 38));
+                dto.setFeb(getCellBigDecimalValue(row, 39));
+                dto.setBalanceFeb(getCellBigDecimalValue(row, 40));
+                // Mar: Power Qty (41), Illustrative Qty (42), Balance (43)
+                dto.setSourceMar(getCellBigDecimalValue(row, 41));
+                dto.setMar(getCellBigDecimalValue(row, 42));
+                dto.setBalanceMar(getCellBigDecimalValue(row, 43));
 
-                dto.setRemarks(getCellValue(row, 42));
+                dto.setRemarks(getCellValue(row, 44));
 
-                String idStr = getCellValue(row, 43);
+                String idStr = getCellValue(row, 45);
                 if (idStr != null && !idStr.trim().isEmpty()) {
                     try {
                         dto.setId(UUID.fromString(idStr));
@@ -892,7 +904,7 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
                     }
                 }
 
-                String cppPlantIdStr = getCellValue(row, 44);
+                String cppPlantIdStr = getCellValue(row, 46);
                 if (cppPlantIdStr != null && !cppPlantIdStr.trim().isEmpty()) {
                     try {
                         dto.setCppPlantId(UUID.fromString(cppPlantIdStr));
@@ -901,7 +913,7 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
                     }
                 }
 
-                String sourceIdStr = getCellValue(row, 45);
+                String sourceIdStr = getCellValue(row, 47);
                 if (sourceIdStr != null && !sourceIdStr.trim().isEmpty()) {
                     try {
                         dto.setSourceId(UUID.fromString(sourceIdStr));
@@ -910,7 +922,7 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
                     }
                 }
 
-                String normParameterFkIdStr = getCellValue(row, 46);
+                String normParameterFkIdStr = getCellValue(row, 48);
                 if (normParameterFkIdStr != null && !normParameterFkIdStr.trim().isEmpty()) {
                     try {
                         dto.setNormParameterFkId(UUID.fromString(normParameterFkIdStr));
@@ -919,7 +931,7 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
                     }
                 }
 
-                String processPlantCode = getCellValue(row, 47);
+                String processPlantCode = getCellValue(row, 49);
                 if (processPlantCode != null && !processPlantCode.trim().isEmpty()) {
                     dto.setProcessPlantCode(processPlantCode);
                 }
@@ -949,7 +961,7 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
             CellStyle errorStyle = createErrorCellStyle(workbook);
 
             Row headerRow = sheet.createRow(0);
-            String[] headers = {"Procurement Plant", "Plant Name", "Utility", "Material", "UOM", "Process Unit",
+            String[] headers = {"Plant Name", "Procurement Plant", "Utility", "Utility Code", "Material", "Material Code", "UOM", "Process Unit",
                     "Apr Power Qty", "Apr Illustrative Qty", "Apr Balance",
                     "May Power Qty", "May Illustrative Qty", "May Balance",
                     "Jun Power Qty", "Jun Illustrative Qty", "Jun Balance",
@@ -976,80 +988,82 @@ public class CPPProcessUnitAllocationServiceImpl implements CPPProcessUnitAlloca
                 String failureReason = failureReasons.get(i);
                 Row row = sheet.createRow(rowNum++);
 
-                createCell(row, 0, dto.getProcurementPlant(), dataStyle);
-                createCell(row, 1, dto.getPlantName(), dataStyle);
+                createCell(row, 0, dto.getPlantName(), dataStyle);
+                createCell(row, 1, dto.getProcurementPlant(), dataStyle);
                 createCell(row, 2, dto.getUtility(), dataStyle);
-                createCell(row, 3, dto.getMaterial(), dataStyle);
-                createCell(row, 4, dto.getUom(), dataStyle);
-                createCell(row, 5, dto.getProcessUnit(), dataStyle);
+                createCell(row, 3, dto.getUtilityCode(), dataStyle);
+                createCell(row, 4, dto.getMaterial(), dataStyle);
+                createCell(row, 5, dto.getMaterialCode(), dataStyle);
+                createCell(row, 6, dto.getUom(), dataStyle);
+                createCell(row, 7, dto.getProcessUnit(), dataStyle);
 
                 // Apr: Power Qty, Illustrative Qty, Balance
-                setNumericCell(row, 6, dto.getSourceApr() != null ? dto.getSourceApr().doubleValue() : null, dataStyle);
-                setNumericCell(row, 7, dto.getApr() != null ? dto.getApr().doubleValue() : null, dataStyle);
-                setNumericCell(row, 8, dto.getBalanceApr() != null ? dto.getBalanceApr().doubleValue() : null, dataStyle);
+                setNumericCell(row, 8, dto.getSourceApr() != null ? dto.getSourceApr().doubleValue() : null, dataStyle);
+                setNumericCell(row, 9, dto.getApr() != null ? dto.getApr().doubleValue() : null, dataStyle);
+                setNumericCell(row, 10, dto.getBalanceApr() != null ? dto.getBalanceApr().doubleValue() : null, dataStyle);
                 // May
-                setNumericCell(row, 9, dto.getSourceMay() != null ? dto.getSourceMay().doubleValue() : null, dataStyle);
-                setNumericCell(row, 10, dto.getMay() != null ? dto.getMay().doubleValue() : null, dataStyle);
-                setNumericCell(row, 11, dto.getBalanceMay() != null ? dto.getBalanceMay().doubleValue() : null, dataStyle);
+                setNumericCell(row, 11, dto.getSourceMay() != null ? dto.getSourceMay().doubleValue() : null, dataStyle);
+                setNumericCell(row, 12, dto.getMay() != null ? dto.getMay().doubleValue() : null, dataStyle);
+                setNumericCell(row, 13, dto.getBalanceMay() != null ? dto.getBalanceMay().doubleValue() : null, dataStyle);
                 // Jun
-                setNumericCell(row, 12, dto.getSourceJun() != null ? dto.getSourceJun().doubleValue() : null, dataStyle);
-                setNumericCell(row, 13, dto.getJun() != null ? dto.getJun().doubleValue() : null, dataStyle);
-                setNumericCell(row, 14, dto.getBalanceJun() != null ? dto.getBalanceJun().doubleValue() : null, dataStyle);
+                setNumericCell(row, 14, dto.getSourceJun() != null ? dto.getSourceJun().doubleValue() : null, dataStyle);
+                setNumericCell(row, 15, dto.getJun() != null ? dto.getJun().doubleValue() : null, dataStyle);
+                setNumericCell(row, 16, dto.getBalanceJun() != null ? dto.getBalanceJun().doubleValue() : null, dataStyle);
                 // Jul
-                setNumericCell(row, 15, dto.getSourceJul() != null ? dto.getSourceJul().doubleValue() : null, dataStyle);
-                setNumericCell(row, 16, dto.getJul() != null ? dto.getJul().doubleValue() : null, dataStyle);
-                setNumericCell(row, 17, dto.getBalanceJul() != null ? dto.getBalanceJul().doubleValue() : null, dataStyle);
+                setNumericCell(row, 17, dto.getSourceJul() != null ? dto.getSourceJul().doubleValue() : null, dataStyle);
+                setNumericCell(row, 18, dto.getJul() != null ? dto.getJul().doubleValue() : null, dataStyle);
+                setNumericCell(row, 19, dto.getBalanceJul() != null ? dto.getBalanceJul().doubleValue() : null, dataStyle);
                 // Aug
-                setNumericCell(row, 18, dto.getSourceAug() != null ? dto.getSourceAug().doubleValue() : null, dataStyle);
-                setNumericCell(row, 19, dto.getAug() != null ? dto.getAug().doubleValue() : null, dataStyle);
-                setNumericCell(row, 20, dto.getBalanceAug() != null ? dto.getBalanceAug().doubleValue() : null, dataStyle);
+                setNumericCell(row, 20, dto.getSourceAug() != null ? dto.getSourceAug().doubleValue() : null, dataStyle);
+                setNumericCell(row, 21, dto.getAug() != null ? dto.getAug().doubleValue() : null, dataStyle);
+                setNumericCell(row, 22, dto.getBalanceAug() != null ? dto.getBalanceAug().doubleValue() : null, dataStyle);
                 // Sep
-                setNumericCell(row, 21, dto.getSourceSep() != null ? dto.getSourceSep().doubleValue() : null, dataStyle);
-                setNumericCell(row, 22, dto.getSep() != null ? dto.getSep().doubleValue() : null, dataStyle);
-                setNumericCell(row, 23, dto.getBalanceSep() != null ? dto.getBalanceSep().doubleValue() : null, dataStyle);
+                setNumericCell(row, 23, dto.getSourceSep() != null ? dto.getSourceSep().doubleValue() : null, dataStyle);
+                setNumericCell(row, 24, dto.getSep() != null ? dto.getSep().doubleValue() : null, dataStyle);
+                setNumericCell(row, 25, dto.getBalanceSep() != null ? dto.getBalanceSep().doubleValue() : null, dataStyle);
                 // Oct
-                setNumericCell(row, 24, dto.getSourceOct() != null ? dto.getSourceOct().doubleValue() : null, dataStyle);
-                setNumericCell(row, 25, dto.getOct() != null ? dto.getOct().doubleValue() : null, dataStyle);
-                setNumericCell(row, 26, dto.getBalanceOct() != null ? dto.getBalanceOct().doubleValue() : null, dataStyle);
+                setNumericCell(row, 26, dto.getSourceOct() != null ? dto.getSourceOct().doubleValue() : null, dataStyle);
+                setNumericCell(row, 27, dto.getOct() != null ? dto.getOct().doubleValue() : null, dataStyle);
+                setNumericCell(row, 28, dto.getBalanceOct() != null ? dto.getBalanceOct().doubleValue() : null, dataStyle);
                 // Nov
-                setNumericCell(row, 27, dto.getSourceNov() != null ? dto.getSourceNov().doubleValue() : null, dataStyle);
-                setNumericCell(row, 28, dto.getNov() != null ? dto.getNov().doubleValue() : null, dataStyle);
-                setNumericCell(row, 29, dto.getBalanceNov() != null ? dto.getBalanceNov().doubleValue() : null, dataStyle);
+                setNumericCell(row, 29, dto.getSourceNov() != null ? dto.getSourceNov().doubleValue() : null, dataStyle);
+                setNumericCell(row, 30, dto.getNov() != null ? dto.getNov().doubleValue() : null, dataStyle);
+                setNumericCell(row, 31, dto.getBalanceNov() != null ? dto.getBalanceNov().doubleValue() : null, dataStyle);
                 // Dec
-                setNumericCell(row, 30, dto.getSourceDec() != null ? dto.getSourceDec().doubleValue() : null, dataStyle);
-                setNumericCell(row, 31, dto.getDec() != null ? dto.getDec().doubleValue() : null, dataStyle);
-                setNumericCell(row, 32, dto.getBalanceDec() != null ? dto.getBalanceDec().doubleValue() : null, dataStyle);
+                setNumericCell(row, 32, dto.getSourceDec() != null ? dto.getSourceDec().doubleValue() : null, dataStyle);
+                setNumericCell(row, 33, dto.getDec() != null ? dto.getDec().doubleValue() : null, dataStyle);
+                setNumericCell(row, 34, dto.getBalanceDec() != null ? dto.getBalanceDec().doubleValue() : null, dataStyle);
                 // Jan
-                setNumericCell(row, 33, dto.getSourceJan() != null ? dto.getSourceJan().doubleValue() : null, dataStyle);
-                setNumericCell(row, 34, dto.getJan() != null ? dto.getJan().doubleValue() : null, dataStyle);
-                setNumericCell(row, 35, dto.getBalanceJan() != null ? dto.getBalanceJan().doubleValue() : null, dataStyle);
+                setNumericCell(row, 35, dto.getSourceJan() != null ? dto.getSourceJan().doubleValue() : null, dataStyle);
+                setNumericCell(row, 36, dto.getJan() != null ? dto.getJan().doubleValue() : null, dataStyle);
+                setNumericCell(row, 37, dto.getBalanceJan() != null ? dto.getBalanceJan().doubleValue() : null, dataStyle);
                 // Feb
-                setNumericCell(row, 36, dto.getSourceFeb() != null ? dto.getSourceFeb().doubleValue() : null, dataStyle);
-                setNumericCell(row, 37, dto.getFeb() != null ? dto.getFeb().doubleValue() : null, dataStyle);
-                setNumericCell(row, 38, dto.getBalanceFeb() != null ? dto.getBalanceFeb().doubleValue() : null, dataStyle);
+                setNumericCell(row, 38, dto.getSourceFeb() != null ? dto.getSourceFeb().doubleValue() : null, dataStyle);
+                setNumericCell(row, 39, dto.getFeb() != null ? dto.getFeb().doubleValue() : null, dataStyle);
+                setNumericCell(row, 40, dto.getBalanceFeb() != null ? dto.getBalanceFeb().doubleValue() : null, dataStyle);
                 // Mar
-                setNumericCell(row, 39, dto.getSourceMar() != null ? dto.getSourceMar().doubleValue() : null, dataStyle);
-                setNumericCell(row, 40, dto.getMar() != null ? dto.getMar().doubleValue() : null, dataStyle);
-                setNumericCell(row, 41, dto.getBalanceMar() != null ? dto.getBalanceMar().doubleValue() : null, dataStyle);
+                setNumericCell(row, 41, dto.getSourceMar() != null ? dto.getSourceMar().doubleValue() : null, dataStyle);
+                setNumericCell(row, 42, dto.getMar() != null ? dto.getMar().doubleValue() : null, dataStyle);
+                setNumericCell(row, 43, dto.getBalanceMar() != null ? dto.getBalanceMar().doubleValue() : null, dataStyle);
 
-                createCell(row, 42, dto.getRemarks(), remarksStyle);
-                createCell(row, 43, dto.getId() != null ? dto.getId().toString() : "", dataStyle);
-                createCell(row, 44, dto.getCppPlantId() != null ? dto.getCppPlantId().toString() : "", dataStyle);
-                createCell(row, 45, dto.getSourceId() != null ? dto.getSourceId().toString() : "", dataStyle);
-                createCell(row, 46, dto.getNormParameterFkId() != null ? dto.getNormParameterFkId().toString() : "", dataStyle);
-                createCell(row, 47, dto.getProcessPlantCode() != null ? dto.getProcessPlantCode() : "", dataStyle);
-                createCell(row, 48, "Failed", errorStyle);
-                createCell(row, 49, failureReason, errorStyle);
+                createCell(row, 44, dto.getRemarks(), remarksStyle);
+                createCell(row, 45, dto.getId() != null ? dto.getId().toString() : "", dataStyle);
+                createCell(row, 46, dto.getCppPlantId() != null ? dto.getCppPlantId().toString() : "", dataStyle);
+                createCell(row, 47, dto.getSourceId() != null ? dto.getSourceId().toString() : "", dataStyle);
+                createCell(row, 48, dto.getNormParameterFkId() != null ? dto.getNormParameterFkId().toString() : "", dataStyle);
+                createCell(row, 49, dto.getProcessPlantCode() != null ? dto.getProcessPlantCode() : "", dataStyle);
+                createCell(row, 50, "Failed", errorStyle);
+                createCell(row, 51, failureReason, errorStyle);
             }
 
-            sheet.setColumnHidden(43, true);
-            sheet.setColumnHidden(44, true);
             sheet.setColumnHidden(45, true);
             sheet.setColumnHidden(46, true);
             sheet.setColumnHidden(47, true);
+            sheet.setColumnHidden(48, true);
+            sheet.setColumnHidden(49, true);
 
             for (int i = 0; i < headers.length; i++) {
-                if (i == 42 || i == 49) {
+                if (i == 44 || i == 51) {
                     sheet.setColumnWidth(i, 8000);
                     continue;
                 }

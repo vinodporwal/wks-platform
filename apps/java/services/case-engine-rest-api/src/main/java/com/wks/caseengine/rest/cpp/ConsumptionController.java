@@ -51,6 +51,15 @@ public class ConsumptionController {
 	    return ResponseEntity.ok(listOfCppConsumptions);
 	}
 
+	@PostMapping(value = "/plant-requirement/refresh")
+	public ResponseEntity<AOPMessageVM> refreshCalculatedPlantRequirement(
+			@RequestParam UUID siteId,
+			@RequestParam UUID verticalId,
+			@RequestParam String aopYear) {
+		AOPMessageVM response = consumptionService.refreshCalculatedPlantRequirement(siteId, verticalId, aopYear);
+		return ResponseEntity.ok(response);
+	}
+
 	@PostMapping(value = "/plant-requirement/{financialYear}")
 	public ResponseEntity<ProcessDemandUpdateResponse> updateProcessDemand(
 			@PathVariable String financialYear,

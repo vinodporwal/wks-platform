@@ -309,6 +309,33 @@ const PlantRequirementDMD = () => {
     }
   }
 
+  const handleRefresh = async () => {
+    setLoading(true)
+    try {
+      await UtilityPlantApiServiceV2.refreshPlantRequirement(
+        keycloak,
+        SITE_ID,
+        VERTICAL_ID,
+        AOP_YEAR,
+      )
+      await fetchPlantRequirementData()
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Plant requirement refreshed successfully',
+        severity: 'success',
+      })
+    } catch (error) {
+      console.error('Error refreshing plant requirement:', error)
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Refresh failed. Please try again.',
+        severity: 'error',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
+
   // Permissions (adjust as needed)
   const permissions = {
     showAction: true,
@@ -323,6 +350,7 @@ const PlantRequirementDMD = () => {
     showTitleNameBusiness: true,
     showTitle: true,
     titleName: screenTitle?.title,
+    showRefresh: true,
   }
 
   // Save handler with API call
@@ -404,6 +432,8 @@ const PlantRequirementDMD = () => {
         message: `Successfully saved ${modifiedData.length} changes!`,
         severity: 'success',
       })
+      // Refetch so the grid reflects server-side calculated values
+      await fetchPlantRequirementData()
     } catch (error) {
       console.error('Error saving plant requirement data:', error)
       setSnackbarOpen(true)
@@ -548,6 +578,7 @@ const PlantRequirementDMD = () => {
         saveChanges={saveChanges}
         handleExcelUpload={handleExcelUpload}
         handleExport={handleExport}
+        onRefresh={handleRefresh}
         snackbarData={snackbarData}
         snackbarOpen={snackbarOpen}
         setSnackbarOpen={setSnackbarOpen}
