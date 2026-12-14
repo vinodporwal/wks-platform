@@ -423,7 +423,7 @@ const SteadyStateConsumption = () => {
   const headerMap = useMemo(() => generateHeaderNames(AOP_YEAR), [AOP_YEAR])
 
   const columns = useMemo(() => {
-    return [
+    const cols = [
       {
         field: 'id',
         title: 'Id',
@@ -588,7 +588,28 @@ const SteadyStateConsumption = () => {
         editable: true,
       },
     ]
-  }, [headerMap, MonthDataCell])
+    if(ISVMD_Plants) {
+      cols.push({
+        field: 'periodAvg',
+        title: 'Period Avg',
+        widthT: 120,
+        minWidth: 120,
+        type: 'number1',
+        editable: true,
+        customCell: MonthDataCell,
+      },
+      {
+        field: 'prevYearAvg',
+        title: 'Prev Year Avg',
+        widthT: 120,
+        minWidth: 120,
+        type: 'number1',
+        editable: true,
+        customCell: MonthDataCell,
+      })
+    }
+    return cols
+  }, [headerMap, MonthDataCell, ISVMD_Plants])
 
   useEffect(() => {
     if (PLANT_ID && AOP_YEAR) {
