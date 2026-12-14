@@ -657,6 +657,8 @@ const ConsumptionNorms = () => {
   }
 
   const isCcrPlatformer =
+    lowerVertName === 'aromatics' &&
+    lowerSiteName === 'sez' &&
     (plantObject?.name || '')
       .toLowerCase()
       .replace(/[-_]+/g, ' ')
