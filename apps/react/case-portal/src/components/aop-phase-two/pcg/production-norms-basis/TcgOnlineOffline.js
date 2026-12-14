@@ -72,7 +72,7 @@ const TcgOnlineOffline = () => {
 
   const PLANT_NAME = plantObject?.name?.toLowerCase()
   const SITE_NAME = siteObject?.name?.toLowerCase()
-  const VERTICAL_NAME = verticalObject?.name.toLowerCase()
+  const VERTICAL_NAME = verticalObject?.name?.toLowerCase()
 
   const showError = (message) => {
     setSnackbarOpen(true)
