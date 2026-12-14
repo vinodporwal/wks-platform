@@ -189,6 +189,7 @@ export const DataService = {
   getReleaseAOPStatus,
   releaseAOPReport,
   loadNaphthaData,
+  loadNaphthaVmdData,
   getNaphthatabDate,
   getShutdownData,
   getShutdownSummary,
@@ -4379,6 +4380,28 @@ async function loadNaphthaData(
     return Promise.reject(e)
   }
 }
+async function loadNaphthaVmdData(keycloak, PLANT_ID, AOP_YEAR) {
+  const url =
+    `${Config.CaseEngineUrl}/task/load-naphtha-vmd` +
+    `?year=${encodeURIComponent(AOP_YEAR)}` +
+    `&plantId=${encodeURIComponent(PLANT_ID)}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return await resp.json()
+  } catch (e) {
+    console.error('Failed to Load naphtha VMD data', e)
+    return Promise.reject(e)
+  }
+}
+
 async function getNaphthatabDate(keycloak, type, PLANT_ID, AOP_YEAR) {
   const url =
     `${Config.CaseEngineUrl}/task/naphtha-date` +
