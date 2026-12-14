@@ -30,6 +30,14 @@ public class LIMSSpyroInputController {
     @Autowired
     private LIMSSpyroInputService limsSpyroInputService;
 
+    @GetMapping(value = "/load-naphtha-vmd")
+    public AOPMessageVM loadNaphthaVmd(
+            @RequestParam String plantId,
+            @RequestParam String year) {
+
+        return limsSpyroInputService.loadNaphthaVmd(plantId, year);
+    }
+
     @GetMapping(value = "/load-naphtha")
     public AOPMessageVM loadLIMSSpyroInput(
             @RequestParam String plantId,

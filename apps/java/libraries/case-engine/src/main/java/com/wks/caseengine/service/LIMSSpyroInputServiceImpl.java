@@ -155,6 +155,60 @@ public class LIMSSpyroInputServiceImpl implements LIMSSpyroInputService {
     }
 
     @Override
+    public AOPMessageVM loadNaphthaVmd(String plantId, String aopYear) {
+        AOPMessageVM aopMessageVM = new AOPMessageVM();
+        try {
+            String procedureName = "[CRACKER_VMD_LoadLIMSSpyroInput]";
+
+            List<Object[]> results = executeLIMSSpyroInput(procedureName, plantId, aopYear);
+
+            List<LIMSSpyroInputDTO> dtoList = new ArrayList<>();
+
+            for (Object[] row : results) {
+                LIMSSpyroInputDTO dto = new LIMSSpyroInputDTO();
+
+                dto.setType(row[0] != null ? row[0].toString() : "");
+                dto.setLimsTagName(row[1] != null ? row[1].toString() : "");
+                dto.setUom(row[2] != null ? row[2].toString() : "");
+
+                dto.setJmdNaphtha(row[3] != null ? toDouble(row[3]) : null);
+                dto.setPmdNaphtha(row[4] != null ? toDouble(row[4]) : null);
+                dto.setIoclNaphtha(row[5] != null ? toDouble(row[5]) : null);
+                dto.setGailNaphtha(row[6] != null ? toDouble(row[6]) : null);
+                dto.setBpclNaphtha(row[7] != null ? toDouble(row[7]) : null);
+                dto.setOngcNaphtha(row[8] != null ? toDouble(row[8]) : null);
+                dto.setOtherNaphtha(row[9] != null ? toDouble(row[9]) : null);
+                dto.setNaphthaBlendCompositionForOptimizerInput(row[10] != null ? toDouble(row[10]) : null);
+
+                dto.setJmdNaphthaId(row[11] != null ? row[11].toString() : "");
+                dto.setPmdNaphthaId(row[12] != null ? row[12].toString() : "");
+                dto.setIoclNaphthaId(row[13] != null ? row[13].toString() : "");
+                dto.setGailNaphthaId(row[14] != null ? row[14].toString() : "");
+                dto.setBpclNaphthaId(row[15] != null ? row[15].toString() : "");
+                dto.setOngcNaphthaId(row[16] != null ? row[16].toString() : "");
+                dto.setOtherNaphthaId(row[17] != null ? row[17].toString() : "");
+                dto.setBcoiNaphthaId(row[18] != null ? row[18].toString() : "");
+
+                dtoList.add(dto);
+            }
+
+            java.util.Map<String, Object> map = new java.util.HashMap<>();
+            map.put("Data", dtoList);
+
+            aopMessageVM.setCode(200);
+            aopMessageVM.setMessage("Data fetched successfully");
+            aopMessageVM.setData(map);
+            return aopMessageVM;
+
+        } catch (IllegalArgumentException e) {
+            throw new RestInvalidArgumentException("Invalid UUID format for Plant ID", e);
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            throw new RuntimeException("Failed to fetch data", ex);
+        }
+    }
+
+    @Override
     public AOPMessageVM getLIMSDate(String plantId, String aopYear) {
         AOPMessageVM aopMessageVM = new AOPMessageVM();
         java.util.Map<String, Object> map = new java.util.HashMap<>();
