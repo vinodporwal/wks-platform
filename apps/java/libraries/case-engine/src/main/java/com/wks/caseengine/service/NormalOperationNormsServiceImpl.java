@@ -151,6 +151,8 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
         boolean hasSuperType = hasSuperType(verticalName, plant.getName());
 		boolean pcgSezSng = verticalName.equalsIgnoreCase("PCG") && site.getName().equalsIgnoreCase("SEZ") && plant.getName().equalsIgnoreCase("SNG");
 		boolean pypet = verticalName.equalsIgnoreCase("PY-PET");
+		boolean refineryUtilityVmd = vertical.getName().equalsIgnoreCase("RefineryUtility") && site.getName().equalsIgnoreCase("VMD");
+
 		
 		if ((plant.getName().equalsIgnoreCase("SBR") && site.getName().equalsIgnoreCase("HMD")
 				&& vertical.getName().equalsIgnoreCase("ELASTOMER")) || (vertical.getName().equalsIgnoreCase("STAPLE")&& gradeId != null && !gradeId.trim().isEmpty() ) ||  (vertical.getName().equalsIgnoreCase("Filament")&& gradeId != null && !gradeId.trim().isEmpty() )) {
@@ -287,6 +289,11 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 					}
 					if (hasSuperType) {
 						mCUNormsValueDTO.setNormParameterSuperTypeDisplayName(row[30] != null ? row[30].toString() : null);
+					}
+
+					if (refineryUtilityVmd) {
+						mCUNormsValueDTO.setPeriodAvg(row[31] != null ? row[31].toString() : null);
+						mCUNormsValueDTO.setPrevYearAvg(row[32] != null ? row[32].toString() : null);
 					}
 				}
 				mCUNormsValueDTOList.add(mCUNormsValueDTO);
@@ -3572,6 +3579,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 
 			boolean pvc = vertical.getName().equalsIgnoreCase("PVC") && (site.getName().equalsIgnoreCase("VMD") || site.getName().equalsIgnoreCase("DMD") || site.getName().equalsIgnoreCase("HMD"));
 			boolean elastomerHmdSbr = vertical.getName().equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("HMD") && plant.getName().equalsIgnoreCase("SBR");
+            boolean refineryUtilityVmd = vertical.getName().equalsIgnoreCase("RefineryUtility") && site.getName().equalsIgnoreCase("VMD");
 
 			Boolean withGrade = false;
 			if (elastomerHmdSbr || pvc || (vertical.getName().equalsIgnoreCase("STAPLE")&& gradeId != null && !gradeId.trim().isEmpty() ) || (vertical.getName().equalsIgnoreCase("Filament")&& gradeId != null && !gradeId.trim().isEmpty() )) {
@@ -3586,6 +3594,9 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			else if (vertical.getName().equalsIgnoreCase("PCG")) { 
 				// [RIL.AOP.Refinery].[dbo].
 				 viewName = "[RIL.AOP.Refinery].[dbo].[vwScrn" + vertical.getName() + "NormalOperationNorms]";
+			}
+			else if (refineryUtilityVmd) { 
+				viewName = "vwScrn" + vertical.getName() + site.getName() + "NormalOperationNorms";
 			}
 			// Validate or sanitize viewName before using it directly in the query to
 			// prevent SQL injection
@@ -3734,9 +3745,11 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 
 			Plants plant = plantsRepository.findById(plantFKId).get();
 			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
-
+			Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+			
 			boolean merox = vertical.getName().equalsIgnoreCase("MEROX");
 		    boolean hasSuperType = hasSuperType(vertical.getName(), plant.getName());
+			boolean refineryUtilityVmd = vertical.getName().equalsIgnoreCase("RefineryUtility") && site.getName().equalsIgnoreCase("VMD");
 		
 			
 			List<MCUNormsValueDTO> data = null;
@@ -3745,7 +3758,12 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 				      data = readConfigurationsSAPMerox(file.getInputStream(), plantFKId, year);
 					} else if (hasSuperType) {
 							data = readConfigurationsSAPWithSuperType(file.getInputStream(), plantFKId, year);
-					} else {
+					}
+					else if (refineryUtilityVmd) {
+						// read with PeriodAvg and PrevYearAvg columns.
+						data = readConfigurationsSAPWithAvg(file.getInputStream(), plantFKId, year);
+					}
+					else {
 							data = readConfigurationsSAP(file.getInputStream(), plantFKId, year);
 					}
 			List<MCUNormsValueDTO> failedRecords = saveNormalOperationNormsData(data, plantFKId, year, gradeId, true);
@@ -4352,6 +4370,12 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 				while (rowIterator.hasNext()) {
 					Row row = rowIterator.next();
 					MCUNormsValueDTO dto = new MCUNormsValueDTO();
+                    
+					// skip pigging status row
+					String productName = getStringCellValue(row.getCell(2), dto);
+					if(productName != null && productName.equalsIgnoreCase("Pigging (P)/Non-Pigging (NP)")) {
+						continue;
+					}
 
 					try {
 						dto.setNormParameterTypeDisplayName(getStringCellValue(row.getCell(0), dto));
@@ -4391,6 +4415,63 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 		return configList;
 	}
 
+
+	// ref: readConfigurationsSAP | read method compatible with Period Avg and Prev Year Avg columns.
+	public List<MCUNormsValueDTO> readConfigurationsSAPWithAvg(InputStream inputStream, UUID plantFKId, String year) {
+		List<MCUNormsValueDTO> configList = new ArrayList<>();
+		try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+			for (int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
+				Sheet sheet = workbook.getSheetAt(sheetIndex);
+				Iterator<Row> rowIterator = sheet.iterator();
+
+				if (rowIterator.hasNext())
+					rowIterator.next();
+
+				while (rowIterator.hasNext()) {
+					Row row = rowIterator.next();
+					MCUNormsValueDTO dto = new MCUNormsValueDTO();
+
+					String productName = getStringCellValue(row.getCell(2), dto);
+					if (productName != null && productName.equalsIgnoreCase("Pigging (P)/Non-Pigging (NP)")) {
+						continue;
+					}
+
+					try {
+						dto.setNormParameterTypeDisplayName(getStringCellValue(row.getCell(0), dto));
+						dto.setSapCode(getStringCellValue(row.getCell(1), dto));
+						dto.setProductName(getStringCellValue(row.getCell(2), dto));
+						dto.setUOM(getStringCellValue(row.getCell(3), dto));
+						dto.setApril(getNumericCellValue(row.getCell(4), dto));
+						dto.setMay(getNumericCellValue(row.getCell(5), dto));
+						dto.setJune(getNumericCellValue(row.getCell(6), dto));
+						dto.setJuly(getNumericCellValue(row.getCell(7), dto));
+						dto.setAugust(getNumericCellValue(row.getCell(8), dto));
+						dto.setSeptember(getNumericCellValue(row.getCell(9), dto));
+						dto.setOctober(getNumericCellValue(row.getCell(10), dto));
+						dto.setNovember(getNumericCellValue(row.getCell(11), dto));
+						dto.setDecember(getNumericCellValue(row.getCell(12), dto));
+						dto.setJanuary(getNumericCellValue(row.getCell(13), dto));
+						dto.setFebruary(getNumericCellValue(row.getCell(14), dto));
+						dto.setMarch(getNumericCellValue(row.getCell(15), dto));
+						// cells 16, 17 (Period Avg, Prev Year Avg) are read only - skipped
+						dto.setFinancialYear(year);
+						dto.setRemarks(getStringCellValue(row.getCell(18), dto));
+						dto.setId(getStringCellValue(row.getCell(19), dto));
+					} catch (Exception e) {
+						e.printStackTrace();
+						dto.setErrDescription(e.getMessage());
+						dto.setSaveStatus("Failed");
+					}
+
+					configList.add(dto);
+				}
+			}
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+
+		return configList;
+	}
 
 	// ref: readConfigurationsSAP | export has additional leading "Super Type" column (read only)
 	public List<MCUNormsValueDTO> readConfigurationsSAPWithSuperType(InputStream inputStream, UUID plantFKId, String year) {
@@ -5232,10 +5313,20 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 	public byte[] createExcelSAP(String year, UUID plantFKId, boolean isAfterSave, List<MCUNormsValueDTO> dtoList,
 			String mode, String gradeId) {
 		try {
-			AOPMessageVM aopMessageVM = getNormalOperationNormsData(year, plantFKId.toString(), gradeId, mode);
-			List<Boolean> isEditable = new ArrayList<>();
 			Plants plant = plantsRepository.findById(plantFKId).get();
 			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+			Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+			
+			boolean refineryUtilityVmd = vertical.getName().equalsIgnoreCase("RefineryUtility") && site.getName().equalsIgnoreCase("VMD");
+
+			// export with PeriodAvg and PrevYearAvg columns.
+			if (refineryUtilityVmd) { 
+
+				return createExcelSAPWithAvg(year, plantFKId, isAfterSave, dtoList, mode, gradeId);
+			}
+
+			AOPMessageVM aopMessageVM = getNormalOperationNormsData(year, plantFKId.toString(), gradeId, mode);
+			List<Boolean> isEditable = new ArrayList<>();
 			boolean polyester = vertical.getName().equalsIgnoreCase("Filament") || vertical.getName().equalsIgnoreCase("Staple");
 			boolean pypet = vertical.getName().equalsIgnoreCase("PY-PET");
 			boolean merox = vertical.getName().equalsIgnoreCase("MEROX");
@@ -5469,6 +5560,196 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 		}
 		return null;
 
+	}
+
+	// ref: createExcelSAP | added PeriodAvg and PrevYearAvg columns.
+	// Only the default branch (polyester, pypet, merox, hasSuperType all false) is supported.
+	@Override
+	public byte[] createExcelSAPWithAvg(String year, UUID plantFKId, boolean isAfterSave, List<MCUNormsValueDTO> dtoList,
+			String mode, String gradeId) {
+		try {
+			List<Boolean> isEditable = new ArrayList<>();
+
+			if (!isAfterSave) {
+				AOPMessageVM aopMessageVM = getNormalOperationNormsData(year, plantFKId.toString(), gradeId, mode);
+				Map<String, Object> responseMap = (Map<String, Object>) aopMessageVM.getData();
+				dtoList = (List<MCUNormsValueDTO>) responseMap.get("mcuNormsValueDTOList");
+			}
+
+			Workbook workbook = new XSSFWorkbook();
+			Sheet sheet = workbook.createSheet("Sheet1");
+			int currentRow = 0;
+			sheet.protectSheet("secret_password");
+
+			List<List<Object>> rows = new ArrayList<>();
+
+			CellStyle lockedStyle = workbook.createCellStyle();
+			lockedStyle.setLocked(true);
+			lockedStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+			lockedStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+			lockedStyle.setBorderTop(BorderStyle.THIN);
+			lockedStyle.setBorderBottom(BorderStyle.THIN);
+			lockedStyle.setBorderLeft(BorderStyle.THIN);
+			lockedStyle.setBorderRight(BorderStyle.THIN);
+
+			CellStyle unlockedStyle = workbook.createCellStyle();
+			unlockedStyle.setLocked(false);
+			unlockedStyle.setBorderTop(BorderStyle.THIN);
+			unlockedStyle.setBorderBottom(BorderStyle.THIN);
+			unlockedStyle.setBorderLeft(BorderStyle.THIN);
+			unlockedStyle.setBorderRight(BorderStyle.THIN);
+
+			CellStyle remarksLockedStyle = workbook.createCellStyle();
+			remarksLockedStyle.cloneStyleFrom(lockedStyle);
+			remarksLockedStyle.setWrapText(true);
+
+			CellStyle remarksUnlockedStyle = workbook.createCellStyle();
+			remarksUnlockedStyle.cloneStyleFrom(unlockedStyle);
+			remarksUnlockedStyle.setWrapText(true);
+
+			// Data rows
+			for (MCUNormsValueDTO dto : dtoList) {
+				List<Object> list = new ArrayList<>();
+				list.add(dto.getNormParameterTypeDisplayName());
+				list.add(dto.getSapCode());
+				list.add(dto.getProductName());
+				list.add(dto.getUOM());
+
+				boolean isPiggingStatus = "pigging status".equalsIgnoreCase(dto.getNormParameterTypeDisplayName());
+				List<Object> monthValues = Arrays.asList(dto.getApril(), dto.getMay(), dto.getJune(), dto.getJuly(),
+						dto.getAugust(), dto.getSeptember(), dto.getOctober(), dto.getNovember(),
+						dto.getDecember(), dto.getJanuary(), dto.getFebruary(), dto.getMarch());
+				if (isPiggingStatus) {
+					monthValues = monthValues.stream().map(this::convertPiggingStatusValue).collect(Collectors.toList());
+				}
+				list.addAll(monthValues);
+				list.add(dto.getPeriodAvg());
+				list.add(dto.getPrevYearAvg());
+				list.add(dto.getRemarks());
+				list.add(dto.getId());
+				isEditable.add(dto.getIsEditable());
+				if (isAfterSave) {
+					list.add(dto.getSaveStatus());
+					list.add(dto.getErrDescription());
+				}
+				rows.add(list);
+			}
+
+			List<String> innerHeaders = new ArrayList<>();
+			innerHeaders.add("Type");
+			innerHeaders.add("SAP MAT Code");
+			innerHeaders.add("Particulars");
+			innerHeaders.add("UOM");
+			innerHeaders.addAll(getAcademicYearMonths(year));
+			innerHeaders.add("Period Avg");
+			innerHeaders.add("Prev Year Avg");
+			innerHeaders.add("Remarks");
+			innerHeaders.add("Id");
+			if (isAfterSave) {
+				innerHeaders.add("Status");
+				innerHeaders.add("Error Description");
+			}
+
+			int remarksColIndex = innerHeaders.indexOf("Remarks");
+			int idColIndex = innerHeaders.indexOf("Id");
+			int periodAvgColIndex = innerHeaders.indexOf("Period Avg");
+			int prevYearAvgColIndex = innerHeaders.indexOf("Prev Year Avg");
+
+			Row headerRow = sheet.createRow(currentRow++);
+			for (int col = 0; col < innerHeaders.size(); col++) {
+				Cell cell = headerRow.createCell(col);
+				cell.setCellValue(innerHeaders.get(col));
+				cell.setCellStyle(Utility.createBoldBorderedStyle(workbook));
+			}
+
+			for (List<Object> rowData : rows) {
+				boolean isRowEditable = true;
+				if (isEditable.get(currentRow - 1) != null) {
+					isRowEditable = isEditable.get(currentRow - 1);
+				}
+
+				Row row = sheet.createRow(currentRow++);
+				for (int col = 0; col < rowData.size(); col++) {
+					Cell cell = row.createCell(col);
+					Object value = rowData.get(col);
+
+					if (value instanceof Number) {
+						cell.setCellValue(((Number) value).doubleValue());
+					} else if (value instanceof Boolean) {
+						cell.setCellValue((Boolean) value);
+					} else if (value != null) {
+						cell.setCellValue(value.toString());
+					} else {
+						cell.setCellValue("");
+					}
+					if (col == remarksColIndex) {
+						cell.setCellStyle(isRowEditable ? remarksUnlockedStyle : remarksLockedStyle);
+					} //else if (col == periodAvgColIndex || col == prevYearAvgColIndex) {
+						//cell.setCellStyle(lockedStyle); // read only }
+					 else if (isRowEditable) {
+						cell.setCellStyle(unlockedStyle);
+					} else {
+						cell.setCellStyle(lockedStyle);
+					}
+				}
+			}
+
+			sheet.setColumnHidden(idColIndex, true);
+
+			int totalCols = innerHeaders.size();
+			for (int col = 0; col < totalCols; col++) {
+				if (col == idColIndex) {
+					continue;
+				} else if (col == remarksColIndex) {
+					sheet.setColumnWidth(col, 15000);
+				} else {
+					sheet.autoSizeColumn(col);
+				}
+			}
+
+			// Adjust row heights so wrapped Remarks content is fully visible
+			for (int r = 1; r < currentRow; r++) {
+				Row row = sheet.getRow(r);
+				if (row == null) continue;
+				Cell remarksCell = row.getCell(remarksColIndex);
+				if (remarksCell != null) {
+					String remarksText = remarksCell.getStringCellValue();
+					if (remarksText != null && !remarksText.isEmpty()) {
+						int lines = (int) Math.ceil((double) remarksText.length() / 55);
+						row.setHeight((short) (Math.max(1, lines) * 300));
+					}
+				}
+			}
+
+			for (int col = 0; col < totalCols; col++) {
+				if (col != idColIndex) {
+					sheet.setColumnWidth(col, Math.min(sheet.getColumnWidth(col) + FILTER_ARROW_PADDING, 60 * 256));
+				}
+			}
+
+			sheet.setAutoFilter(new CellRangeAddress(0, Math.max(currentRow - 1, 0), 0, totalCols - 1));
+
+			XSSFSheet xssfSheet = (XSSFSheet) sheet;
+			xssfSheet.lockFormatColumns(true);
+			xssfSheet.lockAutoFilter(false);
+			xssfSheet.lockSort(false);
+			xssfSheet.lockInsertRows(false);
+			xssfSheet.lockDeleteRows(false);
+			xssfSheet.lockSelectLockedCells(false);
+			xssfSheet.lockSelectUnlockedCells(false);
+
+			try {
+				ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+				workbook.write(outputStream);
+				workbook.close();
+				return outputStream.toByteArray();
+			} catch (Exception e) {
+				e.printStackTrace();
+			}
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		return null;
 	}
 
 	private Object convertPiggingStatusValue(Object value) {

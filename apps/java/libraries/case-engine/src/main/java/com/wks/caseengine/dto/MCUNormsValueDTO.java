@@ -53,6 +53,8 @@ public class MCUNormsValueDTO {
 	private String sapCode;
 	private Double lastFy;
 	private String dependentAttributeConfig;
+    private String periodAvg;
+    private String prevYearAvg;
     //private String normParameterDisplayName;
 }
 
