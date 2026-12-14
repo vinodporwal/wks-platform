@@ -42,7 +42,13 @@ const getNormalOpNormColDef = ({
   if (colDefsCache.has(cacheKey)) {
     return colDefsCache.get(cacheKey)
   }
-
+  const isCcrPlatformer =
+    lowerVertName === 'aromatics' &&
+    lowerSiteName === 'sez' &&
+    (lowerPlantName || '')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() === 'ccr platformer'
   let cols = []
   if (lowerVertName === 'elastomer' && lowerSiteName === 'jmd') {
     cols = NormalOpNormElastomerJmdColumns
@@ -68,6 +74,9 @@ const getNormalOpNormColDef = ({
         format: valueFormat || '{0:#.###}',
         type: isNegativeAllowed ? 'negativeNumber' : (col.type || 'number'),
       }
+    }
+    if (col.field === 'UOM' && isCcrPlatformer) {
+      updatedCol.title = 'UOM/KT'
     }
     if (shouldLockColumn(col)) {
       updatedCol.locked = true
