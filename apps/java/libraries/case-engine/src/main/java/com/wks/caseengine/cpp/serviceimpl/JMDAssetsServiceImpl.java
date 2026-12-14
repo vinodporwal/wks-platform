@@ -14,7 +14,6 @@ import com.wks.caseengine.cpp.repository.CPPPowerSourceOperationHoursRepository;
 import com.wks.caseengine.cpp.repository.CPPSteamAssetsOperationalHoursRepository;
 import com.wks.caseengine.cpp.repository.CppSteamGenerationAssetRepository;
 import com.wks.caseengine.cpp.service.JMDAssetsService;
-import com.wks.caseengine.cpp.utility.ExcelStyles;
 import com.wks.caseengine.entity.Plants;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.PlantsRepository;
@@ -1426,10 +1425,6 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
         }
         
 
-        // Apply sheet protection while enabling AutoFilter on sub-header row (row 1),
-        // sorting, selecting locked/unlocked cells (for copy-paste), and column/row resizing
-        ExcelStyles.applySheetProtectionWithAutoFilter(sheet, 1, totalColumns);
-
         // POI writes formula cells without cached results — force Excel to
         // recalculate on open so Operational Hrs shows values immediately
         // and updates when Shutdown Hrs cells are edited.
@@ -1619,9 +1614,6 @@ public class JMDAssetsServiceImpl implements JMDAssetsService {
             }
             sheet.autoSizeColumn(i);
         }
-
-        // Protect sheet – allow filtering, sorting, selecting/copying, and column resizing
-        ExcelStyles.applySheetProtectionWithAutoFilter(sheet, 1, totalColumns);
 
         // Force recalculation on open so formula cells (Operational Hrs) show values
         ((XSSFWorkbook) workbook).setForceFormulaRecalculation(true);
