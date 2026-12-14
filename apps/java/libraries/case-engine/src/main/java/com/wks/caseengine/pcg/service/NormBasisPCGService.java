@@ -3,9 +3,12 @@ package com.wks.caseengine.pcg.service;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.web.multipart.MultipartFile;
+
 import com.wks.caseengine.dto.NormBasisPCGDTO;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.pcg.dto.GasifierDropdownAopBasisDTO;
+import com.wks.caseengine.pcg.dto.OtherMonthlyInputs;
 import com.wks.caseengine.pcg.dto.TCGTransactionDTO;
 import com.wks.caseengine.pcg.dto.TCGTransactionDropDownDTO;
 import com.wks.caseengine.pcg.dto.TargetActualDafThroughtFilterDTO;
@@ -34,5 +37,13 @@ public interface NormBasisPCGService {
     public AOPMessageVM saveTargetActualDafThroughtFilter(List<TargetActualDafThroughtFilterDTO> targetActualDafThroughtFilterDTOList, String year);
 
     public AOPMessageVM saveTCGTransactionData(List<TCGTransactionDTO> tcgTransactionDTOList, String plantId, String aopYear);
+
+    public List<OtherMonthlyInputs> getOtherMonthlyInputs(UUID plantId, String aopYear);
+
+    public void updateOtherMonthlyInputs(List<OtherMonthlyInputs> dtos, UUID plantId, String aopYear);
+
+    public byte[] exportOtherMonthlyInputs(UUID plantId, String aopYear, boolean isAfterSave, List<OtherMonthlyInputs> dtoList);
+
+    public AOPMessageVM importOtherMonthlyInputs(UUID plantId, String aopYear, MultipartFile file);
 
 }

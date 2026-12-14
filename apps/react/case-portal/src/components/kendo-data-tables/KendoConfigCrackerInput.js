@@ -16,6 +16,7 @@ import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import StartAndEndPicker from './Utilities-Kendo/StartAndEndPicker'
 import NaphthaLimsDataSet from './NaphthaLimsDataSet'
 import NaphthaHMDComponent from './NaphthaHMDComponent'
+import NaphthaCrackerVMD from './NaphthaCrackerVMD'
 import ModeSelection from './ModeSelection'
 import SpyroInputMinMax from './SpyroInputMinMax'
 import NaphthaSummaryHmd from './NaphthaSummary'
@@ -1190,41 +1191,7 @@ const CrackerConfig = () => {
               return (
                 <Box key={currentTabDisplay}>
                   {/* Carbon Number Distribution Grid */}
-                  <Box sx={{ mb: 2 }}>
-                    <KendoDataTables
-                      rows={rows}
-                      setRows={setRowsForCurrent}
-                      fetchData={() =>
-                        fetchCrackerRows(currentTabDisplay, selectMode)
-                      }
-                      configType='Naphtha'
-                      handleRemarkCellClick={handleRemarkCellClick}
-                      columns={productionColumns}
-                      remarkDialogOpen={remarkDialogOpen}
-                      setRemarkDialogOpen={setRemarkDialogOpen}
-                      currentRemark={currentRemark}
-                      setCurrentRemark={setCurrentRemark}
-                      currentRowId={currentRowId}
-                      permissions={{
-                        ...adjustedPermissions,
-                        naphthaLoadedFlag: naphthaLoadedFlag,
-                      }}
-                      selectMode={selectMode}
-                      setSelectMode={setSelectMode}
-                      saveChanges={saveChanges}
-                      snackbarData={snackbarData}
-                      snackbarOpen={snackbarOpen}
-                      setSnackbarOpen={setSnackbarOpen}
-                      setSnackbarData={setSnackbarData}
-                      modifiedCells={modifiedCells}
-                      setModifiedCells={setModifiedCells}
-                      handleExcelUpload={handleExcelUpload}
-                      downloadExcelForConfiguration={
-                        downloadExcelForConfiguration
-                      }
-                      groupBy='type'
-                    />
-                  </Box>
+                  <NaphthaCrackerVMD />
 
                   <NaphthaLimsDataSet />
                 </Box>
