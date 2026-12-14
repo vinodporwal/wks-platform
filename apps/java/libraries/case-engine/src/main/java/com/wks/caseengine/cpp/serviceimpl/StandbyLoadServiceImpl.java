@@ -16,7 +16,6 @@ import jakarta.persistence.ParameterMode;
 import jakarta.persistence.StoredProcedureQuery;
 
 import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import com.wks.caseengine.cpp.utility.ExcelCells;
@@ -519,14 +518,6 @@ public class StandbyLoadServiceImpl implements StandbyLoadService {
         if (commentCol >= 0) {
             sheet.setColumnWidth(commentCol, ExcelColumns.DEFAULT_REMARKS_WIDTH);
         }
-
-        // Protect the sheet so locked/unlocked cell styles take effect.
-        // Only Apr–Mar and Remarks columns are unlocked (editable); all other
-        // columns are locked with a grey background.
-        sheet.protectSheet("");
-        XSSFSheet xssfSheet = (XSSFSheet) sheet;
-        xssfSheet.lockFormatColumns(false);  // allow column width changes + unhide
-        xssfSheet.lockFormatRows(false);     // allow row height changes
 
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);

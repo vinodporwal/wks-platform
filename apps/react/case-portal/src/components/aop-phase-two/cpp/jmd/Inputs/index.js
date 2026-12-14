@@ -14,6 +14,7 @@ import ImportPower from './ImportPowerMain/index'
 import SRMapping from '../../common/SRMapping/index'
 import InputNorms from './InputNorms/index'
 import SpinningMargin from '../../common/SpinningMargin/index'
+import IntersiteSteamTransfer from './components/IntersiteSteamTransfer'
 import useConfigurationTabs from 'components/aop-phase-two/common/hooks/useConfigurationTabs'
 import Prices from '../../common/Prices/index'
 
@@ -51,6 +52,8 @@ const InputsJMD = () => {
         )
       case 'Asset Capacity':
         return <AssetCapacity />
+      case 'Intersite Steam':
+        return <IntersiteSteamTransfer />
       case 'Spinning Margin':
         return <SpinningMargin />
       case 'Prices':
