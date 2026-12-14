@@ -4352,6 +4352,12 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 				while (rowIterator.hasNext()) {
 					Row row = rowIterator.next();
 					MCUNormsValueDTO dto = new MCUNormsValueDTO();
+                    
+					// skip pigging status row
+					String productName = getStringCellValue(row.getCell(2), dto);
+					if(productName != null && productName.equalsIgnoreCase("Pigging (P)/Non-Pigging (NP)")) {
+						continue;
+					}
 
 					try {
 						dto.setNormParameterTypeDisplayName(getStringCellValue(row.getCell(0), dto));
