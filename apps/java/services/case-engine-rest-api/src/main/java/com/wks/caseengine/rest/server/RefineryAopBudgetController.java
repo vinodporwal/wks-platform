@@ -258,6 +258,28 @@ public class RefineryAopBudgetController {
         return refineryAopBudgetService.getFixedBedAndLabCostData(aopYear);
     }
 
+    @GetMapping("/fixed-bed-and-lab-cost-export")
+    public ResponseEntity<byte[]> exportFixedBedAndLabCost(@RequestParam String aopYear) {
+        try {
+            byte[] excelBytes = refineryAopBudgetService.createFixedBedAndLabCostExcel(aopYear, false, null);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDisposition(ContentDisposition.builder("attachment")
+                    .filename("fixed_bed_and_lab_cost.xlsx")
+                    .build());
+            headers.setContentLength(excelBytes.length);
+            return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PostMapping(value = "/fixed-bed-and-lab-cost-import", consumes = "multipart/form-data")
+    public AOPMessageVM importFixedBedAndLabCost(@RequestParam String aopYear, @RequestParam("file") MultipartFile file) {
+        return refineryAopBudgetService.importFixedBedAndLabCostExcel(aopYear, file);
+    }
+
     @GetMapping("/fixed-bed-cost-centers-dropdown")
     public AOPMessageVM getFixedBedCostCentersDropdowns() {
         return refineryAopBudgetService.getFixedBedCostCentersDropdowns();
@@ -291,6 +313,28 @@ public class RefineryAopBudgetController {
     @GetMapping("/lab-cost")
     public AOPMessageVM getLabCost(@RequestParam String aopYear) {
         return refineryAopBudgetService.getLabCostData(aopYear);
+    }
+
+    @GetMapping("/lab-cost-export")
+    public ResponseEntity<byte[]> exportLabCost(@RequestParam String aopYear) {
+        try {
+            byte[] excelBytes = refineryAopBudgetService.createLabCostExcel(aopYear, false, null);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDisposition(ContentDisposition.builder("attachment")
+                    .filename("lab_cost.xlsx")
+                    .build());
+            headers.setContentLength(excelBytes.length);
+            return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PostMapping(value = "/lab-cost-import", consumes = "multipart/form-data")
+    public AOPMessageVM importLabCost(@RequestParam String aopYear, @RequestParam("file") MultipartFile file) {
+        return refineryAopBudgetService.importLabCostExcel(aopYear, file);
     }
 
     @PostMapping("/lab-cost")

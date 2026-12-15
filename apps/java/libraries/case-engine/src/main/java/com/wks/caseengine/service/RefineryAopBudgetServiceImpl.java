@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
 import java.util.Calendar;
 import java.util.ArrayList;
 import java.util.Date;
@@ -2255,6 +2257,12 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                         if (!existingIds.isEmpty()) {
                             costCenterMasterId = existingIds.get(0);
                         }
+                        else {
+                            dto.setSaveStatus("Failed");
+                            dto.setErrorMessage("Invalid Cost Center Description.");
+                            failedRecords.add(dto);
+                            continue;
+                        }
                     }
                 }
 
@@ -2268,6 +2276,12 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                         );
                         if (!existingMatIds.isEmpty()) {
                             materialMasterId = existingMatIds.get(0);
+                        }
+                        else {
+                            dto.setSaveStatus("Failed");
+                            dto.setErrorMessage("Invalid Material.");
+                            failedRecords.add(dto);
+                            continue;
                         }
                     }
                 }
@@ -2365,6 +2379,255 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
+    public byte[] createFixedBedAndLabCostExcel(String aopYear, boolean isAfterSave, List<FixedBedAndLabCostDTO> dtoList) {
+        try {
+            if (!isAfterSave) {
+                AOPMessageVM result = getFixedBedAndLabCostData(aopYear);
+                dtoList = (List<FixedBedAndLabCostDTO>) result.getData();
+            }
+            if (dtoList == null) {
+                dtoList = new ArrayList<>();
+            }
+
+            // Dynamic month headers: April of start year -> March of end year (e.g. 2026-27)
+            int startYear = Integer.parseInt(aopYear.substring(0, 4));
+            String[] monthNames = { "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar" };
+            List<String> headerNames = new ArrayList<>(Arrays.asList("Cost Center Description", "Material", "UOM"));
+            for (int i = 0; i < 12; i++) {
+                int yr = i < 9 ? startYear : startYear + 1;
+                headerNames.add(monthNames[i] + "-" + String.format("%02d", yr % 100));
+            }
+            // Visible: Status/Error Description (after save, from col 15); hidden columns are last
+            final int statusCol = 15;
+            if (isAfterSave) {
+                headerNames.add("Status");
+                headerNames.add("Error Description");
+            }
+            final int idCol = headerNames.size();
+            headerNames.addAll(Arrays.asList("Id", "CostCenterMasterId", "MaterialMasterId"));
+            final int hiddenEnd = headerNames.size() - 1;
+
+            Workbook workbook = new XSSFWorkbook();
+            Sheet sheet = workbook.createSheet("FixedBedAndLabCost");
+            int currentRow = 0;
+
+            CellStyle unlockedStyle = Utility.createBorderedStyle(workbook);
+            unlockedStyle.setLocked(false);
+            CellStyle lockedStyle = Utility.createBorderedStyle(workbook);
+            lockedStyle.setLocked(true);
+            CellStyle headerStyle = Utility.createBoldBorderedStyle(workbook);
+            headerStyle.setLocked(true);
+
+            Row headerRow = sheet.createRow(currentRow++);
+            for (int col = 0; col < headerNames.size(); col++) {
+                Cell cell = headerRow.createCell(col);
+                cell.setCellValue(headerNames.get(col));
+                cell.setCellStyle(headerStyle);
+            }
+
+            for (FixedBedAndLabCostDTO dto : dtoList) {
+                Row row = sheet.createRow(currentRow++);
+                String[] texts = {
+                    dto.getCostCenterDescription(), dto.getMaterial(), dto.getUom()
+                };
+                for (int c = 0; c < 3; c++) {
+                    Cell cell = row.createCell(c);
+                    cell.setCellValue(texts[c] != null ? texts[c] : "");
+                    cell.setCellStyle(unlockedStyle);
+                }
+
+                Double[] values = {
+                    dto.getApr(), dto.getMay(), dto.getJun(), dto.getJul(), dto.getAug(), dto.getSep(),
+                    dto.getOct(), dto.getNov(), dto.getDec(), dto.getJan(), dto.getFeb(), dto.getMar()
+                };
+                for (int m = 0; m < 12; m++) {
+                    Cell cell = row.createCell(3 + m);
+                    cell.setCellValue(values[m] != null ? values[m] : 0.0);
+                    cell.setCellStyle(unlockedStyle);
+                }
+
+                if (isAfterSave) {
+                    Cell statusCell = row.createCell(statusCol);
+                    statusCell.setCellValue(dto.getSaveStatus() != null ? dto.getSaveStatus() : "");
+                    statusCell.setCellStyle(Utility.createBorderedStyle(workbook));
+
+                    Cell errCell = row.createCell(statusCol + 1);
+                    errCell.setCellValue(dto.getErrorMessage() != null ? dto.getErrorMessage() : "");
+                    errCell.setCellStyle(unlockedStyle);
+                }
+
+                String[] hidden = { dto.getId(), dto.getCostCenterMasterId(), dto.getMaterialMasterId() };
+                for (int h = 0; h < hidden.length; h++) {
+                    Cell cell = row.createCell(idCol + h);
+                    cell.setCellValue(hidden[h] != null ? hidden[h] : "");
+                    cell.setCellStyle(lockedStyle);
+                }
+            }
+
+            // Default unlocked style for editable columns so newly inserted rows are editable
+            for (int col = 0; col < idCol; col++) {
+                if (!(isAfterSave && col == statusCol)) {
+                    sheet.setDefaultColumnStyle(col, unlockedStyle);
+                }
+            }
+            int totalCols = headerNames.size();
+            for (int col = 0; col < totalCols; col++) {
+                if (col < idCol || col > hiddenEnd) {
+                    sheet.autoSizeColumn(col);
+                }
+            }
+            for (int col = idCol; col <= hiddenEnd; col++) {
+                sheet.setColumnHidden(col, true);
+            }
+            // Protect the sheet so locked (hidden) columns cannot be edited and column width/unhide
+            // is disallowed (lockFormatColumns(true)); all other cells stay editable
+            org.apache.poi.xssf.usermodel.XSSFSheet xssfSheet = (org.apache.poi.xssf.usermodel.XSSFSheet) sheet;
+            xssfSheet.lockFormatColumns(true);
+            xssfSheet.lockFormatRows(false);
+            // Allow users to insert (and delete) rows in the protected sheet
+            xssfSheet.lockInsertRows(false);
+            xssfSheet.lockDeleteRows(false);
+            xssfSheet.protectSheet("");
+
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            workbook.write(outputStream);
+            workbook.close();
+            return outputStream.toByteArray();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    private String fbReadString(Cell cell) {
+        if (cell == null) {
+            return null;
+        }
+        String val;
+        if (cell.getCellType() == CellType.NUMERIC) {
+            val = new java.text.DecimalFormat("0.##########").format(cell.getNumericCellValue());
+        } else {
+            cell.setCellType(CellType.STRING);
+            val = cell.getStringCellValue();
+        }
+        val = val == null ? null : val.trim();
+        return (val == null || val.isEmpty()) ? null : val;
+    }
+
+    private Double fbReadDouble(Cell cell) {
+        if (cell == null) {
+            return 0.0;
+        }
+        if (cell.getCellType() == CellType.NUMERIC) {
+            return cell.getNumericCellValue();
+        }
+        if (cell.getCellType() == CellType.BLANK) {
+            return 0.0;
+        }
+        cell.setCellType(CellType.STRING);
+        String s = cell.getStringCellValue().trim();
+        return s.isEmpty() ? 0.0 : Double.parseDouble(s.replace(",", ""));
+    }
+
+    public List<FixedBedAndLabCostDTO> readFixedBedAndLabCostExcel(InputStream inputStream, String aopYear) {
+        List<FixedBedAndLabCostDTO> resultList = new ArrayList<>();
+        try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            Iterator<Row> rowIterator = sheet.iterator();
+            // Resolve Id/master-id/remarks columns by header name (position differs with/without Status columns)
+            int idCol = 15, ccCol = 16, matCol = 17;
+            if (rowIterator.hasNext()) {
+                Row header = rowIterator.next();
+                for (int c = 0; c < header.getLastCellNum(); c++) {
+                    String h = fbReadString(header.getCell(c));
+                    if (h == null) {
+                        continue;
+                    }
+                    switch (h) {
+                        case "Id": idCol = c; break;
+                        case "CostCenterMasterId": ccCol = c; break;
+                        case "MaterialMasterId": matCol = c; break;
+                        default: break;
+                    }
+                }
+            }
+            while (rowIterator.hasNext()) {
+                Row row = rowIterator.next();
+                FixedBedAndLabCostDTO dto = new FixedBedAndLabCostDTO();
+                try {
+                    dto.setCostCenterDescription(fbReadString(row.getCell(0)));
+                    dto.setMaterial(fbReadString(row.getCell(1)));
+                    dto.setUom(fbReadString(row.getCell(2)));
+                    if (dto.getCostCenterDescription() == null && dto.getMaterial() == null
+                            && fbReadString(row.getCell(idCol)) == null) {
+                        continue; // blank row
+                    }
+                    dto.setApr(fbReadDouble(row.getCell(3)));
+                    dto.setMay(fbReadDouble(row.getCell(4)));
+                    dto.setJun(fbReadDouble(row.getCell(5)));
+                    dto.setJul(fbReadDouble(row.getCell(6)));
+                    dto.setAug(fbReadDouble(row.getCell(7)));
+                    dto.setSep(fbReadDouble(row.getCell(8)));
+                    dto.setOct(fbReadDouble(row.getCell(9)));
+                    dto.setNov(fbReadDouble(row.getCell(10)));
+                    dto.setDec(fbReadDouble(row.getCell(11)));
+                    dto.setJan(fbReadDouble(row.getCell(12)));
+                    dto.setFeb(fbReadDouble(row.getCell(13)));
+                    dto.setMar(fbReadDouble(row.getCell(14)));
+                    dto.setId(fbReadString(row.getCell(idCol)));
+                    dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
+                    dto.setMaterialMasterId(fbReadString(row.getCell(matCol)));
+                    dto.setAopYear(aopYear);
+                } catch (Exception e) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage(e.getMessage() != null ? e.getMessage() : "Failed to read row");
+                }
+                resultList.add(dto);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to read Fixed Bed and Lab Cost Excel", e);
+        }
+        return resultList;
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM importFixedBedAndLabCostExcel(String aopYear, MultipartFile file) {
+        if (file.isEmpty() || file.getOriginalFilename() == null || !file.getOriginalFilename().endsWith(".xlsx")) {
+            throw new IllegalArgumentException("Invalid or empty Excel file.");
+        }
+        try {
+            List<FixedBedAndLabCostDTO> data = readFixedBedAndLabCostExcel(file.getInputStream(), aopYear);
+            List<FixedBedAndLabCostDTO> failedRecords = new ArrayList<>();
+
+            for (FixedBedAndLabCostDTO dto : data) {
+                if ("Failed".equals(dto.getSaveStatus())) {
+                    failedRecords.add(dto);
+                    continue;
+                }
+                failedRecords.addAll(saveFixedBedAndLabCostData(Collections.singletonList(dto), aopYear));
+            }
+
+            AOPMessageVM aopMessageVM = new AOPMessageVM();
+            if (!failedRecords.isEmpty()) {
+                byte[] fileByteArray = createFixedBedAndLabCostExcel(aopYear, true, failedRecords);
+                aopMessageVM.setData(Base64.getEncoder().encodeToString(fileByteArray));
+                aopMessageVM.setCode(400);
+                aopMessageVM.setMessage("Partial data has been saved");
+            } else {
+                aopMessageVM.setCode(200);
+                aopMessageVM.setMessage("All data has been saved");
+            }
+            return aopMessageVM;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception ex) {
+            throw new RuntimeException("Failed to import Fixed Bed and Lab Cost data", ex);
+        }
+    }
+
+    @Override
     public AOPMessageVM getLabCostData(String aopYear) {
         try {
             String sql = "EXEC dbo.SP_GetLabCostData @AopYear = ?";
@@ -2431,6 +2694,12 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                         );
                         if (!existingIds.isEmpty()) {
                             costCenterMasterId = existingIds.get(0);
+                        }
+                        else {
+                            dto.setSaveStatus("Failed");
+                            dto.setErrorMessage("Invalid Cost Center Description.");
+                            failedRecords.add(dto);
+                            continue;
                         }
                     }
                 }
@@ -2502,6 +2771,212 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             }
         }
         return failedRecords;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public byte[] createLabCostExcel(String aopYear, boolean isAfterSave, List<LabCostDTO> dtoList) {
+        try {
+            if (!isAfterSave) {
+                AOPMessageVM result = getLabCostData(aopYear);
+                dtoList = (List<LabCostDTO>) result.getData();
+            }
+            if (dtoList == null) {
+                dtoList = new ArrayList<>();
+            }
+
+            // Dynamic month headers: April of start year -> March of end year (e.g. 2026-27)
+            int startYear = Integer.parseInt(aopYear.substring(0, 4));
+            String[] monthNames = { "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar" };
+            List<String> headerNames = new ArrayList<>(Arrays.asList("Cost Center Description"));
+            for (int i = 0; i < 12; i++) {
+                int yr = i < 9 ? startYear : startYear + 1;
+                headerNames.add(monthNames[i] + "-" + String.format("%02d", yr % 100));
+            }
+            final int statusCol = 13;
+            if (isAfterSave) {
+                headerNames.add("Status");
+                headerNames.add("Error Description");
+            }
+            final int idCol = headerNames.size();
+            headerNames.addAll(Arrays.asList("Id", "CostCenterMasterId", "Remarks"));
+            final int hiddenEnd = headerNames.size() - 1;
+
+            Workbook workbook = new XSSFWorkbook();
+            Sheet sheet = workbook.createSheet("LabCost");
+            int currentRow = 0;
+
+            CellStyle unlockedStyle = Utility.createBorderedStyle(workbook);
+            unlockedStyle.setLocked(false);
+            CellStyle lockedStyle = Utility.createBorderedStyle(workbook);
+            lockedStyle.setLocked(true);
+            CellStyle headerStyle = Utility.createBoldBorderedStyle(workbook);
+            headerStyle.setLocked(true);
+
+            Row headerRow = sheet.createRow(currentRow++);
+            for (int col = 0; col < headerNames.size(); col++) {
+                Cell cell = headerRow.createCell(col);
+                cell.setCellValue(headerNames.get(col));
+                cell.setCellStyle(headerStyle);
+            }
+
+            for (LabCostDTO dto : dtoList) {
+                Row row = sheet.createRow(currentRow++);
+                Cell descCell = row.createCell(0);
+                descCell.setCellValue(dto.getCostCenterDescription() != null ? dto.getCostCenterDescription() : "");
+                descCell.setCellStyle(unlockedStyle);
+
+                Double[] values = {
+                    dto.getApr(), dto.getMay(), dto.getJun(), dto.getJul(), dto.getAug(), dto.getSep(),
+                    dto.getOct(), dto.getNov(), dto.getDec(), dto.getJan(), dto.getFeb(), dto.getMar()
+                };
+                for (int m = 0; m < 12; m++) {
+                    Cell cell = row.createCell(1 + m);
+                    cell.setCellValue(values[m] != null ? values[m] : 0.0);
+                    cell.setCellStyle(unlockedStyle);
+                }
+
+                if (isAfterSave) {
+                    Cell statusCell = row.createCell(statusCol);
+                    statusCell.setCellValue(dto.getSaveStatus() != null ? dto.getSaveStatus() : "");
+                    statusCell.setCellStyle(Utility.createBorderedStyle(workbook));
+
+                    Cell errCell = row.createCell(statusCol + 1);
+                    errCell.setCellValue(dto.getErrorMessage() != null ? dto.getErrorMessage() : "");
+                    errCell.setCellStyle(unlockedStyle);
+                }
+
+                String[] hidden = { dto.getId(), dto.getCostCenterMasterId(), dto.getRemarks() };
+                for (int h = 0; h < hidden.length; h++) {
+                    Cell cell = row.createCell(idCol + h);
+                    cell.setCellValue(hidden[h] != null ? hidden[h] : "");
+                    cell.setCellStyle(lockedStyle);
+                }
+            }
+
+            for (int col = 0; col < idCol; col++) {
+                if (!(isAfterSave && col == statusCol)) {
+                    sheet.setDefaultColumnStyle(col, unlockedStyle);
+                }
+            }
+            for (int col = 0; col < headerNames.size(); col++) {
+                if (col < idCol || col > hiddenEnd) {
+                    sheet.autoSizeColumn(col);
+                }
+            }
+            for (int col = idCol; col <= hiddenEnd; col++) {
+                sheet.setColumnHidden(col, true);
+            }
+            org.apache.poi.xssf.usermodel.XSSFSheet xssfSheet = (org.apache.poi.xssf.usermodel.XSSFSheet) sheet;
+            xssfSheet.lockFormatColumns(true);
+            xssfSheet.lockFormatRows(false);
+            xssfSheet.lockInsertRows(false);
+            xssfSheet.lockDeleteRows(false);
+            xssfSheet.protectSheet("");
+
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            workbook.write(outputStream);
+            workbook.close();
+            return outputStream.toByteArray();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    public List<LabCostDTO> readLabCostExcel(InputStream inputStream, String aopYear) {
+        List<LabCostDTO> resultList = new ArrayList<>();
+        try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            Iterator<Row> rowIterator = sheet.iterator();
+            // Resolve hidden columns by header name (position differs with/without Status columns)
+            int idCol = 13, ccCol = 14, remarksCol = 15;
+            if (rowIterator.hasNext()) {
+                Row header = rowIterator.next();
+                for (int c = 0; c < header.getLastCellNum(); c++) {
+                    String h = fbReadString(header.getCell(c));
+                    if (h == null) {
+                        continue;
+                    }
+                    switch (h) {
+                        case "Id": idCol = c; break;
+                        case "CostCenterMasterId": ccCol = c; break;
+                        case "Remarks": remarksCol = c; break;
+                        default: break;
+                    }
+                }
+            }
+            while (rowIterator.hasNext()) {
+                Row row = rowIterator.next();
+                LabCostDTO dto = new LabCostDTO();
+                try {
+                    dto.setCostCenterDescription(fbReadString(row.getCell(0)));
+                    if (dto.getCostCenterDescription() == null && fbReadString(row.getCell(idCol)) == null
+                            && fbReadString(row.getCell(ccCol)) == null) {
+                        continue; // blank row
+                    }
+                    dto.setApr(fbReadDouble(row.getCell(1)));
+                    dto.setMay(fbReadDouble(row.getCell(2)));
+                    dto.setJun(fbReadDouble(row.getCell(3)));
+                    dto.setJul(fbReadDouble(row.getCell(4)));
+                    dto.setAug(fbReadDouble(row.getCell(5)));
+                    dto.setSep(fbReadDouble(row.getCell(6)));
+                    dto.setOct(fbReadDouble(row.getCell(7)));
+                    dto.setNov(fbReadDouble(row.getCell(8)));
+                    dto.setDec(fbReadDouble(row.getCell(9)));
+                    dto.setJan(fbReadDouble(row.getCell(10)));
+                    dto.setFeb(fbReadDouble(row.getCell(11)));
+                    dto.setMar(fbReadDouble(row.getCell(12)));
+                    dto.setId(fbReadString(row.getCell(idCol)));
+                    dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
+                    dto.setRemarks(fbReadString(row.getCell(remarksCol)));
+                    dto.setAopYear(aopYear);
+                } catch (Exception e) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage(e.getMessage() != null ? e.getMessage() : "Failed to read row");
+                }
+                resultList.add(dto);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to read Lab Cost Excel", e);
+        }
+        return resultList;
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM importLabCostExcel(String aopYear, MultipartFile file) {
+        if (file.isEmpty() || file.getOriginalFilename() == null || !file.getOriginalFilename().endsWith(".xlsx")) {
+            throw new IllegalArgumentException("Invalid or empty Excel file.");
+        }
+        try {
+            List<LabCostDTO> data = readLabCostExcel(file.getInputStream(), aopYear);
+            List<LabCostDTO> failedRecords = new ArrayList<>();
+
+            for (LabCostDTO dto : data) {
+                if ("Failed".equals(dto.getSaveStatus())) {
+                    failedRecords.add(dto);
+                    continue;
+                }
+                failedRecords.addAll(saveLabCostData(Collections.singletonList(dto), aopYear));
+            }
+
+            AOPMessageVM aopMessageVM = new AOPMessageVM();
+            if (!failedRecords.isEmpty()) {
+                byte[] fileByteArray = createLabCostExcel(aopYear, true, failedRecords);
+                aopMessageVM.setData(Base64.getEncoder().encodeToString(fileByteArray));
+                aopMessageVM.setCode(400);
+                aopMessageVM.setMessage("Partial data has been saved");
+            } else {
+                aopMessageVM.setCode(200);
+                aopMessageVM.setMessage("All data has been saved");
+            }
+            return aopMessageVM;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception ex) {
+            throw new RuntimeException("Failed to import Lab Cost data", ex);
+        }
     }
 
     @Override

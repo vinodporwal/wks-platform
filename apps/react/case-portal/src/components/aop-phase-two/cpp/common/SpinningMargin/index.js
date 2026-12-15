@@ -1,7 +1,5 @@
 import SpinningMarginJMD from './SpinningMarginJMD'
 import SpinningMarginDMD from './SpinningMarginDMD'
-import IntersiteSteamTransfer from '../../jmd/Inputs/components/IntersiteSteamTransfer'
-import { Stack } from '@mui/material'
 import { useSelector } from 'react-redux'
 
 const SpinningMargin = () => {
@@ -10,16 +8,7 @@ const SpinningMargin = () => {
   const IS_JMD = siteObject?.name?.toLowerCase() == 'jmd'
   return (
     <div>
-      {IS_JMD ? (
-        <>
-          <SpinningMarginJMD />
-          <Stack sx={{ mt: 3 }}>
-            <IntersiteSteamTransfer />
-          </Stack>
-        </>
-      ) : (
-        <SpinningMarginDMD />
-      )}
+      {IS_JMD ? <SpinningMarginJMD /> : <SpinningMarginDMD />}
     </div>
   )
 }
