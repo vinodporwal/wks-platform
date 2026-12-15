@@ -44,7 +44,7 @@ public interface RefineryAopBudgetService {
     public AOPMessageVM getProfitCenterUomDropdown(String siteId, String siteName);
     public AOPMessageVM deleteProfitCenterData(String id, String aopYear);
     public AOPMessageVM getThroughputNorms(String siteName, String aopYear);
-    public List<ThroughputNormsDTO> saveThroughputNorms(List<ThroughputNormsDTO> throughputNormsDTOs, String aopYear);
+    public List<ThroughputNormsDTO> saveThroughputNorms(List<ThroughputNormsDTO> throughputNormsDTOs, String aopYear, String siteId, String siteName);
     public AOPMessageVM deleteThroughputNorms(String materialId, String unitId, String aopYear);
     public AOPMessageVM getNormsMaterialDropdown(String siteName);
     public AOPMessageVM getJwUnit(String siteId, String aopYear);
@@ -53,7 +53,7 @@ public interface RefineryAopBudgetService {
     public byte[] createFixedBedAndLabCostExcel(String aopYear, boolean isAfterSave, List<FixedBedAndLabCostDTO> dtoList);
     public AOPMessageVM importFixedBedAndLabCostExcel(String aopYear, MultipartFile file);
     public byte[] createThroughputNormsExcel(String siteName, String aopYear, boolean isAfterSave, List<ThroughputNormsDTO> dtoList);
-    public AOPMessageVM importThroughputNormsExcel(String aopYear, MultipartFile file);
+    public AOPMessageVM importThroughputNormsExcel(String aopYear, String siteId, String siteName, MultipartFile file);
     public AOPMessageVM getFixedBedCostCentersDropdowns();
     public AOPMessageVM getFBSCCostCenterDropdown();
     public AOPMessageVM getFBSCMaterialDropdown();

@@ -243,8 +243,8 @@ public class RefineryAopBudgetController {
     }
 
     @PostMapping("/throughput-norms")
-    public AOPMessageVM saveThroughputNorms(@RequestBody List<ThroughputNormsDTO> throughputNormsDTOs, @RequestParam String aopYear) {
-        List<ThroughputNormsDTO> failedRecords = refineryAopBudgetService.saveThroughputNorms(throughputNormsDTOs, aopYear);
+    public AOPMessageVM saveThroughputNorms(@RequestBody List<ThroughputNormsDTO> throughputNormsDTOs, @RequestParam String aopYear, @RequestParam(required = false) String siteId, @RequestParam(required = false, defaultValue = "SEZ") String siteName) {
+        List<ThroughputNormsDTO> failedRecords = refineryAopBudgetService.saveThroughputNorms(throughputNormsDTOs, aopYear, siteId, siteName);
         if (failedRecords.isEmpty()) {
             return new AOPMessageVM(200, "All data has been saved", null);
         } else {
@@ -271,8 +271,8 @@ public class RefineryAopBudgetController {
     }
 
     @PostMapping(value = "/throughput-norms-import", consumes = "multipart/form-data")
-    public AOPMessageVM importThroughputNorms(@RequestParam String aopYear, @RequestParam("file") MultipartFile file) {
-        return refineryAopBudgetService.importThroughputNormsExcel(aopYear, file);
+    public AOPMessageVM importThroughputNorms(@RequestParam String aopYear, @RequestParam(required = false) String siteId, @RequestParam(required = false, defaultValue = "SEZ") String siteName, @RequestParam("file") MultipartFile file) {
+        return refineryAopBudgetService.importThroughputNormsExcel(aopYear, siteId, siteName, file);
     }
 
     @DeleteMapping("/throughput-norms")
