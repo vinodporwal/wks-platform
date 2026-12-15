@@ -1759,7 +1759,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
     @Override
     @Transactional
-    public List<ProfitCenterDTO> saveProfitCenterData(List<ProfitCenterDTO> profitCenterDTOs, String aopYear) {
+    public List<ProfitCenterDTO> saveProfitCenterData(List<ProfitCenterDTO> profitCenterDTOs, String aopYear, String siteId, String siteName) {
         String updatedBy = Utility.getUserName();
         List<ProfitCenterDTO> failedRecords = new ArrayList<>();
 
@@ -1777,12 +1777,45 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
         monthValueGetters.put(11, ProfitCenterDTO::getNov);
         monthValueGetters.put(12, ProfitCenterDTO::getDec);
 
+        Map<String, String> unitNameToId = null;
+        Set<String> processedUnitIds = new java.util.HashSet<>();
+
         for (ProfitCenterDTO dto : profitCenterDTOs) {
             try {
-                String unitId = dto.getId();
+                String unitId = (dto.getId() != null && !dto.getId().trim().isEmpty()) ? dto.getId() : null;
                 String remarks = dto.getRemarks() != null ? dto.getRemarks() : "";
 
+                // Derive unitId from Unit name when not provided
                 if (unitId == null) {
+                    if (unitNameToId == null) {
+                        unitNameToId = new java.util.HashMap<>();
+                        AOPMessageVM unitResp = getProfitCenterUomDropdown(siteId, siteName);
+                        if (unitResp != null && unitResp.getData() instanceof List<?>) {
+                            for (Object o : (List<?>) unitResp.getData()) {
+                                if (o instanceof Map<?, ?>) {
+                                    Map<?, ?> m = (Map<?, ?>) o;
+                                    Object u = m.get("Unit");
+                                    Object i = m.get("Id");
+                                    if (u != null && i != null) {
+                                        unitNameToId.putIfAbsent(u.toString().trim().toLowerCase(), i.toString());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    String unitName = dto.getUnit() != null ? dto.getUnit().trim().toLowerCase() : null;
+                    unitId = unitName != null ? unitNameToId.get(unitName) : null;
+                    if (unitId == null) {
+                        dto.setSaveStatus("Failed");
+                        dto.setErrorMessage("Invalid Unit");
+                        failedRecords.add(dto);
+                        continue;
+                    }
+                    dto.setId(unitId);
+                }
+
+                if (!validateUniqueUnitId(unitId, processedUnitIds, dto)) {
+                    failedRecords.add(dto);
                     continue;
                 }
 
@@ -1832,6 +1865,19 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
         return failedRecords;
     }
+
+    /**
+     * Returns true if the unitId has not been seen yet in this batch (and registers it).
+     * Otherwise marks the dto as Failed and returns false.
+     */
+    private boolean validateUniqueUnitId(String unitId, Set<String> processedUnitIds, ProfitCenterDTO dto) {
+        if (processedUnitIds.add(unitId.trim().toLowerCase())) {
+            return true;
+        }
+        dto.setSaveStatus("Failed");
+        dto.setErrorMessage("Duplicate Unit");
+        return false;
+    }
 @Override
     public AOPMessageVM deleteProfitCenterData(String id, String aopYear) { 
 
@@ -1841,6 +1887,226 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
         response.setCode(200);
         response.setMessage("Data deleted successfully");
         return response;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public byte[] createProfitCenterExcel(String siteId, String aopYear, String siteName, boolean isAfterSave, List<ProfitCenterDTO> dtoList) {
+        try {
+            if (!isAfterSave) {
+                AOPMessageVM result = getProfitCenterData(siteId, aopYear, siteName);
+                dtoList = (List<ProfitCenterDTO>) result.getData();
+            }
+            if (dtoList == null) {
+                dtoList = new ArrayList<>();
+            }
+
+            // Dynamic month headers: April of start year -> March of end year (e.g. 2026-27)
+            int startYear = Integer.parseInt(aopYear.substring(0, 4));
+            String[] monthNames = { "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar" };
+            List<String> headerNames = new ArrayList<>(Arrays.asList("Unit", "UOM"));
+            for (int i = 0; i < 12; i++) {
+                int yr = i < 9 ? startYear : startYear + 1;
+                headerNames.add(monthNames[i] + "-" + String.format("%02d", yr % 100));
+            }
+            final int statusCol = 14;
+            if (isAfterSave) {
+                headerNames.add("Status");
+                headerNames.add("Error Description");
+            }
+            final int idCol = headerNames.size();
+            headerNames.addAll(Arrays.asList("Id", "SiteId", "Remarks"));
+            final int hiddenEnd = headerNames.size() - 1;
+
+            Workbook workbook = new XSSFWorkbook();
+            Sheet sheet = workbook.createSheet("ProfitCenter");
+            int currentRow = 0;
+
+            CellStyle unlockedStyle = Utility.createBorderedStyle(workbook);
+            unlockedStyle.setLocked(false);
+            CellStyle lockedStyle = Utility.createBorderedStyle(workbook);
+            lockedStyle.setLocked(true);
+            CellStyle headerStyle = Utility.createBoldBorderedStyle(workbook);
+            headerStyle.setLocked(true);
+
+            Row headerRow = sheet.createRow(currentRow++);
+            for (int col = 0; col < headerNames.size(); col++) {
+                Cell cell = headerRow.createCell(col);
+                cell.setCellValue(headerNames.get(col));
+                cell.setCellStyle(headerStyle);
+            }
+
+            for (ProfitCenterDTO dto : dtoList) {
+                Row row = sheet.createRow(currentRow++);
+                String[] texts = { dto.getUnit(), dto.getUom() };
+                for (int c = 0; c < 2; c++) {
+                    Cell cell = row.createCell(c);
+                    cell.setCellValue(texts[c] != null ? texts[c] : "");
+                    cell.setCellStyle(unlockedStyle);
+                }
+
+                String[] values = {
+                    dto.getApr(), dto.getMay(), dto.getJun(), dto.getJul(), dto.getAug(), dto.getSep(),
+                    dto.getOct(), dto.getNov(), dto.getDec(), dto.getJan(), dto.getFeb(), dto.getMar()
+                };
+                for (int m = 0; m < 12; m++) {
+                    Cell cell = row.createCell(2 + m);
+                    String v = values[m];
+                    if (v == null || v.trim().isEmpty()) {
+                        cell.setBlank();
+                    } else {
+                        try {
+                            cell.setCellValue(new java.math.BigDecimal(v.trim()).doubleValue());
+                        } catch (NumberFormatException nfe) {
+                            cell.setCellValue(v);
+                        }
+                    }
+                    cell.setCellStyle(unlockedStyle);
+                }
+
+                if (isAfterSave) {
+                    Cell statusCell = row.createCell(statusCol);
+                    statusCell.setCellValue(dto.getSaveStatus() != null ? dto.getSaveStatus() : "");
+                    statusCell.setCellStyle(Utility.createBorderedStyle(workbook));
+
+                    Cell errCell = row.createCell(statusCol + 1);
+                    errCell.setCellValue(dto.getErrorMessage() != null ? dto.getErrorMessage() : "");
+                    errCell.setCellStyle(unlockedStyle);
+                }
+
+                String[] hidden = { dto.getId(), dto.getSiteId() != null ? dto.getSiteId() : siteId, dto.getRemarks() };
+                for (int h = 0; h < hidden.length; h++) {
+                    Cell cell = row.createCell(idCol + h);
+                    cell.setCellValue(hidden[h] != null ? hidden[h] : "");
+                    cell.setCellStyle(lockedStyle);
+                }
+            }
+
+            for (int col = 0; col < idCol; col++) {
+                if (!(isAfterSave && col == statusCol)) {
+                    sheet.setDefaultColumnStyle(col, unlockedStyle);
+                }
+            }
+            for (int col = 0; col < headerNames.size(); col++) {
+                if (col < idCol || col > hiddenEnd) {
+                    sheet.autoSizeColumn(col);
+                }
+            }
+            for (int col = idCol; col <= hiddenEnd; col++) {
+                sheet.setColumnHidden(col, true);
+            }
+            org.apache.poi.xssf.usermodel.XSSFSheet xssfSheet = (org.apache.poi.xssf.usermodel.XSSFSheet) sheet;
+            xssfSheet.lockFormatColumns(true);
+            xssfSheet.lockFormatRows(false);
+            xssfSheet.lockInsertRows(false);
+            xssfSheet.lockDeleteRows(false);
+            xssfSheet.protectSheet("");
+
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            workbook.write(outputStream);
+            workbook.close();
+            return outputStream.toByteArray();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    public List<ProfitCenterDTO> readProfitCenterExcel(InputStream inputStream, String aopYear) {
+        List<ProfitCenterDTO> resultList = new ArrayList<>();
+        try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            Iterator<Row> rowIterator = sheet.iterator();
+            int idCol = 14, siteIdCol = 15, remarksCol = 16;
+            if (rowIterator.hasNext()) {
+                Row header = rowIterator.next();
+                for (int c = 0; c < header.getLastCellNum(); c++) {
+                    String h = fbReadString(header.getCell(c));
+                    if (h == null) {
+                        continue;
+                    }
+                    switch (h) {
+                        case "Id": idCol = c; break;
+                        case "SiteId": siteIdCol = c; break;
+                        case "Remarks": remarksCol = c; break;
+                        default: break;
+                    }
+                }
+            }
+            while (rowIterator.hasNext()) {
+                Row row = rowIterator.next();
+                ProfitCenterDTO dto = new ProfitCenterDTO();
+                try {
+                    dto.setUnit(fbReadString(row.getCell(0)));
+                    dto.setUom(fbReadString(row.getCell(1)));
+                    dto.setId(fbReadString(row.getCell(idCol)));
+                    dto.setSiteId(fbReadString(row.getCell(siteIdCol)));
+                    dto.setRemarks(fbReadString(row.getCell(remarksCol)));
+                    dto.setAopYear(aopYear);
+                    if (dto.getUnit() == null && dto.getId() == null) {
+                        continue; // blank row
+                    }
+                    dto.setApr(tnReadMonthValue(row.getCell(2)));
+                    dto.setMay(tnReadMonthValue(row.getCell(3)));
+                    dto.setJun(tnReadMonthValue(row.getCell(4)));
+                    dto.setJul(tnReadMonthValue(row.getCell(5)));
+                    dto.setAug(tnReadMonthValue(row.getCell(6)));
+                    dto.setSep(tnReadMonthValue(row.getCell(7)));
+                    dto.setOct(tnReadMonthValue(row.getCell(8)));
+                    dto.setNov(tnReadMonthValue(row.getCell(9)));
+                    dto.setDec(tnReadMonthValue(row.getCell(10)));
+                    dto.setJan(tnReadMonthValue(row.getCell(11)));
+                    dto.setFeb(tnReadMonthValue(row.getCell(12)));
+                    dto.setMar(tnReadMonthValue(row.getCell(13)));
+                } catch (Exception e) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage(e.getMessage() != null ? e.getMessage() : "Failed to read row");
+                }
+                resultList.add(dto);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to read Profit Center Excel", e);
+        }
+        return resultList;
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM importProfitCenterExcel(String siteId, String aopYear, String siteName, MultipartFile file) {
+        if (file.isEmpty() || file.getOriginalFilename() == null || !file.getOriginalFilename().endsWith(".xlsx")) {
+            throw new IllegalArgumentException("Invalid or empty Excel file.");
+        }
+        try {
+            List<ProfitCenterDTO> data = readProfitCenterExcel(file.getInputStream(), aopYear);
+            List<ProfitCenterDTO> failedRecords = new ArrayList<>();
+
+            List<ProfitCenterDTO> validRecords = new ArrayList<>();
+            for (ProfitCenterDTO dto : data) {
+                if ("Failed".equals(dto.getSaveStatus())) {
+                    failedRecords.add(dto);
+                    continue;
+                }
+                validRecords.add(dto);
+            }
+            // Single batch call so duplicate unitIds across the file are detected
+            failedRecords.addAll(saveProfitCenterData(validRecords, aopYear, siteId, siteName));
+
+            AOPMessageVM aopMessageVM = new AOPMessageVM();
+            if (!failedRecords.isEmpty()) {
+                byte[] fileByteArray = createProfitCenterExcel(siteId, aopYear, null, true, failedRecords);
+                aopMessageVM.setData(Base64.getEncoder().encodeToString(fileByteArray));
+                aopMessageVM.setCode(400);
+                aopMessageVM.setMessage("Partial data has been saved");
+            } else {
+                aopMessageVM.setCode(200);
+                aopMessageVM.setMessage("All data has been saved");
+            }
+            return aopMessageVM;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception ex) {
+            throw new RuntimeException("Failed to import Profit Center data", ex);
+        }
     }
 
     @Override
@@ -1904,7 +2170,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
     @Override
     @Transactional
-    public List<ThroughputNormsDTO> saveThroughputNorms(List<ThroughputNormsDTO> throughputNormsDTOs, String aopYear) {
+    public List<ThroughputNormsDTO> saveThroughputNorms(List<ThroughputNormsDTO> throughputNormsDTOs, String aopYear, String siteId, String siteName) {
         String updatedBy = Utility.getUserName();
         List<ThroughputNormsDTO> failedRecords = new ArrayList<>();
 
@@ -1922,21 +2188,130 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
         monthValueGetters.put(2,  ThroughputNormsDTO::getFeb);
         monthValueGetters.put(3,  ThroughputNormsDTO::getMar);
 
+        Map<String, String> unitNameToId = null;
+        Map<String, String> materialCodeToId = null;
+        List<Object[]> resolvedRows = new ArrayList<>();
+
         for (ThroughputNormsDTO dto : throughputNormsDTOs) {
             try {
                 String originalId = dto.getId();
                 String materialId = (dto.getMaterialId() != null && !dto.getMaterialId().trim().isEmpty())
                     ? dto.getMaterialId()
-                    : dto.getId();
-                String unitId = dto.getUnitId();
+                    : null;
+                String unitId = (dto.getUnitId() != null && !dto.getUnitId().trim().isEmpty())
+                    ? dto.getUnitId()
+                    : null;
                 String remarks = dto.getRemarks() != null ? dto.getRemarks() : "";
 
-                if (materialId == null || unitId == null) {
+                // Derive unitId from Unit name when not provided
+                if (unitId == null) {
+                    if (unitNameToId == null) {
+                        unitNameToId = new java.util.HashMap<>();
+                        AOPMessageVM unitResp = getProfitCenterUomDropdown(siteId, siteName);
+                        if (unitResp != null && unitResp.getData() instanceof List<?>) {
+                            for (Object o : (List<?>) unitResp.getData()) {
+                                if (o instanceof Map<?, ?>) {
+                                    Map<?, ?> m = (Map<?, ?>) o;
+                                    Object u = m.get("Unit");
+                                    Object i = m.get("Id");
+                                    if (u != null && i != null) {
+                                        unitNameToId.putIfAbsent(u.toString().trim().toLowerCase(), i.toString());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    String unitName = dto.getUnit() != null ? dto.getUnit().trim().toLowerCase() : null;
+                    unitId = unitName != null ? unitNameToId.get(unitName) : null;
+                    if (unitId == null) {
+                        dto.setSaveStatus("Failed");
+                        dto.setErrorMessage("Invalid Unit");
+                        failedRecords.add(dto);
+                        continue;
+                    }
+                    dto.setUnitId(unitId);
+                }
+
+                // Derive materialId from MaterialCode when not provided
+                if (materialId == null) {
+                    String code = dto.getMaterialCode() != null ? dto.getMaterialCode().trim() : "";
+                    if (!code.isEmpty()) {
+                        if (materialCodeToId == null) {
+                            materialCodeToId = new java.util.HashMap<>();
+                            AOPMessageVM matResp = getNormsMaterialDropdown(null);
+                            if (matResp != null && matResp.getData() instanceof List<?>) {
+                                for (Object o : (List<?>) matResp.getData()) {
+                                    if (o instanceof NormsMaterialDropdownDTO) {
+                                        NormsMaterialDropdownDTO m = (NormsMaterialDropdownDTO) o;
+                                        if (m.getUnit() != null && m.getMaterialId() != null) {
+                                            materialCodeToId.putIfAbsent(m.getUnit().trim().toLowerCase(), m.getMaterialId());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        materialId = materialCodeToId.get(code.toLowerCase());
+                        if (materialId == null) {
+                            dto.setSaveStatus("Failed");
+                            dto.setErrorMessage("Invalid Material Code");
+                            failedRecords.add(dto);
+                            continue;
+                        }
+                        dto.setMaterialId(materialId);
+                    } else {
+                        materialId = dto.getId();
+                    }
+                }
+
+                if (materialId == null) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage("Invalid Material Code");
+                    failedRecords.add(dto);
                     continue;
                 }
 
+                resolvedRows.add(new Object[] { dto, unitId, materialId });
+            } catch (Exception e) {
+                dto.setSaveStatus("Failed");
+                dto.setErrorMessage(e.getMessage());
+                failedRecords.add(dto);
+            }
+        }
+
+        // Validate uniqueness of (unitId + materialId) across the whole request:
+        // if a combination is duplicated, none of the DTOs carrying it are saved.
+        Set<String> duplicateKeys = findDuplicateThroughputNormKeys(resolvedRows);
+
+        for (Object[] row : resolvedRows) {
+            ThroughputNormsDTO dto = (ThroughputNormsDTO) row[0];
+            String unitId = (String) row[1];
+            String materialId = (String) row[2];
+            try {
+                String originalId = dto.getId();
+                String remarks = dto.getRemarks() != null ? dto.getRemarks() : "";
+
                 boolean isExistingRecord = (originalId != null && !originalId.trim().isEmpty()
                     && !originalId.startsWith("new_row_") && !originalId.startsWith("row_"));
+
+                String compositeKey = buildThroughputNormKey(unitId, materialId);
+                if (duplicateKeys.contains(compositeKey)) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage("Duplicate Unit and Material combination.");
+                    failedRecords.add(dto);
+                    continue;
+                }
+                // For new rows (or rows whose material is being changed) the combination must not already exist
+                if (!isExistingRecord || !materialId.equalsIgnoreCase(originalId.trim())) {
+                    Integer existing = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(1) FROM ThroughputNormsTransaction WHERE Material_Id = ? AND Unit_Id = ? AND AuditYear = ?",
+                        Integer.class, materialId, unitId, aopYear);
+                    if (existing != null && existing > 0) {
+                        dto.setSaveStatus("Failed");
+                        dto.setErrorMessage("Duplicate Unit and Material combination already exists.");
+                        failedRecords.add(dto);
+                        continue;
+                    }
+                }
 
                 for (Map.Entry<Integer, java.util.function.Function<ThroughputNormsDTO, String>> entry : monthValueGetters.entrySet()) {
                     int month = entry.getKey();
@@ -2009,6 +2384,26 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
         }
 
         return failedRecords;
+    }
+
+    private String buildThroughputNormKey(String unitId, String materialId) {
+        return unitId.trim().toLowerCase() + "|" + materialId.trim().toLowerCase();
+    }
+
+    /**
+     * Returns the (unitId|materialId) keys that occur more than once.
+     * Each row is {ThroughputNormsDTO dto, String unitId, String materialId}.
+     */
+    private Set<String> findDuplicateThroughputNormKeys(List<Object[]> resolvedRows) {
+        Set<String> seen = new HashSet<>();
+        Set<String> duplicates = new HashSet<>();
+        for (Object[] row : resolvedRows) {
+            String key = buildThroughputNormKey((String) row[1], (String) row[2]);
+            if (!seen.add(key)) {
+                duplicates.add(key);
+            }
+        }
+        return duplicates;
     }
 
     public AOPMessageVM deleteThroughputNorms(String materialId, String unitId, String aopYear) {
@@ -2231,6 +2626,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
     public List<FixedBedAndLabCostDTO> saveFixedBedAndLabCostData(List<FixedBedAndLabCostDTO> dtos, String aopYear) {
         String updatedBy = Utility.getUserName();
         List<FixedBedAndLabCostDTO> failedRecords = new ArrayList<>();
+        Set<String> processedKeys = new HashSet<>();
 
         for (FixedBedAndLabCostDTO dto : dtos) {
             try {
@@ -2304,6 +2700,15 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                 boolean isExistingId = (id != null && !id.trim().isEmpty()
                     && !id.startsWith("new_row_") && !id.contains("_"));
 
+                String validationError = validateUniqueCostCenterMaterial(
+                    processedKeys, costCenterMasterId, materialMasterId, year, isExistingId ? id : null);
+                if (validationError != null) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage(validationError);
+                    failedRecords.add(dto);
+                    continue;
+                }
+
                 // Condition 1: If existing Id is provided, update the record by Id directly
                 if (isExistingId) {
                     String checkByIdSql = "SELECT COUNT(1) FROM dbo.FixedBedAndLabCostTransaction WHERE Id = ?";
@@ -2360,6 +2765,30 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             }
         }
         return failedRecords;
+    }
+
+    /**
+     * Validates that the (CostCenterMasterId + MaterialMasterId) combination is unique for the year,
+     * both within the current batch and (when updating by Id) against other existing rows.
+     *
+     * @return error message if duplicate, otherwise null
+     */
+    private String validateUniqueCostCenterMaterial(Set<String> processedKeys, String costCenterMasterId,
+            String materialMasterId, String year, String existingId) {
+        String key = (costCenterMasterId + "|" + materialMasterId + "|" + year).toLowerCase();
+        if (!processedKeys.add(key)) {
+            return "Duplicate combination of Cost Center and Material.";
+        }
+        if (existingId != null) {
+            Integer dup = jdbcTemplate.queryForObject(
+                "SELECT COUNT(1) FROM dbo.FixedBedAndLabCostTransaction " +
+                "WHERE CostCenterMasterId = ? AND MaterialMasterId = ? AND AopYear = ? AND Id <> ?",
+                Integer.class, costCenterMasterId, materialMasterId, year, existingId);
+            if (dup != null && dup > 0) {
+                return "Combination of Cost Center and Material already exists.";
+            }
+        }
+        return null;
     }
 
     @Override
@@ -2576,9 +3005,13 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     dto.setFeb(fbReadDouble(row.getCell(13)));
                     dto.setMar(fbReadDouble(row.getCell(14)));
                     dto.setId(fbReadString(row.getCell(idCol)));
-                    dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
-                    dto.setMaterialMasterId(fbReadString(row.getCell(matCol)));
                     dto.setAopYear(aopYear);
+
+                    // skip CostCenterMasterId and MaterialMasterId. they are derived from CostCenterDescription and Material in save method.
+                   // dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
+                   // dto.setMaterialMasterId(fbReadString(row.getCell(matCol)));
+
+    
                 } catch (Exception e) {
                     dto.setSaveStatus("Failed");
                     dto.setErrorMessage(e.getMessage() != null ? e.getMessage() : "Failed to read row");
@@ -2601,13 +3034,16 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             List<FixedBedAndLabCostDTO> data = readFixedBedAndLabCostExcel(file.getInputStream(), aopYear);
             List<FixedBedAndLabCostDTO> failedRecords = new ArrayList<>();
 
+            List<FixedBedAndLabCostDTO> validRecords = new ArrayList<>();
             for (FixedBedAndLabCostDTO dto : data) {
                 if ("Failed".equals(dto.getSaveStatus())) {
                     failedRecords.add(dto);
-                    continue;
+                } else {
+                    validRecords.add(dto);
                 }
-                failedRecords.addAll(saveFixedBedAndLabCostData(Collections.singletonList(dto), aopYear));
             }
+            // Single call so duplicate (CostCenter + Material) validation spans the whole file
+            failedRecords.addAll(saveFixedBedAndLabCostData(validRecords, aopYear));
 
             AOPMessageVM aopMessageVM = new AOPMessageVM();
             if (!failedRecords.isEmpty()) {
@@ -2624,6 +3060,261 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             throw e;
         } catch (Exception ex) {
             throw new RuntimeException("Failed to import Fixed Bed and Lab Cost data", ex);
+        }
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public byte[] createThroughputNormsExcel(String siteName, String aopYear, boolean isAfterSave, List<ThroughputNormsDTO> dtoList) {
+        try {
+            if (!isAfterSave) {
+                AOPMessageVM result = getThroughputNorms(siteName, aopYear);
+                dtoList = (List<ThroughputNormsDTO>) result.getData();
+            }
+            if (dtoList == null) {
+                dtoList = new ArrayList<>();
+            }
+
+            // Dynamic month headers: April of start year -> March of end year (e.g. 2026-27)
+            int startYear = Integer.parseInt(aopYear.substring(0, 4));
+            String[] monthNames = { "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar" };
+            List<String> headerNames = new ArrayList<>(Arrays.asList("Unit", "Material Code", "UOM"));
+            for (int i = 0; i < 12; i++) {
+                int yr = i < 9 ? startYear : startYear + 1;
+                headerNames.add(monthNames[i] + "-" + String.format("%02d", yr % 100));
+            }
+            final int statusCol = 15;
+            if (isAfterSave) {
+                headerNames.add("Status");
+                headerNames.add("Error Description");
+            }
+            final int idCol = headerNames.size();
+            headerNames.addAll(Arrays.asList("Id", "MaterialId", "UnitId", "Remarks"));
+            final int hiddenEnd = headerNames.size() - 1;
+
+            Workbook workbook = new XSSFWorkbook();
+            Sheet sheet = workbook.createSheet("ThroughputNorms");
+            int currentRow = 0;
+
+            CellStyle unlockedStyle = Utility.createBorderedStyle(workbook);
+            unlockedStyle.setLocked(false);
+            CellStyle lockedStyle = Utility.createBorderedStyle(workbook);
+            lockedStyle.setLocked(true);
+            CellStyle headerStyle = Utility.createBoldBorderedStyle(workbook);
+            headerStyle.setLocked(true);
+
+            Row headerRow = sheet.createRow(currentRow++);
+            for (int col = 0; col < headerNames.size(); col++) {
+                Cell cell = headerRow.createCell(col);
+                cell.setCellValue(headerNames.get(col));
+                cell.setCellStyle(headerStyle);
+            }
+
+            for (ThroughputNormsDTO dto : dtoList) {
+                Row row = sheet.createRow(currentRow++);
+                String[] texts = { dto.getUnit(), dto.getMaterialCode(), dto.getUom() };
+                for (int c = 0; c < 3; c++) {
+                    Cell cell = row.createCell(c);
+                    cell.setCellValue(texts[c] != null ? texts[c] : "");
+                    cell.setCellStyle(unlockedStyle);
+                }
+
+                String[] values = {
+                    dto.getApr(), dto.getMay(), dto.getJun(), dto.getJul(), dto.getAug(), dto.getSep(),
+                    dto.getOct(), dto.getNov(), dto.getDec(), dto.getJan(), dto.getFeb(), dto.getMar()
+                };
+                for (int m = 0; m < 12; m++) {
+                    Cell cell = row.createCell(3 + m);
+                    String v = values[m];
+                    if (v == null || v.trim().isEmpty()) {
+                        cell.setBlank();
+                    } else {
+                        try {
+                            cell.setCellValue(new java.math.BigDecimal(v.trim()).doubleValue());
+                        } catch (NumberFormatException nfe) {
+                            cell.setCellValue(v);
+                        }
+                    }
+                    cell.setCellStyle(unlockedStyle);
+                }
+
+                if (isAfterSave) {
+                    Cell statusCell = row.createCell(statusCol);
+                    statusCell.setCellValue(dto.getSaveStatus() != null ? dto.getSaveStatus() : "");
+                    statusCell.setCellStyle(Utility.createBorderedStyle(workbook));
+
+                    Cell errCell = row.createCell(statusCol + 1);
+                    errCell.setCellValue(dto.getErrorMessage() != null ? dto.getErrorMessage() : "");
+                    errCell.setCellStyle(unlockedStyle);
+                }
+
+                String[] hidden = {
+                    dto.getId(),
+                    dto.getMaterialId() != null ? dto.getMaterialId() : dto.getId(),
+                    dto.getUnitId(),
+                    dto.getRemarks()
+                };
+                for (int h = 0; h < hidden.length; h++) {
+                    Cell cell = row.createCell(idCol + h);
+                    cell.setCellValue(hidden[h] != null ? hidden[h] : "");
+                    cell.setCellStyle(lockedStyle);
+                }
+            }
+
+            for (int col = 0; col < idCol; col++) {
+                if (!(isAfterSave && col == statusCol)) {
+                    sheet.setDefaultColumnStyle(col, unlockedStyle);
+                }
+            }
+            for (int col = 0; col < headerNames.size(); col++) {
+                if (col < idCol || col > hiddenEnd) {
+                    sheet.autoSizeColumn(col);
+                }
+            }
+            for (int col = idCol; col <= hiddenEnd; col++) {
+                sheet.setColumnHidden(col, true);
+            }
+            org.apache.poi.xssf.usermodel.XSSFSheet xssfSheet = (org.apache.poi.xssf.usermodel.XSSFSheet) sheet;
+            xssfSheet.lockFormatColumns(true);
+            xssfSheet.lockFormatRows(false);
+            xssfSheet.lockInsertRows(false);
+            xssfSheet.lockDeleteRows(false);
+            xssfSheet.protectSheet("");
+
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            workbook.write(outputStream);
+            workbook.close();
+            return outputStream.toByteArray();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    private String tnReadMonthValue(Cell cell) {
+        if (cell == null || cell.getCellType() == CellType.BLANK) {
+            return null;
+        }
+        if (cell.getCellType() == CellType.NUMERIC) {
+            return java.math.BigDecimal.valueOf(cell.getNumericCellValue()).toPlainString();
+        }
+        String s = fbReadString(cell);
+        if (s == null) {
+            return null;
+        }
+        String cleaned = s.replace(",", "");
+        new java.math.BigDecimal(cleaned); // validate numeric
+        return cleaned;
+    }
+
+    public List<ThroughputNormsDTO> readThroughputNormsExcel(InputStream inputStream) {
+        List<ThroughputNormsDTO> resultList = new ArrayList<>();
+        try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            Iterator<Row> rowIterator = sheet.iterator();
+            int idCol = 15, materialIdCol = 16, unitIdCol = 17, remarksCol = 18;
+            if (rowIterator.hasNext()) {
+                Row header = rowIterator.next();
+                for (int c = 0; c < header.getLastCellNum(); c++) {
+                    String h = fbReadString(header.getCell(c));
+                    if (h == null) {
+                        continue;
+                    }
+                    switch (h) {
+                        case "Id": idCol = c; break;
+                        case "MaterialId": materialIdCol = c; break;
+                        case "UnitId": unitIdCol = c; break;
+                        case "Remarks": remarksCol = c; break;
+                        default: break;
+                    }
+                }
+            }
+            while (rowIterator.hasNext()) {
+                Row row = rowIterator.next();
+                ThroughputNormsDTO dto = new ThroughputNormsDTO();
+                try {
+                    dto.setUnit(fbReadString(row.getCell(0)));
+                    dto.setMaterialCode(fbReadString(row.getCell(1)));
+                    dto.setUom(fbReadString(row.getCell(2)));
+                    dto.setId(fbReadString(row.getCell(idCol)));
+                    // skip MaterialId and UnitId. they are derived from MaterialCode and Unit in save method.
+                   // dto.setMaterialId(fbReadString(row.getCell(materialIdCol)));
+                   // dto.setUnitId(fbReadString(row.getCell(unitIdCol)));
+                    dto.setRemarks(fbReadString(row.getCell(remarksCol)));
+                    if (dto.getUnit() == null && dto.getMaterialCode() == null && dto.getId() == null
+                            && dto.getMaterialId() == null && dto.getUnitId() == null) {
+                        continue; // blank row
+                    }
+                    dto.setApr(tnReadMonthValue(row.getCell(3)));
+                    dto.setMay(tnReadMonthValue(row.getCell(4)));
+                    dto.setJun(tnReadMonthValue(row.getCell(5)));
+                    dto.setJul(tnReadMonthValue(row.getCell(6)));
+                    dto.setAug(tnReadMonthValue(row.getCell(7)));
+                    dto.setSep(tnReadMonthValue(row.getCell(8)));
+                    dto.setOct(tnReadMonthValue(row.getCell(9)));
+                    dto.setNov(tnReadMonthValue(row.getCell(10)));
+                    dto.setDec(tnReadMonthValue(row.getCell(11)));
+                    dto.setJan(tnReadMonthValue(row.getCell(12)));
+                    dto.setFeb(tnReadMonthValue(row.getCell(13)));
+                    dto.setMar(tnReadMonthValue(row.getCell(14)));
+                } catch (Exception e) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage(e.getMessage() != null ? e.getMessage() : "Failed to read row");
+                }
+                resultList.add(dto);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to read Throughput Norms Excel", e);
+        }
+        return resultList;
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM importThroughputNormsExcel(String aopYear, String siteId, String siteName, MultipartFile file) {
+        if (file.isEmpty() || file.getOriginalFilename() == null || !file.getOriginalFilename().endsWith(".xlsx")) {
+            throw new IllegalArgumentException("Invalid or empty Excel file.");
+        }
+        try {
+            List<ThroughputNormsDTO> data = readThroughputNormsExcel(file.getInputStream());
+            List<ThroughputNormsDTO> failedRecords = new ArrayList<>();
+            List<ThroughputNormsDTO> validRecords = new ArrayList<>();
+
+            for (ThroughputNormsDTO dto : data) {
+                if ("Failed".equals(dto.getSaveStatus())) {
+                    failedRecords.add(dto);
+                    continue;
+                }
+                boolean hasUnit = dto.getUnitId() != null || dto.getUnit() != null;
+                boolean hasMaterial = dto.getMaterialId() != null || dto.getId() != null || dto.getMaterialCode() != null;
+                if (!hasUnit || !hasMaterial) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage("Missing Unit or Material Code.");
+                    failedRecords.add(dto);
+                    continue;
+                }
+                validRecords.add(dto);
+            }
+            // Single call so duplicate (unit + material) rows within the file are detected
+            if (!validRecords.isEmpty()) {
+                failedRecords.addAll(saveThroughputNorms(validRecords, aopYear, siteId, siteName));
+            }
+
+            AOPMessageVM aopMessageVM = new AOPMessageVM();
+            if (!failedRecords.isEmpty()) {
+                byte[] fileByteArray = createThroughputNormsExcel(null, aopYear, true, failedRecords);
+                aopMessageVM.setData(Base64.getEncoder().encodeToString(fileByteArray));
+                aopMessageVM.setCode(400);
+                aopMessageVM.setMessage("Partial data has been saved");
+            } else {
+                aopMessageVM.setCode(200);
+                aopMessageVM.setMessage("All data has been saved");
+            }
+            return aopMessageVM;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception ex) {
+            throw new RuntimeException("Failed to import Throughput Norms data", ex);
         }
     }
 
@@ -2672,6 +3363,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
     public List<LabCostDTO> saveLabCostData(List<LabCostDTO> dtos, String aopYear) {
         String updatedBy = Utility.getUserName();
         List<LabCostDTO> failedRecords = new ArrayList<>();
+        Set<String> processedCostCenterMasterIds = new HashSet<>();
 
         for (LabCostDTO dto : dtos) {
             try {
@@ -2708,6 +3400,11 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     dto.setSaveStatus("Failed");
                     dto.setErrorMessage("Cost Center Description is required.");
                     failedRecords.add(dto);
+                    continue;
+                }
+
+                // costCenterMasterId must be unique within the request; skip duplicates
+                if (!validateUniqueLabCostCenterMasterId(dto, costCenterMasterId, processedCostCenterMasterIds, failedRecords)) {
                     continue;
                 }
 
@@ -2771,6 +3468,24 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             }
         }
         return failedRecords;
+    }
+
+    /**
+     * Validates that the costCenterMasterId has not already been processed in the current request.
+     * If it is a duplicate, the dto is marked as failed and added to failedRecords.
+     *
+     * @return true if the id is unique (and is now registered), false if it is a duplicate
+     */
+    private boolean validateUniqueLabCostCenterMasterId(LabCostDTO dto, String costCenterMasterId,
+            Set<String> processedIds, List<LabCostDTO> failedRecords) {
+        String key = costCenterMasterId.trim().toLowerCase();
+        if (!processedIds.add(key)) {
+            dto.setSaveStatus("Failed");
+            dto.setErrorMessage("Duplicate Cost Center Master Id: " + costCenterMasterId);
+            failedRecords.add(dto);
+            return false;
+        }
+        return true;
     }
 
     @Override
@@ -2928,7 +3643,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     dto.setFeb(fbReadDouble(row.getCell(11)));
                     dto.setMar(fbReadDouble(row.getCell(12)));
                     dto.setId(fbReadString(row.getCell(idCol)));
-                    dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
+                  //  dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
                     dto.setRemarks(fbReadString(row.getCell(remarksCol)));
                     dto.setAopYear(aopYear);
                 } catch (Exception e) {
@@ -2953,13 +3668,15 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             List<LabCostDTO> data = readLabCostExcel(file.getInputStream(), aopYear);
             List<LabCostDTO> failedRecords = new ArrayList<>();
 
+            List<LabCostDTO> validRecords = new ArrayList<>();
             for (LabCostDTO dto : data) {
                 if ("Failed".equals(dto.getSaveStatus())) {
                     failedRecords.add(dto);
-                    continue;
+                } else {
+                    validRecords.add(dto);
                 }
-                failedRecords.addAll(saveLabCostData(Collections.singletonList(dto), aopYear));
             }
+            failedRecords.addAll(saveLabCostData(validRecords, aopYear));
 
             AOPMessageVM aopMessageVM = new AOPMessageVM();
             if (!failedRecords.isEmpty()) {

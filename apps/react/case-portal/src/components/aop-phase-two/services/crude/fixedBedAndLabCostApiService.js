@@ -1,5 +1,6 @@
 import Config from 'consts/index'
 import { json } from 'services/request'
+import { ImportExportApiService } from '../common/importExportApiService'
 
 export const FixedBedAndLabCostApiService = {
   getFixedBedAndLabCostData,
@@ -9,6 +10,7 @@ export const FixedBedAndLabCostApiService = {
   saveFixedBedAndLabCostData,
   deleteFixedBedAndLabCostData,
   exportFixedBedAndLabCost,
+  importFixedBedAndLabCost
 }
 
 /**
@@ -152,4 +154,16 @@ async function exportFixedBedAndLabCost(keycloak, year, excelName) {
     console.log(e)
     return await Promise.reject(e)
   }
+}
+
+/**
+ * Import Excel
+ */
+async function importFixedBedAndLabCost(keycloak, year, file) {
+  return ImportExportApiService.importExcel(
+      file,
+      keycloak,
+      'fixed-bed-and-lab-cost-import',
+      {aopYear: year},
+    )
 }

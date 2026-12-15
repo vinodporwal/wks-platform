@@ -10,6 +10,7 @@ import Notification from 'components/aop-phase-two/common/utilities/Notification
 import Configuration from './Configuration'
 import ProductionRange from './ProductionRange'
 import ReportManualEntry from './ReportManualEntry/index'
+import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()
@@ -171,6 +172,16 @@ const ProductionNormsBasis = () => {
         )
       case 'ProductionRange':
         return <ProductionRange />
+      case 'PIMS Monthly Throughput':
+      case 'pims-monthly-throughput':
+      case 'pims-monthly-throughtput':
+        return (
+          <PIMSMontlyThroughput
+            startDate={startDate}
+            endDate={endDate}
+            refreshData={refreshData}
+          />
+        )
       default:
         return null
     }

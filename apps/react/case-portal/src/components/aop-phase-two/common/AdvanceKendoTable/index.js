@@ -404,6 +404,9 @@ const AdvanceKendoTable = ({
   const IS_RELEASED = isReleased
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED, isReleasedByScreen)
   const IS_CPP = verticalObject?.name?.toLowerCase() == 'cpp'
+  const IS_CPP_JMD =
+    verticalObject?.name?.toLowerCase() == 'cpp' &&
+    siteObject?.name?.toLowerCase() == 'jmd'
   const ColumnMenuCheckboxFilterDate = getColumnMenuDateFilter(rows)
   const isGroupByNonNullOnly = Boolean(
     permissions?.groupByNonNullOnly ||
@@ -2462,7 +2465,14 @@ const AdvanceKendoTable = ({
             editable={isEditable}
             headerClassName={isActive ? 'active-column' : ''}
             cells={{
-              edit: { text: NoSpinnerNumericEditor },
+              edit: {
+                text: (cellProps) => (
+                  <NoSpinnerNumericEditor
+                    {...cellProps}
+                    autoSelect={IS_CPP_JMD}
+                  />
+                ),
+              },
               data: toolTipRenderer,
               headerCell: col.subtitle
                 ? createHeaderWithSubtitle(col.subtitle)
@@ -2511,10 +2521,18 @@ const AdvanceKendoTable = ({
                         max={getResolvedValue(col.maxValue, cellProps.dataItem)}
                         wholeNumberOnly={col.wholeNumberOnly === true}
                         errorMessage={col.errorMessage}
+                        autoSelect={IS_CPP_JMD}
                       />
                     ),
                   }
-                : { text: NoSpinnerNumericEditor },
+                : {
+                    text: (cellProps) => (
+                      <NoSpinnerNumericEditor
+                        {...cellProps}
+                        autoSelect={IS_CPP_JMD}
+                      />
+                    ),
+                  },
               data: (props) =>
                 showThreeColors ? (
                   <RedHighlightCell2
@@ -2589,7 +2607,12 @@ const AdvanceKendoTable = ({
                     )
                   }
 
-                  return <NoSpinnerNumericEditor {...cellProps} />
+                  return (
+                    <NoSpinnerNumericEditor
+                      {...cellProps}
+                      autoSelect={IS_CPP_JMD}
+                    />
+                  )
                 },
               },
               data: (props) => {
@@ -2680,6 +2703,7 @@ const AdvanceKendoTable = ({
                         max={getResolvedValue(col.maxValue, cellProps.dataItem)}
                         wholeNumberOnly={col.wholeNumberOnly === true}
                         errorMessage={col.errorMessage}
+                        autoSelect={IS_CPP_JMD}
                       />
                     )
                   }
@@ -2688,6 +2712,7 @@ const AdvanceKendoTable = ({
                     <NoSpinnerNumericEditor
                       {...cellProps}
                       allowNegative={col.allowNegative === true}
+                      autoSelect={IS_CPP_JMD}
                     />
                   )
                 },
@@ -2746,7 +2771,11 @@ const AdvanceKendoTable = ({
             cells={{
               edit: {
                 text: (cellProps) => (
-                  <NumberCellEditor {...cellProps} wholeNumberOnly={true} />
+                  <NumberCellEditor
+                    {...cellProps}
+                    wholeNumberOnly={true}
+                    autoSelect={IS_CPP_JMD}
+                  />
                 ),
               },
               data: (props) =>
@@ -3575,7 +3604,14 @@ const AdvanceKendoTable = ({
           editable={col.editable || false}
           format={col.format || '{0:0.000}'}
           cells={{
-            edit: { text: NoSpinnerNumericEditor },
+            edit: {
+              text: (cellProps) => (
+                <NoSpinnerNumericEditor
+                  {...cellProps}
+                  autoSelect={IS_CPP_JMD}
+                />
+              ),
+            },
             data: col.cell || toolTipRenderer,
             headerCell: col.subtitle
               ? createHeaderWithSubtitle(col.subtitle)
