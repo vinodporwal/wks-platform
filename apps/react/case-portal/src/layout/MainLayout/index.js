@@ -37,11 +37,11 @@ const MainLayout = ({ keycloak, authenticated }) => {
       '/refinery-aop-budget/slowdown',
       '/refinery-aop-budget/other-document-upload',
       '/jw-budget/jw-unit',
-      '/jw-budget/throughput-norms',
-      '/jw-budget/jw-budget-source-dta',
-      '/jw-budget/jw-budget-source',
-      '/jw-budget/fixed-bed-and-lab-cost',
-      '/jw-budget/lab-cost'
+      // '/jw-budget/throughput-norms',
+      // '/jw-budget/jw-budget-source-dta',
+      // '/jw-budget/jw-budget-source',
+      // '/jw-budget/fixed-bed-and-lab-cost',
+      // '/jw-budget/lab-cost'
     ].includes(location?.pathname)
 
   if (!keycloak || !authenticated) return null
