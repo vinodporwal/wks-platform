@@ -200,6 +200,30 @@ public class RefineryAopBudgetController {
         }
     }
 
+    @GetMapping("/profit-center-data-export")
+    public ResponseEntity<byte[]> exportProfitCenterData(@RequestParam String siteId, @RequestParam String aopYear,
+                                                         @RequestParam(required = false) String siteName) {
+        try {
+            byte[] excelBytes = refineryAopBudgetService.createProfitCenterExcel(siteId, aopYear, siteName, false, null);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDisposition(ContentDisposition.builder("attachment")
+                    .filename("profit_center_data.xlsx")
+                    .build());
+            headers.setContentLength(excelBytes.length);
+            return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PostMapping(value = "/profit-center-data-import", consumes = "multipart/form-data")
+    public AOPMessageVM importProfitCenterData(@RequestParam String siteId, @RequestParam String aopYear,
+                                               @RequestParam("file") MultipartFile file) {
+        return refineryAopBudgetService.importProfitCenterExcel(siteId, aopYear, file);
+    }
+
     @GetMapping("/unit-dropdown")
     public AOPMessageVM getProfitCenterUomDropdown(@RequestParam String siteId, @RequestParam(required = false) String siteName) {
         return refineryAopBudgetService.getProfitCenterUomDropdown(siteId, siteName);
@@ -225,6 +249,29 @@ public class RefineryAopBudgetController {
         } else {
             return new AOPMessageVM(400, "Partial data has been saved", failedRecords);
         }
+    }
+
+    @GetMapping("/throughput-norms-export")
+    public ResponseEntity<byte[]> exportThroughputNorms(@RequestParam(required = false, defaultValue = "SEZ") String siteName,
+                                                        @RequestParam String aopYear) {
+        try {
+            byte[] excelBytes = refineryAopBudgetService.createThroughputNormsExcel(siteName, aopYear, false, null);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDisposition(ContentDisposition.builder("attachment")
+                    .filename("throughput_norms.xlsx")
+                    .build());
+            headers.setContentLength(excelBytes.length);
+            return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PostMapping(value = "/throughput-norms-import", consumes = "multipart/form-data")
+    public AOPMessageVM importThroughputNorms(@RequestParam String aopYear, @RequestParam("file") MultipartFile file) {
+        return refineryAopBudgetService.importThroughputNormsExcel(aopYear, file);
     }
 
     @DeleteMapping("/throughput-norms")
