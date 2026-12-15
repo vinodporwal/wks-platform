@@ -1759,7 +1759,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
     @Override
     @Transactional
-    public List<ProfitCenterDTO> saveProfitCenterData(List<ProfitCenterDTO> profitCenterDTOs, String aopYear) {
+    public List<ProfitCenterDTO> saveProfitCenterData(List<ProfitCenterDTO> profitCenterDTOs, String aopYear, String siteId, String siteName) {
         String updatedBy = Utility.getUserName();
         List<ProfitCenterDTO> failedRecords = new ArrayList<>();
 
@@ -1778,6 +1778,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
         monthValueGetters.put(12, ProfitCenterDTO::getDec);
 
         Map<String, String> unitNameToId = null;
+        Set<String> processedUnitIds = new java.util.HashSet<>();
 
         for (ProfitCenterDTO dto : profitCenterDTOs) {
             try {
@@ -1788,7 +1789,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                 if (unitId == null) {
                     if (unitNameToId == null) {
                         unitNameToId = new java.util.HashMap<>();
-                        AOPMessageVM unitResp = getProfitCenterUomDropdown(null, "");
+                        AOPMessageVM unitResp = getProfitCenterUomDropdown(siteId, siteName);
                         if (unitResp != null && unitResp.getData() instanceof List<?>) {
                             for (Object o : (List<?>) unitResp.getData()) {
                                 if (o instanceof Map<?, ?>) {
@@ -1811,6 +1812,11 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                         continue;
                     }
                     dto.setId(unitId);
+                }
+
+                if (!validateUniqueUnitId(unitId, processedUnitIds, dto)) {
+                    failedRecords.add(dto);
+                    continue;
                 }
 
                 for (Map.Entry<Integer, java.util.function.Function<ProfitCenterDTO, String>> entry : monthValueGetters.entrySet()) {
@@ -1858,6 +1864,19 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
         }
 
         return failedRecords;
+    }
+
+    /**
+     * Returns true if the unitId has not been seen yet in this batch (and registers it).
+     * Otherwise marks the dto as Failed and returns false.
+     */
+    private boolean validateUniqueUnitId(String unitId, Set<String> processedUnitIds, ProfitCenterDTO dto) {
+        if (processedUnitIds.add(unitId.trim().toLowerCase())) {
+            return true;
+        }
+        dto.setSaveStatus("Failed");
+        dto.setErrorMessage("Duplicate Unit");
+        return false;
     }
 @Override
     public AOPMessageVM deleteProfitCenterData(String id, String aopYear) { 
@@ -2053,7 +2072,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
     @Override
     @Transactional
-    public AOPMessageVM importProfitCenterExcel(String siteId, String aopYear, MultipartFile file) {
+    public AOPMessageVM importProfitCenterExcel(String siteId, String aopYear, String siteName, MultipartFile file) {
         if (file.isEmpty() || file.getOriginalFilename() == null || !file.getOriginalFilename().endsWith(".xlsx")) {
             throw new IllegalArgumentException("Invalid or empty Excel file.");
         }
@@ -2061,13 +2080,16 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             List<ProfitCenterDTO> data = readProfitCenterExcel(file.getInputStream(), aopYear);
             List<ProfitCenterDTO> failedRecords = new ArrayList<>();
 
+            List<ProfitCenterDTO> validRecords = new ArrayList<>();
             for (ProfitCenterDTO dto : data) {
                 if ("Failed".equals(dto.getSaveStatus())) {
                     failedRecords.add(dto);
                     continue;
                 }
-                failedRecords.addAll(saveProfitCenterData(Collections.singletonList(dto), aopYear));
+                validRecords.add(dto);
             }
+            // Single batch call so duplicate unitIds across the file are detected
+            failedRecords.addAll(saveProfitCenterData(validRecords, aopYear, siteId, siteName));
 
             AOPMessageVM aopMessageVM = new AOPMessageVM();
             if (!failedRecords.isEmpty()) {
@@ -2168,6 +2190,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
         Map<String, String> unitNameToId = null;
         Map<String, String> materialCodeToId = null;
+        Set<String> processedCombinations = new HashSet<>();
 
         for (ThroughputNormsDTO dto : throughputNormsDTOs) {
             try {
@@ -2249,6 +2272,28 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
                 boolean isExistingRecord = (originalId != null && !originalId.trim().isEmpty()
                     && !originalId.startsWith("new_row_") && !originalId.startsWith("row_"));
+
+                // Validation: (unitId + materialId) must be unique
+                String compositeKey = unitId.trim().toLowerCase() + "|" + materialId.trim().toLowerCase();
+                if (processedCombinations.contains(compositeKey)) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage("Duplicate Unit and Material combination.");
+                    failedRecords.add(dto);
+                    continue;
+                }
+                // For new rows (or rows whose material is being changed) the combination must not already exist
+                if (!isExistingRecord || !materialId.equalsIgnoreCase(originalId.trim())) {
+                    Integer existing = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(1) FROM ThroughputNormsTransaction WHERE Material_Id = ? AND Unit_Id = ? AND AuditYear = ?",
+                        Integer.class, materialId, unitId, aopYear);
+                    if (existing != null && existing > 0) {
+                        dto.setSaveStatus("Failed");
+                        dto.setErrorMessage("Duplicate Unit and Material combination already exists.");
+                        failedRecords.add(dto);
+                        continue;
+                    }
+                }
+                processedCombinations.add(compositeKey);
 
                 for (Map.Entry<Integer, java.util.function.Function<ThroughputNormsDTO, String>> entry : monthValueGetters.entrySet()) {
                     int month = entry.getKey();
@@ -2543,6 +2588,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
     public List<FixedBedAndLabCostDTO> saveFixedBedAndLabCostData(List<FixedBedAndLabCostDTO> dtos, String aopYear) {
         String updatedBy = Utility.getUserName();
         List<FixedBedAndLabCostDTO> failedRecords = new ArrayList<>();
+        Set<String> processedKeys = new HashSet<>();
 
         for (FixedBedAndLabCostDTO dto : dtos) {
             try {
@@ -2616,6 +2662,15 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                 boolean isExistingId = (id != null && !id.trim().isEmpty()
                     && !id.startsWith("new_row_") && !id.contains("_"));
 
+                String validationError = validateUniqueCostCenterMaterial(
+                    processedKeys, costCenterMasterId, materialMasterId, year, isExistingId ? id : null);
+                if (validationError != null) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrorMessage(validationError);
+                    failedRecords.add(dto);
+                    continue;
+                }
+
                 // Condition 1: If existing Id is provided, update the record by Id directly
                 if (isExistingId) {
                     String checkByIdSql = "SELECT COUNT(1) FROM dbo.FixedBedAndLabCostTransaction WHERE Id = ?";
@@ -2672,6 +2727,30 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             }
         }
         return failedRecords;
+    }
+
+    /**
+     * Validates that the (CostCenterMasterId + MaterialMasterId) combination is unique for the year,
+     * both within the current batch and (when updating by Id) against other existing rows.
+     *
+     * @return error message if duplicate, otherwise null
+     */
+    private String validateUniqueCostCenterMaterial(Set<String> processedKeys, String costCenterMasterId,
+            String materialMasterId, String year, String existingId) {
+        String key = (costCenterMasterId + "|" + materialMasterId + "|" + year).toLowerCase();
+        if (!processedKeys.add(key)) {
+            return "Duplicate combination of Cost Center and Material.";
+        }
+        if (existingId != null) {
+            Integer dup = jdbcTemplate.queryForObject(
+                "SELECT COUNT(1) FROM dbo.FixedBedAndLabCostTransaction " +
+                "WHERE CostCenterMasterId = ? AND MaterialMasterId = ? AND AopYear = ? AND Id <> ?",
+                Integer.class, costCenterMasterId, materialMasterId, year, existingId);
+            if (dup != null && dup > 0) {
+                return "Combination of Cost Center and Material already exists.";
+            }
+        }
+        return null;
     }
 
     @Override
@@ -2913,13 +2992,16 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             List<FixedBedAndLabCostDTO> data = readFixedBedAndLabCostExcel(file.getInputStream(), aopYear);
             List<FixedBedAndLabCostDTO> failedRecords = new ArrayList<>();
 
+            List<FixedBedAndLabCostDTO> validRecords = new ArrayList<>();
             for (FixedBedAndLabCostDTO dto : data) {
                 if ("Failed".equals(dto.getSaveStatus())) {
                     failedRecords.add(dto);
-                    continue;
+                } else {
+                    validRecords.add(dto);
                 }
-                failedRecords.addAll(saveFixedBedAndLabCostData(Collections.singletonList(dto), aopYear));
             }
+            // Single call so duplicate (CostCenter + Material) validation spans the whole file
+            failedRecords.addAll(saveFixedBedAndLabCostData(validRecords, aopYear));
 
             AOPMessageVM aopMessageVM = new AOPMessageVM();
             if (!failedRecords.isEmpty()) {
@@ -3153,6 +3235,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
         try {
             List<ThroughputNormsDTO> data = readThroughputNormsExcel(file.getInputStream());
             List<ThroughputNormsDTO> failedRecords = new ArrayList<>();
+            List<ThroughputNormsDTO> validRecords = new ArrayList<>();
 
             for (ThroughputNormsDTO dto : data) {
                 if ("Failed".equals(dto.getSaveStatus())) {
@@ -3167,7 +3250,11 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     failedRecords.add(dto);
                     continue;
                 }
-                failedRecords.addAll(saveThroughputNorms(Collections.singletonList(dto), aopYear));
+                validRecords.add(dto);
+            }
+            // Single call so duplicate (unit + material) rows within the file are detected
+            if (!validRecords.isEmpty()) {
+                failedRecords.addAll(saveThroughputNorms(validRecords, aopYear));
             }
 
             AOPMessageVM aopMessageVM = new AOPMessageVM();
@@ -3233,6 +3320,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
     public List<LabCostDTO> saveLabCostData(List<LabCostDTO> dtos, String aopYear) {
         String updatedBy = Utility.getUserName();
         List<LabCostDTO> failedRecords = new ArrayList<>();
+        Set<String> processedCostCenterMasterIds = new HashSet<>();
 
         for (LabCostDTO dto : dtos) {
             try {
@@ -3269,6 +3357,11 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     dto.setSaveStatus("Failed");
                     dto.setErrorMessage("Cost Center Description is required.");
                     failedRecords.add(dto);
+                    continue;
+                }
+
+                // costCenterMasterId must be unique within the request; skip duplicates
+                if (!validateUniqueLabCostCenterMasterId(dto, costCenterMasterId, processedCostCenterMasterIds, failedRecords)) {
                     continue;
                 }
 
@@ -3332,6 +3425,24 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             }
         }
         return failedRecords;
+    }
+
+    /**
+     * Validates that the costCenterMasterId has not already been processed in the current request.
+     * If it is a duplicate, the dto is marked as failed and added to failedRecords.
+     *
+     * @return true if the id is unique (and is now registered), false if it is a duplicate
+     */
+    private boolean validateUniqueLabCostCenterMasterId(LabCostDTO dto, String costCenterMasterId,
+            Set<String> processedIds, List<LabCostDTO> failedRecords) {
+        String key = costCenterMasterId.trim().toLowerCase();
+        if (!processedIds.add(key)) {
+            dto.setSaveStatus("Failed");
+            dto.setErrorMessage("Duplicate Cost Center Master Id: " + costCenterMasterId);
+            failedRecords.add(dto);
+            return false;
+        }
+        return true;
     }
 
     @Override
@@ -3514,13 +3625,15 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             List<LabCostDTO> data = readLabCostExcel(file.getInputStream(), aopYear);
             List<LabCostDTO> failedRecords = new ArrayList<>();
 
+            List<LabCostDTO> validRecords = new ArrayList<>();
             for (LabCostDTO dto : data) {
                 if ("Failed".equals(dto.getSaveStatus())) {
                     failedRecords.add(dto);
-                    continue;
+                } else {
+                    validRecords.add(dto);
                 }
-                failedRecords.addAll(saveLabCostData(Collections.singletonList(dto), aopYear));
             }
+            failedRecords.addAll(saveLabCostData(validRecords, aopYear));
 
             AOPMessageVM aopMessageVM = new AOPMessageVM();
             if (!failedRecords.isEmpty()) {

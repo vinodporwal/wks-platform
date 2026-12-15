@@ -191,8 +191,8 @@ public class RefineryAopBudgetController {
     }
 
     @PostMapping("/profit-center-data")
-    public AOPMessageVM saveProfitCenterData(@RequestBody List<ProfitCenterDTO> profitCenterDTOs, @RequestParam String aopYear) {
-        List<ProfitCenterDTO> failedRecords = refineryAopBudgetService.saveProfitCenterData(profitCenterDTOs, aopYear);
+    public AOPMessageVM saveProfitCenterData(@RequestBody List<ProfitCenterDTO> profitCenterDTOs, @RequestParam String aopYear, @RequestParam String siteId, @RequestParam(required = false) String siteName) {
+        List<ProfitCenterDTO> failedRecords = refineryAopBudgetService.saveProfitCenterData(profitCenterDTOs, aopYear, siteId, siteName);
         if (failedRecords.isEmpty()) {
             return new AOPMessageVM(200, "All data has been saved", null);
         } else {
@@ -220,8 +220,9 @@ public class RefineryAopBudgetController {
 
     @PostMapping(value = "/profit-center-data-import", consumes = "multipart/form-data")
     public AOPMessageVM importProfitCenterData(@RequestParam String siteId, @RequestParam String aopYear,
+                                               @RequestParam(required = false) String siteName,
                                                @RequestParam("file") MultipartFile file) {
-        return refineryAopBudgetService.importProfitCenterExcel(siteId, aopYear, file);
+        return refineryAopBudgetService.importProfitCenterExcel(siteId, aopYear, siteName, file);
     }
 
     @GetMapping("/unit-dropdown")
