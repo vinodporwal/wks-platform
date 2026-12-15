@@ -15,6 +15,7 @@ import {
   formatNormsInitialRows,
 } from './helpers'
 import { ThroughputNormsSelectCellEditor } from './ThroughputNormsSelectCellEditor'
+import { generateExcelNameWithoutExt } from 'components/aop-phase-two/common/utilities/excelNameUtil'
 
 const ThroughputNormsScreen = () => {
   const keycloak = useSession()
@@ -636,7 +637,106 @@ const ThroughputNormsScreen = () => {
       setLoading(false)
     }
   }
+  const handleExcelUpload = async (file) => {
+    if (!file) return
 
+    setLoading(true)
+    try {
+
+      const response = await ThroughputNormsApiService.importLabCost(
+        keycloak,
+        AOP_YEAR,
+        file,
+      )
+
+      if (response?.code === 200) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: response?.message || 'Excel file imported successfully!',
+          severity: 'success',
+        })
+        await fetchData()
+      } else if (response?.code === 400 && response?.data) {
+        try {
+          const base64Data = response.data
+          const binaryString = window.atob(base64Data)
+          const bytes = new Uint8Array(binaryString.length)
+          for (let i = 0; i < binaryString.length; i++) {
+            bytes[i] = binaryString.charCodeAt(i)
+          }
+          const blob = new Blob([bytes], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          })
+          const url = window.URL.createObjectURL(blob)
+          const link = document.createElement('a')
+          link.href = url
+          link.download = `${'SEZ_Job_Work_Norms_Error'}_${new Date().getTime()}.xlsx`
+          document.body.appendChild(link)
+          link.click()
+          document.body.removeChild(link)
+          window.URL.revokeObjectURL(url)
+
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message:
+              response?.message ||
+              'Import failed with errors. Please check the downloaded file.',
+            severity: 'error',
+          })
+          await fetchData()
+        } catch (downloadError) {
+          console.error('Error downloading error file:', downloadError)
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message: 'Import failed but could not download error file.',
+            severity: 'error',
+          })
+        }
+      } else {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: response?.message || 'Failed to import Excel file.',
+          severity: 'error',
+        })
+      }
+    } catch (error) {
+      console.error('Error uploading Excel file:', error)
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: `Failed to import Excel file: ${error.message}`,
+        severity: 'error',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleExport = async () => {
+    setSnackbarOpen(true)
+    setSnackbarData({
+      message: 'Excel download started!',
+      severity: 'info',
+    })
+
+    try {
+      const excelName = generateExcelNameWithoutExt(dataGridStore, 'SEZ_Job_Work_Norms')
+      await ThroughputNormsApiService.exportLabCost(
+        keycloak,
+        AOP_YEAR,
+        excelName
+      )
+      setSnackbarData({
+        message: 'Excel download completed successfully!',
+        severity: 'success',
+      })
+    } catch (error) {
+      console.error('Error exporting data:', error)
+      setSnackbarData({
+        message: 'Excel download failed. Please try again.',
+        severity: 'error',
+      })
+    }
+  }
   const permissions = {
     showAction: true,
     addButton: true,
@@ -645,9 +745,9 @@ const ThroughputNormsScreen = () => {
     editButton: true,
     saveBtn: true,
     allAction: true,
-    downloadExcelBtnFromUI: true,
-    showExport: false,
-    showImport: false,
+    downloadExcelBtnFromUI: false,
+    showExport: true,
+    showImport: true,
     showCalculate: false,
     ExcelName: `SEZ Job Work Norms_${AOP_YEAR}`,
     showTitleNameBusiness: true,
@@ -687,6 +787,8 @@ const ThroughputNormsScreen = () => {
         setSnackbarData={setSnackbarData}
         pagable={false}
         customHeight={80}
+        handleExcelUpload={handleExcelUpload}
+        handleExport={handleExport}
       />
     </Box>
   )
