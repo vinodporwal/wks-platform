@@ -1,5 +1,6 @@
 import Config from 'consts/index'
 import { json } from 'services/request'
+import { ImportExportApiService } from '../common/importExportApiService'
 
 export const ThroughputNormsApiService = {
   getThroughputNorms,
@@ -8,6 +9,8 @@ export const ThroughputNormsApiService = {
   getDropdownUnit,
   deleteThroughputNormsData,
   deleteThroughputNorms,
+  importThroughputNorms,
+  exportThroughputNorms
 }
 
 async function getThroughputNorms(keycloak, siteName = 'SEZ', year, SITE_ID = '') {
@@ -118,4 +121,47 @@ async function deleteThroughputNormsData(keycloak, materialId, unitId, year) {
 
 async function deleteThroughputNorms(keycloak, materialId, unitId, year) {
   return deleteThroughputNormsData(keycloak, materialId, unitId, year)
+}
+
+/**
+ * Export to Excel
+ */
+async function exportThroughputNorms(keycloak, year, excelName, siteName) {
+  const url = `${Config.CaseEngineUrl}/task/throughput-norms-export?aopYear=${encodeURIComponent(year || '')}&siteName=${encodeURIComponent(siteName)}`
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    const blob = await resp.blob()
+    const downloadUrl = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.setAttribute('download', `${excelName}.xlsx`)
+    document.body.appendChild(link)
+    link.click()
+    link.parentNode.removeChild(link)
+    window.URL.revokeObjectURL(downloadUrl)
+    return true
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Import Excel
+ */
+async function importThroughputNorms(keycloak, year, file) {
+  return ImportExportApiService.importExcel(
+      file,
+      keycloak,
+      'throughput-norms-import',
+      {aopYear: year},
+    )
 }

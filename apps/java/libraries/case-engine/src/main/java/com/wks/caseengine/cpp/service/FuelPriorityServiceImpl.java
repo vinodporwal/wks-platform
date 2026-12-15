@@ -2167,7 +2167,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         CellStyle headerStyle = ExcelStyles.createHeaderStyle(workbook);
         CellStyle lockedStyle = ExcelStyles.createLockedStyle(workbook);
         CellStyle unlockedStyle = ExcelStyles.createUnlockedStyle(workbook);
-        CellStyle remarksStyle = ExcelStyles.createEditableRemarksStyle(workbook);
+        CellStyle remarksStyle = ExcelStyles.createUnlockedStyle(workbook);
         CellStyle listHeaderStyle = ExcelStyles.createHeaderStyle(workbook);
         CellStyle listDataStyle = ExcelStyles.createDataStyle(workbook);
 
@@ -2296,23 +2296,6 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
         // stay visible while scrolling the 36 fuel columns
         sheet.createFreezePane(EXCEL_FUEL_COL_START, EXCEL_DATA_START_ROW);
 
-        // AutoFilter gives sort + filter dropdowns. The range starts at the
-        // sub-header row (row 1) because row 0's merged month-group headers
-        // are incompatible with filtering.
-        int lastDataRow = Math.max(EXCEL_DATA_START_ROW, rowIdx - 1);
-        if (lastDataRow >= EXCEL_DATA_START_ROW) {
-            sheet.setAutoFilter(new CellRangeAddress(
-                    EXCEL_DATA_START_ROW - 1, lastDataRow, 0, EXCEL_TOTAL_COLS - 1));
-        }
-
-        // Protect the main sheet (AutoFilter still works on a protected sheet)
-        sheet.protectSheet("");
-        XSSFSheet xssfSheet = (XSSFSheet) sheet;
-        xssfSheet.enableLocking();
-        xssfSheet.lockSelectLockedCells(false);
-        xssfSheet.lockSelectUnlockedCells(false);
-        xssfSheet.lockFormatColumns(false);
-        xssfSheet.lockFormatRows(false);
 
         workbook.setSheetHidden(1, true);
 
@@ -2573,7 +2556,7 @@ public class FuelPriorityServiceImpl implements FuelPriorityService {
 
         CellStyle headerStyle = ExcelStyles.createHeaderStyle(workbook);
         CellStyle lockedStyle = ExcelStyles.createLockedStyle(workbook);
-        CellStyle remarksStyle = ExcelStyles.createEditableRemarksStyle(workbook);
+        CellStyle remarksStyle = ExcelStyles.createUnlockedStyle(workbook);
         CellStyle errorStyle = ExcelStyles.createErrorStyle(workbook);
 
         String[] monthHeaders = FiscalYearMonths.getMonthHeaders(financialYear);

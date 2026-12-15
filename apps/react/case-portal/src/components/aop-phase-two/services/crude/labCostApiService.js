@@ -1,11 +1,14 @@
 import Config from 'consts/index'
 import { json } from 'services/request'
+import { ImportExportApiService } from '../common/importExportApiService'
 
 export const LabCostApiService = {
   getLabCostData,
   getLabCostCostCenterDropdown,
   saveLabCostData,
   deleteLabCostData,
+  exportLabCost,
+  importLabCost
 }
 
 /**
@@ -95,4 +98,47 @@ async function deleteLabCostData(keycloak, masterId, year) {
     console.log(e)
     return await Promise.reject(e)
   }
+}
+
+/**
+ * Export to Excel
+ */
+async function exportLabCost(keycloak, year, excelName) {
+  const url = `${Config.CaseEngineUrl}/task/lab-cost-export?aopYear=${encodeURIComponent(year || '')}`
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    const blob = await resp.blob()
+    const downloadUrl = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.setAttribute('download', `${excelName}.xlsx`)
+    document.body.appendChild(link)
+    link.click()
+    link.parentNode.removeChild(link)
+    window.URL.revokeObjectURL(downloadUrl)
+    return true
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Import Excel
+ */
+async function importLabCost(keycloak, year, file) {
+  return ImportExportApiService.importExcel(
+      file,
+      keycloak,
+      'lab-cost-import',
+      {aopYear: year},
+    )
 }

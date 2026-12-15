@@ -1630,8 +1630,6 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
             sheet.setColumnWidth(commentCol, 8000);
         }
 
-        ExcelStyles.applySheetProtectionWithAutoFilter(sheet, totalColumns);
-
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);
         workbook.close();
@@ -2224,7 +2222,6 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
             sheet.setColumnWidth(commentCol, 8000);
         }
 
-        ExcelStyles.applySheetProtectionWithAutoFilter(sheet, totalColumns);
 
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         workbook.write(outputStream);
@@ -2828,7 +2825,6 @@ public class JMDCPPNormPricesServiceImpl implements JMDCPPNormPricesService {
                 sheet.autoSizeColumn(i);
             }
 
-            ExcelStyles.applySheetProtectionWithAutoFilter(sheet, totalColumns);
 
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             workbook.write(outputStream);

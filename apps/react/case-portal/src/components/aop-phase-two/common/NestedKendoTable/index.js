@@ -202,11 +202,14 @@ const NestedKendoTable = ({
   const keycloak = useSession()
 
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { isReleased, oldYear, verticalObject } = dataGridStore
+  const { isReleased, oldYear, verticalObject, siteObject } = dataGridStore
   const IS_OLD_YEAR = oldYear?.oldYear
   const IS_RELEASED = isReleased
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED)
   const IS_CPP = verticalObject?.name?.toLowerCase() == 'cpp'
+  const IS_CPP_JMD =
+    verticalObject?.name?.toLowerCase() == 'cpp' &&
+    siteObject?.name?.toLowerCase() == 'jmd'
 
   const initialGroup = Array.isArray(groupBy)
     ? groupBy.map((field) => ({ field, dir: undefined }))
@@ -1165,6 +1168,7 @@ const NestedKendoTable = ({
                         {...cellProps}
                         min={getResolvedValue(col.minValue, cellProps.dataItem)}
                         max={getResolvedValue(col.maxValue, cellProps.dataItem)}
+                        autoSelect={IS_CPP_JMD}
                       />
                     ),
                   }
@@ -1173,6 +1177,7 @@ const NestedKendoTable = ({
                       <NoSpinnerNumericEditor
                         {...cellProps}
                         allowNegative={col.allowNegative || false}
+                        autoSelect={IS_CPP_JMD}
                       />
                     ),
                   },
@@ -1320,6 +1325,7 @@ const NestedKendoTable = ({
                       {...cellProps}
                       wholeNumberOnly={true}
                       maxValue={maxValue}
+                      autoSelect={IS_CPP_JMD}
                     />
                   )
                 },
@@ -1466,7 +1472,14 @@ const NestedKendoTable = ({
           editable={isEditable}
           format={col.format || '{0:0.000}'}
           cells={{
-            edit: { text: NoSpinnerNumericEditor },
+            edit: {
+              text: (cellProps) => (
+                <NoSpinnerNumericEditor
+                  {...cellProps}
+                  autoSelect={IS_CPP_JMD}
+                />
+              ),
+            },
             data: toolTipRenderer,
             headerCell: SimpleHeaderWithTooltip,
           }}

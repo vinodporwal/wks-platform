@@ -95,7 +95,7 @@ const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
   const { plantObject, year, screenTitle } = dataGridStore
   const AOP_YEAR = year?.selectedYear
   const PLANT_ID = plantObject?.id
-  const EXCEL_NAME = generateExcelName(dataGridStore, 'Asset_Priority')
+  const EXCEL_NAME = generateExcelName(dataGridStore, 'Asset_Fuel_Priority')
 
   const PLANT_ID_LIST = useMemo(() => (PLANT_ID ? [PLANT_ID] : []), [PLANT_ID])
   const headerMap = generateHeaderNames(AOP_YEAR)
@@ -520,7 +520,7 @@ const AssetFuelPriority = ({ fuelOptions = [], plantFuelMap = {} }) => {
           const url = window.URL.createObjectURL(blob)
           const link = document.createElement('a')
           link.href = url
-          link.download = `Asset_Priority_Errors_${new Date().getTime()}.xlsx`
+          link.download = `Asset_Fuel_Priority_Errors_${new Date().getTime()}.xlsx`
           document.body.appendChild(link)
           link.click()
           document.body.removeChild(link)

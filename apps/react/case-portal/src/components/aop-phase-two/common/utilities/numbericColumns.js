@@ -9,6 +9,7 @@ export const NoSpinnerNumericEditor = ({
   onChange,
   allowNegative = false,
   tdProps,
+  autoSelect = false,
 }) => {
   // Handle nested field paths (e.g., "apr.shutdownHrs")
   const getNestedValue = (obj, path) => {
@@ -86,8 +87,11 @@ export const NoSpinnerNumericEditor = ({
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.focus()
+      if (autoSelect) {
+        inputRef.current.select()
+      }
     }
-  }, [])
+  }, [autoSelect])
 
   return (
     <td {...tdProps}>
