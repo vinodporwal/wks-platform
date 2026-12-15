@@ -2170,7 +2170,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
     @Override
     @Transactional
-    public List<ThroughputNormsDTO> saveThroughputNorms(List<ThroughputNormsDTO> throughputNormsDTOs, String aopYear) {
+    public List<ThroughputNormsDTO> saveThroughputNorms(List<ThroughputNormsDTO> throughputNormsDTOs, String aopYear, String siteId, String siteName) {
         String updatedBy = Utility.getUserName();
         List<ThroughputNormsDTO> failedRecords = new ArrayList<>();
 
@@ -2190,7 +2190,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
         Map<String, String> unitNameToId = null;
         Map<String, String> materialCodeToId = null;
-        Set<String> processedCombinations = new HashSet<>();
+        List<Object[]> resolvedRows = new ArrayList<>();
 
         for (ThroughputNormsDTO dto : throughputNormsDTOs) {
             try {
@@ -2207,7 +2207,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                 if (unitId == null) {
                     if (unitNameToId == null) {
                         unitNameToId = new java.util.HashMap<>();
-                        AOPMessageVM unitResp = getProfitCenterUomDropdown(null, "");
+                        AOPMessageVM unitResp = getProfitCenterUomDropdown(siteId, siteName);
                         if (unitResp != null && unitResp.getData() instanceof List<?>) {
                             for (Object o : (List<?>) unitResp.getData()) {
                                 if (o instanceof Map<?, ?>) {
@@ -2270,12 +2270,31 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     continue;
                 }
 
+                resolvedRows.add(new Object[] { dto, unitId, materialId });
+            } catch (Exception e) {
+                dto.setSaveStatus("Failed");
+                dto.setErrorMessage(e.getMessage());
+                failedRecords.add(dto);
+            }
+        }
+
+        // Validate uniqueness of (unitId + materialId) across the whole request:
+        // if a combination is duplicated, none of the DTOs carrying it are saved.
+        Set<String> duplicateKeys = findDuplicateThroughputNormKeys(resolvedRows);
+
+        for (Object[] row : resolvedRows) {
+            ThroughputNormsDTO dto = (ThroughputNormsDTO) row[0];
+            String unitId = (String) row[1];
+            String materialId = (String) row[2];
+            try {
+                String originalId = dto.getId();
+                String remarks = dto.getRemarks() != null ? dto.getRemarks() : "";
+
                 boolean isExistingRecord = (originalId != null && !originalId.trim().isEmpty()
                     && !originalId.startsWith("new_row_") && !originalId.startsWith("row_"));
 
-                // Validation: (unitId + materialId) must be unique
-                String compositeKey = unitId.trim().toLowerCase() + "|" + materialId.trim().toLowerCase();
-                if (processedCombinations.contains(compositeKey)) {
+                String compositeKey = buildThroughputNormKey(unitId, materialId);
+                if (duplicateKeys.contains(compositeKey)) {
                     dto.setSaveStatus("Failed");
                     dto.setErrorMessage("Duplicate Unit and Material combination.");
                     failedRecords.add(dto);
@@ -2293,7 +2312,6 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                         continue;
                     }
                 }
-                processedCombinations.add(compositeKey);
 
                 for (Map.Entry<Integer, java.util.function.Function<ThroughputNormsDTO, String>> entry : monthValueGetters.entrySet()) {
                     int month = entry.getKey();
@@ -2366,6 +2384,26 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
         }
 
         return failedRecords;
+    }
+
+    private String buildThroughputNormKey(String unitId, String materialId) {
+        return unitId.trim().toLowerCase() + "|" + materialId.trim().toLowerCase();
+    }
+
+    /**
+     * Returns the (unitId|materialId) keys that occur more than once.
+     * Each row is {ThroughputNormsDTO dto, String unitId, String materialId}.
+     */
+    private Set<String> findDuplicateThroughputNormKeys(List<Object[]> resolvedRows) {
+        Set<String> seen = new HashSet<>();
+        Set<String> duplicates = new HashSet<>();
+        for (Object[] row : resolvedRows) {
+            String key = buildThroughputNormKey((String) row[1], (String) row[2]);
+            if (!seen.add(key)) {
+                duplicates.add(key);
+            }
+        }
+        return duplicates;
     }
 
     public AOPMessageVM deleteThroughputNorms(String materialId, String unitId, String aopYear) {
@@ -2967,9 +3005,13 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     dto.setFeb(fbReadDouble(row.getCell(13)));
                     dto.setMar(fbReadDouble(row.getCell(14)));
                     dto.setId(fbReadString(row.getCell(idCol)));
-                    dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
-                    dto.setMaterialMasterId(fbReadString(row.getCell(matCol)));
                     dto.setAopYear(aopYear);
+
+                    // skip CostCenterMasterId and MaterialMasterId. they are derived from CostCenterDescription and Material in save method.
+                   // dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
+                   // dto.setMaterialMasterId(fbReadString(row.getCell(matCol)));
+
+    
                 } catch (Exception e) {
                     dto.setSaveStatus("Failed");
                     dto.setErrorMessage(e.getMessage() != null ? e.getMessage() : "Failed to read row");
@@ -3195,8 +3237,9 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     dto.setMaterialCode(fbReadString(row.getCell(1)));
                     dto.setUom(fbReadString(row.getCell(2)));
                     dto.setId(fbReadString(row.getCell(idCol)));
-                    dto.setMaterialId(fbReadString(row.getCell(materialIdCol)));
-                    dto.setUnitId(fbReadString(row.getCell(unitIdCol)));
+                    // skip MaterialId and UnitId. they are derived from MaterialCode and Unit in save method.
+                   // dto.setMaterialId(fbReadString(row.getCell(materialIdCol)));
+                   // dto.setUnitId(fbReadString(row.getCell(unitIdCol)));
                     dto.setRemarks(fbReadString(row.getCell(remarksCol)));
                     if (dto.getUnit() == null && dto.getMaterialCode() == null && dto.getId() == null
                             && dto.getMaterialId() == null && dto.getUnitId() == null) {
@@ -3228,7 +3271,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
 
     @Override
     @Transactional
-    public AOPMessageVM importThroughputNormsExcel(String aopYear, MultipartFile file) {
+    public AOPMessageVM importThroughputNormsExcel(String aopYear, String siteId, String siteName, MultipartFile file) {
         if (file.isEmpty() || file.getOriginalFilename() == null || !file.getOriginalFilename().endsWith(".xlsx")) {
             throw new IllegalArgumentException("Invalid or empty Excel file.");
         }
@@ -3254,7 +3297,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
             }
             // Single call so duplicate (unit + material) rows within the file are detected
             if (!validRecords.isEmpty()) {
-                failedRecords.addAll(saveThroughputNorms(validRecords, aopYear));
+                failedRecords.addAll(saveThroughputNorms(validRecords, aopYear, siteId, siteName));
             }
 
             AOPMessageVM aopMessageVM = new AOPMessageVM();
@@ -3600,7 +3643,7 @@ public class RefineryAopBudgetServiceImpl implements RefineryAopBudgetService {
                     dto.setFeb(fbReadDouble(row.getCell(11)));
                     dto.setMar(fbReadDouble(row.getCell(12)));
                     dto.setId(fbReadString(row.getCell(idCol)));
-                    dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
+                  //  dto.setCostCenterMasterId(fbReadString(row.getCell(ccCol)));
                     dto.setRemarks(fbReadString(row.getCell(remarksCol)));
                     dto.setAopYear(aopYear);
                 } catch (Exception e) {
