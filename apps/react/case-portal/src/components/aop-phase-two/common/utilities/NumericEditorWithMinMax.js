@@ -9,6 +9,7 @@ export const NumericEditorWithMinMax = ({
   max,
   wholeNumberOnly = false,
   errorMessage,
+  autoSelect = false,
 }) => {
   // Resolve nested field paths (e.g., 'april.min' -> dataItem.april.min)
   const getNestedValue = (obj, fieldPath) => {
@@ -53,8 +54,11 @@ export const NumericEditorWithMinMax = ({
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.focus()
+      if (autoSelect) {
+        inputRef.current.select()
+      }
     }
-  }, [])
+  }, [autoSelect])
 
   const handleBlur = () => {
     if (localValue !== initialValue && !error) {
