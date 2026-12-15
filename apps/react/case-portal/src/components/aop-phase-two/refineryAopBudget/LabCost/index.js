@@ -16,7 +16,6 @@ import {
   getCostCenterOptions,
 } from './helpers'
 import { CostCenterSelectCellEditor } from './CostCenterSelectCellEditor'
-import { generateExcelNameWithoutExt } from 'components/aop-phase-two/common/utilities/excelNameUtil'
 
 const MONTH_FIELDS = [
   'apr',
@@ -605,7 +604,7 @@ const LabCostScreen = () => {
     })
 
     try {
-      const excelName = generateExcelNameWithoutExt(dataGridStore, 'Lab_Cost')
+      const excelName = `Lab_Cost_${AOP_YEAR}`
       await LabCostApiService.exportLabCost(
         keycloak,
         AOP_YEAR,

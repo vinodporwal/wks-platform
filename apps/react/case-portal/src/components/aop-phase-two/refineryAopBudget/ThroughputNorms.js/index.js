@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { Box } from '@mui/material'
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { generateHeaderNames } from '../../common/utilities/generateHeaders'
@@ -15,12 +15,16 @@ import {
   formatNormsInitialRows,
 } from './helpers'
 import { ThroughputNormsSelectCellEditor } from './ThroughputNormsSelectCellEditor'
-import { generateExcelNameWithoutExt } from 'components/aop-phase-two/common/utilities/excelNameUtil'
+import { setIsReleased } from 'store/reducers/dataGridStore'
+import ReleaseAPIService from 'components/aop-phase-two/services/common/releaseAPIService'
+import ReleaseDialog from 'components/aop-phase-two/common/components/ReleaseDialog'
+import { getRoleName } from 'services/role-service'
 
 const ThroughputNormsScreen = () => {
   const keycloak = useSession()
+  const dispatch = useDispatch()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, siteObject, verticalObject, year } = dataGridStore
+  const { plantObject, siteObject, verticalObject, year, isReleased, isReleasedByScreen, oldYear } = dataGridStore
 
   const PLANT_ID = plantObject?.id
   const SITE_ID =
@@ -29,6 +33,7 @@ const ThroughputNormsScreen = () => {
     plantObject?.siteId ||
     plantObject?.siteFKId
   const AOP_YEAR = year?.selectedYear || year
+  const IS_OLD_YEAR = oldYear?.oldYear || oldYear?.isOldYear
   const VERTICAL_ID = verticalObject?.id
 
   const [loading, setLoading] = useState(false)
@@ -50,7 +55,84 @@ const ThroughputNormsScreen = () => {
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
 
+  // Release state
+  const [openReleaseDialogBox, setOpenReleaseDialogBox] = useState(false)
+  const [isReleaseDisabled, setIsReleaseDisabled] = useState(true)
+
+  const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, isReleased, isReleasedByScreen) || isReleaseDisabled
+
   const unitDropdownRef = React.useRef([])
+
+  const getIsReleasedStatus = useCallback(async () => {
+    if (!AOP_YEAR) return
+    try {
+      const response = await ReleaseAPIService.getReleaseAOPStatusByScreen(
+        keycloak,
+        'sez-job-work-norms',
+        AOP_YEAR,
+      )
+      const hasReleaseRecord = Array.isArray(response?.data)
+        ? response.data.length > 0
+        : response?.data &&
+        typeof response.data === 'object' &&
+        Object.keys(response.data).length > 0
+
+      if (hasReleaseRecord) {
+        setIsReleaseDisabled(true)
+        dispatch(setIsReleased({ isReleasedByScreen: 1 }))
+      } else {
+        setIsReleaseDisabled(false)
+        dispatch(setIsReleased({ isReleasedByScreen: 0 }))
+      }
+    } catch (error) {
+      console.error('Error fetching release status:', error)
+      setIsReleaseDisabled(false)
+    }
+  }, [keycloak, AOP_YEAR, dispatch])
+
+  const handleRelease = useCallback(() => {
+    setOpenReleaseDialogBox(true)
+  }, [])
+
+  const closeReleaseDialogBox = useCallback(() => {
+    setOpenReleaseDialogBox(false)
+  }, [])
+
+  const submitConfirmation = useCallback(async () => {
+    setOpenReleaseDialogBox(false)
+    setLoading(true)
+    try {
+      const payload = {
+        screenType: 'sez-job-work-norms',
+        aopYear: AOP_YEAR
+      }
+      await ReleaseAPIService.releaseAOPReportByScreen(keycloak, payload)
+
+      if (setSnackbarOpen && setSnackbarData) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: 'Released Successfully!',
+          severity: 'success',
+        })
+      }
+      setIsReleaseDisabled(true)
+      dispatch(setIsReleased({ isReleasedByScreen: 1 }))
+    } catch (error) {
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Release Failed!',
+        severity: 'error',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }, [
+    keycloak,
+    AOP_YEAR,
+    setSnackbarOpen,
+    setSnackbarData,
+    dispatch
+  ])
 
   // 1. API Call: Fetch Unit dropdown options
   const fetchUnitDropdown = useCallback(async () => {
@@ -115,6 +197,7 @@ const ThroughputNormsScreen = () => {
       const formattedData = formatNormsInitialRows(data, unitDropdownRef.current)
       setRows(formattedData)
       setOriginalRows(formattedData)
+      await getIsReleasedStatus()
     } catch (error) {
       console.error('Error fetching SEZ Job Work Norms data:', error)
       setSnackbarOpen(true)
@@ -134,7 +217,7 @@ const ThroughputNormsScreen = () => {
     fetchTableData()
   }, [fetchTableData])
 
-  const columns = [
+  const columns =  useMemo(() => [
     {
       field: 'id',
       title: 'Id',
@@ -154,7 +237,7 @@ const ThroughputNormsScreen = () => {
       cellEditor: ThroughputNormsSelectCellEditor,
       dynamicOptions: true,
       getOptions: (dataItem) => getUnitOptions(dataItem, unitDropdown, rows),
-      editable: true,
+      editable: !READ_ONLY,
       locked: true,
     },
     {
@@ -167,7 +250,7 @@ const ThroughputNormsScreen = () => {
       dynamicOptions: true,
       getOptions: (dataItem) =>
         getMaterialOptions(dataItem, materialOptions, null, rows),
-      editable: true,
+      editable: !READ_ONLY,
       locked: true,
     },
     {
@@ -186,7 +269,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -195,7 +278,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -204,7 +287,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -213,7 +296,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -222,7 +305,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -231,7 +314,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -240,7 +323,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -249,7 +332,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -258,7 +341,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -267,7 +350,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -276,7 +359,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -285,7 +368,7 @@ const ThroughputNormsScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     // {
@@ -294,9 +377,9 @@ const ThroughputNormsScreen = () => {
     //   widthT: 250,
     //   minWidth: 180,
     //   type: 'text',
-    //   editable: true,
+    //   editable: !READ_ONLY,
     // },
-  ]
+  ], [READ_ONLY])
 
   // Add new empty row
   const customAddRow = () => {
@@ -643,7 +726,7 @@ const ThroughputNormsScreen = () => {
     setLoading(true)
     try {
 
-      const response = await ThroughputNormsApiService.importLabCost(
+      const response = await ThroughputNormsApiService.importThroughputNorms(
         keycloak,
         AOP_YEAR,
         file,
@@ -655,7 +738,7 @@ const ThroughputNormsScreen = () => {
           message: response?.message || 'Excel file imported successfully!',
           severity: 'success',
         })
-        await fetchData()
+        await fetchTableData()
       } else if (response?.code === 400 && response?.data) {
         try {
           const base64Data = response.data
@@ -683,7 +766,7 @@ const ThroughputNormsScreen = () => {
               'Import failed with errors. Please check the downloaded file.',
             severity: 'error',
           })
-          await fetchData()
+          await fetchTableData()
         } catch (downloadError) {
           console.error('Error downloading error file:', downloadError)
           setSnackbarOpen(true)
@@ -719,11 +802,12 @@ const ThroughputNormsScreen = () => {
     })
 
     try {
-      const excelName = generateExcelNameWithoutExt(dataGridStore, 'SEZ_Job_Work_Norms')
-      await ThroughputNormsApiService.exportLabCost(
+      const excelName = `SEZ_Job_Work_Norms_${AOP_YEAR}`
+      await ThroughputNormsApiService.exportThroughputNorms(
         keycloak,
         AOP_YEAR,
-        excelName
+        excelName,
+        'SEZ'
       )
       setSnackbarData({
         message: 'Excel download completed successfully!',
@@ -756,6 +840,9 @@ const ThroughputNormsScreen = () => {
     showDropdown: false,
     remarksEditable: true,
     makePagable: false,
+    showReleaseBtn: true,
+    isReleaseDisabled: isReleaseDisabled,
+    disableActionButtons: isReleaseDisabled,
   }
 
   return (
@@ -789,7 +876,19 @@ const ThroughputNormsScreen = () => {
         customHeight={80}
         handleExcelUpload={handleExcelUpload}
         handleExport={handleExport}
+        openReleaseDialogBox={openReleaseDialogBox}
+        setOpenReleaseDialogBox={setOpenReleaseDialogBox}
+        handleRelease={handleRelease}
+        isReleaseDisabled={isReleaseDisabled}
       />
+
+      {openReleaseDialogBox && (
+        <ReleaseDialog
+          openReleaseDialogBox={openReleaseDialogBox}
+          closeReleaseDialogBox={closeReleaseDialogBox}
+          submitConfirmation={submitConfirmation}
+        />
+      )}
     </Box>
   )
 }

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Box } from '@mui/material'
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { generateHeaderNames } from '../../common/utilities/generateHeaders'
@@ -9,12 +9,16 @@ import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { JswBudgetSourceAPIService } from 'components/aop-phase-two/services/crude/jwBudgetSourceAPIService'
 import { getUnitOptions } from './helpers'
 import { JwSelectCellEditor } from './JwSelectCellEditor'
-import { generateExcelNameWithoutExt } from 'components/aop-phase-two/common/utilities/excelNameUtil'
+import ReleaseAPIService from 'components/aop-phase-two/services/common/releaseAPIService'
+import { setIsReleased } from 'store/reducers/dataGridStore'
+import ReleaseDialog from 'components/aop-phase-two/common/components/ReleaseDialog'
+import { getRoleName } from 'services/role-service'
 
 const JwBudgetScreen = () => {
   const keycloak = useSession()
+  const dispatch = useDispatch()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, siteObject, verticalObject, year } = dataGridStore
+  const { plantObject, siteObject, verticalObject, year, isReleased, isReleasedByScreen, oldYear } = dataGridStore
 
   const PLANT_ID = plantObject?.id
   const SITE_ID =
@@ -23,6 +27,7 @@ const JwBudgetScreen = () => {
     plantObject?.siteId ||
     plantObject?.siteFKId
   const AOP_YEAR = year?.selectedYear || year
+  const IS_OLD_YEAR = oldYear?.oldYear || oldYear?.isOldYear
   const VERTICAL_ID = verticalObject?.id
   const isFetchedRef = useRef(false)
 
@@ -43,7 +48,13 @@ const JwBudgetScreen = () => {
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
 
-  const columns = [
+  // Release state
+  const [openReleaseDialogBox, setOpenReleaseDialogBox] = useState(false)
+  const [isReleaseDisabled, setIsReleaseDisabled] = useState(true)
+
+  const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, isReleased, isReleasedByScreen) || isReleaseDisabled
+
+  const columns =  useMemo(() => [
     {
       field: 'id',
       title: 'Id',
@@ -64,7 +75,7 @@ const JwBudgetScreen = () => {
       cellEditor: JwSelectCellEditor,
       dynamicOptions: true,
       getOptions: (dataItem) => getUnitOptions(dataItem, unitDropdown, rows),
-      editable: true,
+      editable: !READ_ONLY,
       locked: true,
     },
     {
@@ -93,7 +104,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -102,7 +113,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -111,7 +122,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -120,7 +131,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -129,7 +140,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -138,7 +149,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -147,7 +158,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -156,7 +167,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -165,7 +176,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -174,7 +185,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -183,7 +194,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -192,7 +203,7 @@ const JwBudgetScreen = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     // {
@@ -201,9 +212,80 @@ const JwBudgetScreen = () => {
     //   widthT: 250,
     //   minWidth: 180,
     //   type: 'text',
-    //   editable: true,
+    //   editable: !READ_ONLY,
     // },
-  ]
+  ], [READ_ONLY])
+
+  const getIsReleasedStatus = useCallback(async () => {
+    if (!AOP_YEAR) return
+    try {
+      const response = await ReleaseAPIService.getReleaseAOPStatusByScreen(
+        keycloak,
+        'sez-job-work-throughput',
+        AOP_YEAR,
+      )
+      const hasReleaseRecord = Array.isArray(response?.data)
+        ? response.data.length > 0
+        : response?.data &&
+        typeof response.data === 'object' &&
+        Object.keys(response.data).length > 0
+
+      if (hasReleaseRecord) {
+        setIsReleaseDisabled(true)
+        dispatch(setIsReleased({ isReleasedByScreen: 1 }))
+      } else {
+        setIsReleaseDisabled(false)
+        dispatch(setIsReleased({ isReleasedByScreen: 0 }))
+      }
+    } catch (error) {
+      console.error('Error fetching release status:', error)
+      setIsReleaseDisabled(false)
+    }
+  }, [keycloak, AOP_YEAR, dispatch])
+
+  const handleRelease = useCallback(() => {
+    setOpenReleaseDialogBox(true)
+  }, [])
+
+  const closeReleaseDialogBox = useCallback(() => {
+    setOpenReleaseDialogBox(false)
+  }, [])
+
+  const submitConfirmation = useCallback(async () => {
+    setOpenReleaseDialogBox(false)
+    setLoading(true)
+    try {
+      const payload = {
+        screenType: 'sez-job-work-throughput',
+        aopYear: AOP_YEAR
+      }
+      await ReleaseAPIService.releaseAOPReportByScreen(keycloak, payload)
+
+      if (setSnackbarOpen && setSnackbarData) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: 'Released Successfully!',
+          severity: 'success',
+        })
+      }
+      setIsReleaseDisabled(true)
+      dispatch(setIsReleased({ isReleasedByScreen: 1 }))
+    } catch (error) {
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Release Failed!',
+        severity: 'error',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }, [
+    keycloak,
+    AOP_YEAR,
+    setSnackbarOpen,
+    setSnackbarData,
+    dispatch
+  ])
 
   useEffect(() => {
     if (SITE_ID) {
@@ -338,6 +420,7 @@ const JwBudgetScreen = () => {
       }))
       setRows(formattedData)
       setOriginalRows(formattedData)
+      await getIsReleasedStatus()
     } catch (error) {
       console.error('Error fetching SEZ Job Work Throughput data:', error)
       setSnackbarOpen(true)
@@ -517,6 +600,8 @@ const JwBudgetScreen = () => {
         keycloak,
         AOP_YEAR,
         file,
+        SITE_ID,
+        'SEZ'
       )
 
       if (response?.code === 200) {
@@ -589,11 +674,13 @@ const JwBudgetScreen = () => {
     })
 
     try {
-      const excelName = generateExcelNameWithoutExt(dataGridStore,'SEZ_Job_Work_Throughput')
+      const excelName = `SEZ_Job_Work_Throughput_${AOP_YEAR}`
       await JswBudgetSourceAPIService.exportJswBudgetSource(
         keycloak,
         AOP_YEAR,
-        excelName
+        excelName,
+        SITE_ID,
+        'SEZ'
       )
       setSnackbarData({
         message: 'Excel download completed successfully!',
@@ -627,6 +714,9 @@ const JwBudgetScreen = () => {
     showDropdown: false,
     remarksEditable: true,
     makePagable: false,
+    showReleaseBtn: true,
+    isReleaseDisabled: isReleaseDisabled,
+    disableActionButtons: isReleaseDisabled,
   }
 
   return (
@@ -659,8 +749,20 @@ const JwBudgetScreen = () => {
         pagable={false}
         customHeight={80}
         handleExcelUpload={handleExcelUpload}
-        handleExport={handleExport}
+        handleExport={handleExport} 
+        openReleaseDialogBox={openReleaseDialogBox}
+        setOpenReleaseDialogBox={setOpenReleaseDialogBox}
+        handleRelease={handleRelease}
+        isReleaseDisabled={isReleaseDisabled}
       />
+
+      {openReleaseDialogBox && (
+        <ReleaseDialog
+          openReleaseDialogBox={openReleaseDialogBox}
+          closeReleaseDialogBox={closeReleaseDialogBox}
+          submitConfirmation={submitConfirmation}
+        />
+      )}
     </Box>
   )
 }

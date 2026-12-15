@@ -100,8 +100,8 @@ async function deleteJswBudgetSourceData(keycloak, id, year) {
 /**
  * Export to Excel
  */
-async function exportJswBudgetSource(keycloak, year, excelName) {
-  const url = `${Config.CaseEngineUrl}/task/profit-center-data-export?aopYear=${encodeURIComponent(year || '')}`
+async function exportJswBudgetSource(keycloak, year, excelName, SITE_ID, siteName) {
+  const url = `${Config.CaseEngineUrl}/task/profit-center-data-export?aopYear=${encodeURIComponent(year || '')}&siteId=${SITE_ID}&siteName=${encodeURIComponent(siteName)}`
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -131,11 +131,11 @@ async function exportJswBudgetSource(keycloak, year, excelName) {
 /**
  * Import Excel
  */
-async function importJswBudgetSource(keycloak, year, file) {
+async function importJswBudgetSource(keycloak, year, file, SITE_ID, siteName) {
   return ImportExportApiService.importExcel(
       file,
       keycloak,
       'profit-center-data-import',
-      {aopYear: year},
+      {aopYear: year, siteId: SITE_ID, siteName: siteName},
     )
 }

@@ -126,8 +126,8 @@ async function deleteThroughputNorms(keycloak, materialId, unitId, year) {
 /**
  * Export to Excel
  */
-async function exportThroughputNorms(keycloak, year, excelName) {
-  const url = `${Config.CaseEngineUrl}/task/throughput-norms-export?aopYear=${encodeURIComponent(year || '')}`
+async function exportThroughputNorms(keycloak, year, excelName, siteName) {
+  const url = `${Config.CaseEngineUrl}/task/throughput-norms-export?aopYear=${encodeURIComponent(year || '')}&siteName=${encodeURIComponent(siteName)}`
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

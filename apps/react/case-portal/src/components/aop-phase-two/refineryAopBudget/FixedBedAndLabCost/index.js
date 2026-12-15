@@ -7,7 +7,6 @@ import { getRoleName } from 'services/role-service'
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { generateHeaderNames } from '../../common/utilities/generateHeaders'
 import { customValueFormatterPhaseTwo } from '../../common/ValueFormatterPhaseTwo'
-import { generateExcelNameWithoutExt } from '../../common/utilities/excelNameUtil'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import ReleaseDialog from '../../common/components/ReleaseDialog'
 import { FixedBedAndLabCostApiService } from 'components/aop-phase-two/services/crude/fixedBedAndLabCostApiService'
@@ -725,7 +724,7 @@ const FixedBedAndLabCostScreen = () => {
     })
 
     try {
-      const excelName = generateExcelNameWithoutExt(dataGridStore, 'Fixed_Bed')
+      const excelName = `Fixed_Bed_${AOP_YEAR}`
       await FixedBedAndLabCostApiService.exportFixedBedAndLabCost(
         keycloak,
         AOP_YEAR,

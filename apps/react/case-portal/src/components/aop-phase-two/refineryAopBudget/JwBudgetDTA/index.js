@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Box } from '@mui/material'
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import { generateHeaderNames } from '../../common/utilities/generateHeaders'
@@ -9,12 +9,16 @@ import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { JswBudgetSourceAPIService } from 'components/aop-phase-two/services/crude/jwBudgetSourceAPIService'
 import { getUnitOptions } from './helpers'
 import { JwSelectCellEditor } from './JwSelectCellEditor'
-import { generateExcelNameWithoutExt } from 'components/aop-phase-two/common/utilities/excelNameUtil'
+import ReleaseAPIService from 'components/aop-phase-two/services/common/releaseAPIService'
+import { setIsReleased } from 'store/reducers/dataGridStore'
+import ReleaseDialog from 'components/aop-phase-two/common/components/ReleaseDialog'
+import { getRoleName } from 'services/role-service'
 
 const JwBudgetScreenDTA = () => {
   const keycloak = useSession()
+  const dispatch = useDispatch()
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, siteObject, verticalObject, year } = dataGridStore
+  const { plantObject, siteObject, verticalObject, year, isReleased, isReleasedByScreen, oldYear } = dataGridStore
 
   const PLANT_ID = plantObject?.id
   const SITE_ID =
@@ -23,6 +27,7 @@ const JwBudgetScreenDTA = () => {
     plantObject?.siteId ||
     plantObject?.siteFKId
   const AOP_YEAR = year?.selectedYear || year
+  const IS_OLD_YEAR = oldYear?.oldYear || oldYear?.isOldYear
   const VERTICAL_ID = verticalObject?.id
   const isFetchedRef = useRef(false)
 
@@ -39,11 +44,16 @@ const JwBudgetScreenDTA = () => {
     severity: 'info',
   })
   const [snackbarOpen, setSnackbarOpen] = useState(false)
+  // Release state
+  const [openReleaseDialogBox, setOpenReleaseDialogBox] = useState(false)
+  const [isReleaseDisabled, setIsReleaseDisabled] = useState(true)
 
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
 
-  const columns = [
+  const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, isReleased, isReleasedByScreen) || isReleaseDisabled
+
+  const columns =  useMemo(() => [
     {
       field: 'id',
       title: 'Id',
@@ -63,7 +73,7 @@ const JwBudgetScreenDTA = () => {
       cellEditor: JwSelectCellEditor,
       dynamicOptions: true,
       getOptions: (dataItem) => getUnitOptions(dataItem, unitDropdown, rows),
-      editable: true,
+      editable: !READ_ONLY,
       locked: true,
     },
     {
@@ -92,7 +102,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -101,7 +111,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -110,7 +120,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -119,7 +129,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -128,7 +138,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -137,7 +147,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -146,7 +156,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -155,7 +165,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -164,7 +174,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -173,7 +183,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -182,7 +192,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     {
@@ -191,7 +201,7 @@ const JwBudgetScreenDTA = () => {
       widthT: 120,
       minWidth: 120,
       type: 'number1',
-      editable: true,
+      editable: !READ_ONLY,
       format: valueFormat,
     },
     // {
@@ -200,9 +210,80 @@ const JwBudgetScreenDTA = () => {
     //   widthT: 250,
     //   minWidth: 180,
     //   type: 'text',
-    //   editable: true,
+    //   editable: !READ_ONLY,
     // },
-  ]
+  ], [READ_ONLY])
+
+  const getIsReleasedStatus = useCallback(async () => {
+    if (!AOP_YEAR) return
+    try {
+      const response = await ReleaseAPIService.getReleaseAOPStatusByScreen(
+        keycloak,
+        'dta-net-throughput',
+        AOP_YEAR,
+      )
+      const hasReleaseRecord = Array.isArray(response?.data)
+        ? response.data.length > 0
+        : response?.data &&
+        typeof response.data === 'object' &&
+        Object.keys(response.data).length > 0
+
+      if (hasReleaseRecord) {
+        setIsReleaseDisabled(true)
+        dispatch(setIsReleased({ isReleasedByScreen: 1 }))
+      } else {
+        setIsReleaseDisabled(false)
+        dispatch(setIsReleased({ isReleasedByScreen: 0 }))
+      }
+    } catch (error) {
+      console.error('Error fetching release status:', error)
+      setIsReleaseDisabled(false)
+    }
+  }, [keycloak, AOP_YEAR, dispatch])
+
+  const handleRelease = useCallback(() => {
+    setOpenReleaseDialogBox(true)
+  }, [])
+
+  const closeReleaseDialogBox = useCallback(() => {
+    setOpenReleaseDialogBox(false)
+  }, [])
+
+  const submitConfirmation = useCallback(async () => {
+    setOpenReleaseDialogBox(false)
+    setLoading(true)
+    try {
+      const payload = {
+        screenType: 'dta-net-throughput',
+        aopYear: AOP_YEAR
+      }
+      await ReleaseAPIService.releaseAOPReportByScreen(keycloak, payload)
+
+      if (setSnackbarOpen && setSnackbarData) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: 'Released Successfully!',
+          severity: 'success',
+        })
+      }
+      setIsReleaseDisabled(true)
+      dispatch(setIsReleased({ isReleasedByScreen: 1 }))
+    } catch (error) {
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Release Failed!',
+        severity: 'error',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }, [
+    keycloak,
+    AOP_YEAR,
+    setSnackbarOpen,
+    setSnackbarData,
+    dispatch
+  ])
 
   useEffect(() => {
     if (SITE_ID) {
@@ -337,6 +418,7 @@ const JwBudgetScreenDTA = () => {
       }))
       setRows(formattedData)
       setOriginalRows(formattedData)
+      await getIsReleasedStatus()
     } catch (error) {
       console.error('Error fetching DTA Net Throughput data:', error)
       setSnackbarOpen(true)
@@ -516,6 +598,8 @@ const JwBudgetScreenDTA = () => {
         keycloak,
         AOP_YEAR,
         file,
+        SITE_ID,
+        'DTA'
       )
 
       if (response?.code === 200) {
@@ -588,11 +672,13 @@ const JwBudgetScreenDTA = () => {
     })
 
     try {
-      const excelName = generateExcelNameWithoutExt(dataGridStore, 'DTA_Net_Throughput')
+      const excelName = `DTA_Net_Throughput_${AOP_YEAR}`
       await JswBudgetSourceAPIService.exportJswBudgetSource(
         keycloak,
         AOP_YEAR,
-        excelName
+        excelName,
+        SITE_ID,
+        'DTA'
       )
       setSnackbarData({
         message: 'Excel download completed successfully!',
@@ -625,6 +711,9 @@ const JwBudgetScreenDTA = () => {
     showDropdown: false,
     remarksEditable: true,
     makePagable: false,
+    showReleaseBtn: true,
+    isReleaseDisabled: isReleaseDisabled,
+    disableActionButtons: isReleaseDisabled,
   }
 
   return (
@@ -658,7 +747,19 @@ const JwBudgetScreenDTA = () => {
         customHeight={80}
         handleExcelUpload={handleExcelUpload}
         handleExport={handleExport}
+        openReleaseDialogBox={openReleaseDialogBox}
+        setOpenReleaseDialogBox={setOpenReleaseDialogBox}
+        handleRelease={handleRelease}
+        isReleaseDisabled={isReleaseDisabled}
       />
+
+      {openReleaseDialogBox && (
+        <ReleaseDialog
+          openReleaseDialogBox={openReleaseDialogBox}
+          closeReleaseDialogBox={closeReleaseDialogBox}
+          submitConfirmation={submitConfirmation}
+        />
+      )}
     </Box>
   )
 }
