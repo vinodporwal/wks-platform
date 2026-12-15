@@ -159,6 +159,8 @@ const ShutdownNorms = () => {
     lowerVertName === 'chemical' &&
     SITE_NAME_LOWERCASE === 'vmd' &&
     PLANT_NAME_LOWERCASE === 'benzene'
+  const IS_CRACKER =
+    lowerVertName === 'cracker'
   const IS_CRACKER_C2_HMD_DMD =
     lowerVertName === 'cracker' &&
     (SITE_NAME_LOWERCASE === 'c2' ||
@@ -718,6 +720,7 @@ const ShutdownNorms = () => {
         IS_ELASTOMER_JMD_HIIR ||
         IS_PVC_VMD ||
         IS_PVC_DMD ||
+        IS_CRACKER ||
         IS_PVC_HMD
       ) {
         // Use shutdownNormsExport for PE/PP/Elastomer
@@ -957,9 +960,7 @@ const ShutdownNorms = () => {
       dropdownLabel: 'Grade',
       allAction: true,
       downloadExcelBtnFromUI:
-        lowerVertName === 'cracker'
-          ? true
-          : !IS_PE_HMD ||
+        !IS_PE_HMD ||
             IS_PE_PP_VERTICAL ||
             IS_PET_VERTICAL ||
             IS_ELASTOMER_HMD_SBR ||
@@ -973,6 +974,7 @@ const ShutdownNorms = () => {
             IS_CHEMICAL ||
             IS_AROMATICS_HMD ||
             IS_AROMATICS_PMD ||
+            IS_CRACKER ||
             lowerVertName === 'meg'
             ? false
             : true,
@@ -993,6 +995,7 @@ const ShutdownNorms = () => {
         IS_ELASTOMER_JMD_IIR ||
         IS_AROMATICS_HMD ||
         IS_AROMATICS_PMD ||
+        IS_CRACKER ||
         lowerVertName === 'meg'
           ? true
           : false,
@@ -1016,6 +1019,7 @@ const ShutdownNorms = () => {
         IS_ELASTOMER_JMD_IIR ||
         IS_AROMATICS_HMD ||
         IS_AROMATICS_PMD ||
+        IS_CRACKER ||
         lowerVertName === 'meg'
           ? true
           : false,

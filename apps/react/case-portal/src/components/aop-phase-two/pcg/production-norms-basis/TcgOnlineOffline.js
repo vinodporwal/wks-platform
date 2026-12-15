@@ -81,7 +81,7 @@ const TcgOnlineOffline = () => {
 
   const gridTitle = useMemo(() => {
     let name = 'TGC Online/Offline'
-    if(['DTA','SEZ'].includes(SITE_NAME) && ['sru'].includes(PLANT_NAME)){
+    if(['dta','sez'].includes(SITE_NAME) && ['sru'].includes(PLANT_NAME)){
       name = 'AGR Inline/Bypass'
     }
     return name;

@@ -1,5 +1,6 @@
 import Config from 'consts/index'
 import { json } from 'services/request'
+import { ImportExportApiService } from '../common/importExportApiService'
 
 export const JswBudgetSourceAPIService = {
   getJswBudgetSourceData,
@@ -7,6 +8,8 @@ export const JswBudgetSourceAPIService = {
   getDropdownUnit,
   deleteJwBudgetData,
   deleteJswBudgetSourceData,
+  exportJswBudgetSource,
+  importJswBudgetSource
 }
 
 async function getJswBudgetSourceData(keycloak, SITE_ID, year, siteName) {
@@ -92,4 +95,47 @@ async function deleteJwBudgetData(keycloak, id, year) {
 
 async function deleteJswBudgetSourceData(keycloak, id, year) {
   return deleteJwBudgetData(keycloak, id, year)
+}
+
+/**
+ * Export to Excel
+ */
+async function exportJswBudgetSource(keycloak, year, excelName, SITE_ID, siteName) {
+  const url = `${Config.CaseEngineUrl}/task/profit-center-data-export?aopYear=${encodeURIComponent(year || '')}&siteId=${SITE_ID}&siteName=${encodeURIComponent(siteName)}`
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    const blob = await resp.blob()
+    const downloadUrl = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.setAttribute('download', `${excelName}.xlsx`)
+    document.body.appendChild(link)
+    link.click()
+    link.parentNode.removeChild(link)
+    window.URL.revokeObjectURL(downloadUrl)
+    return true
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Import Excel
+ */
+async function importJswBudgetSource(keycloak, year, file, SITE_ID, siteName) {
+  return ImportExportApiService.importExcel(
+      file,
+      keycloak,
+      'profit-center-data-import',
+      {aopYear: year, siteId: SITE_ID, siteName: siteName},
+    )
 }
