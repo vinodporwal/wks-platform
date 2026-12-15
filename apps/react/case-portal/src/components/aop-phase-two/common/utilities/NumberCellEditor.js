@@ -16,6 +16,7 @@ export const NumberCellEditor = ({
   onChange,
   wholeNumberOnly = false,
   maxValue = null,
+  autoSelect = false,
 }) => {
   // Handle nested fields (e.g., "april.shutdownHrs")
   const initialValue = getNestedValue(dataItem, field) ?? ''
@@ -58,8 +59,11 @@ export const NumberCellEditor = ({
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.focus()
+      if (autoSelect) {
+        inputRef.current.select()
+      }
     }
-  }, [])
+  }, [autoSelect])
 
   const handleBlur = () => {
     if (localValue !== initialValue) {

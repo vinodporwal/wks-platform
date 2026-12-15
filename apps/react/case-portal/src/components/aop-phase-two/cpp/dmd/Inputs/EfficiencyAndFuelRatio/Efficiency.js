@@ -113,6 +113,8 @@ const Efficiency = () => {
         type: 'number1',
         editable: true,
         minWidth: 120,
+        minValue: 0,
+        maxValue: 100,
       })),
     [headerMap],
   )
