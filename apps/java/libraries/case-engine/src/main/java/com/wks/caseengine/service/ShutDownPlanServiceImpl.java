@@ -21,6 +21,7 @@ import javax.sql.DataSource;
 import java.text.SimpleDateFormat;
 
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -2006,6 +2007,11 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                            dto.setErrDescription("End date/time cannot be before start date/time.");
 	                            alreadyFailed = true;
 	                        } else if (ldtStart != null && ldtStart.getMonth() != ldtEnd.getMonth()
+								 // Edge case: start is exactly 1st of month at 00:00:00.000 -> allow end at
+	                            // exactly the beginning of the next month (full-month duration).
+	                            && !(ldtStart.getDayOfMonth() == 1
+	                                    && ldtStart.toLocalTime().equals(LocalTime.MIDNIGHT)
+	                                    && ldtEnd.equals(ldtStart.plusMonths(1)))
 	                        		&& !(vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("Chemical"))) {
 	                            dto.setSaveStatus("Failed");
 	                            dto.setErrDescription("Start and end date/time must belong to the same month.");
@@ -2275,6 +2281,12 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                            dto.setErrDescription("End date/time cannot be before start date/time.");
 	                            alreadyFailed = true;
 	                        } else if (ldtStart != null && ldtStart.getMonth() != ldtEnd.getMonth()
+								// Edge case: start is exactly 1st of month at 00:00:00.000 -> allow end at
+	                            // exactly the beginning of the next month (full-month duration).
+	                            && !(ldtStart.getDayOfMonth() == 1
+	                                    && ldtStart.toLocalTime().equals(LocalTime.MIDNIGHT)
+	                                    && ldtEnd.equals(ldtStart.plusMonths(1)))
+										
 	                        		&& !(vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("Chemical"))) {
 	                            dto.setSaveStatus("Failed");
 	                            dto.setErrDescription("Start and end date/time must belong to the same month.");
@@ -2572,6 +2584,11 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                            dto.setErrDescription("End date/time cannot be before start date/time.");
 	                            alreadyFailed = true;
 	                        } else if (ldtStart != null && ldtStart.getMonth() != ldtEnd.getMonth()
+								  // Edge case: start is exactly 1st of month at 00:00:00.000 -> allow end at
+	                            // exactly the beginning of the next month (full-month duration).
+	                            && !(ldtStart.getDayOfMonth() == 1
+	                                    && ldtStart.toLocalTime().equals(LocalTime.MIDNIGHT)
+	                                    && ldtEnd.equals(ldtStart.plusMonths(1)))
 	                        		&& !(vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("Chemical"))) {
 	                            dto.setSaveStatus("Failed");
 	                            dto.setErrDescription("Start and end date/time must belong to the same month.");
