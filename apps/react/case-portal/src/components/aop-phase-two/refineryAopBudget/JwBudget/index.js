@@ -518,6 +518,8 @@ const JwBudgetScreen = () => {
         payloadData,
         keycloak,
         AOP_YEAR,
+        SITE_ID,
+        'SEZ',
       )
 
       setSnackbarOpen(true)
