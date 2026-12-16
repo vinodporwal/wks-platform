@@ -53,7 +53,7 @@ import {
   ProposedNormCellEditor,
   ProposedNormDisplayCell,
 } from '../utilities/ProposedNormCell'
-import Notification from 'components/Utilities/Notification'
+import Notification from 'components/aop-phase-two/common/utilities/Notification'
 
 import AddIcon from '@mui/icons-material/Add'
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd'
