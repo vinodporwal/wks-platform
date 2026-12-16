@@ -174,6 +174,7 @@ const TcgOnlineOffline = () => {
         productName: row.displayName || row.name,
         TypeDisplayName: row.normParameterType,
         UOM: row.uom,
+        remarks: row.remarks ?? '',
         inEdit: false,
       }))
 
