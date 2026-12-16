@@ -140,6 +140,12 @@ public class NormBasisPCGController {
         return ResponseEntity.ok(aopMessageVM);
     }
 
+    @GetMapping("/tgc-on-dropdown-parameter-wise")
+    public ResponseEntity<AOPMessageVM> getTCGTransactionDropDownParameterWiseData(@RequestParam String plantId, @RequestParam String aopYear) {
+        AOPMessageVM aopMessageVM = normBasisService.getTCGTransactionDropDownParameterWiseData(plantId, aopYear);
+        return ResponseEntity.ok(aopMessageVM);
+    }
+
     @PostMapping("/tgc-on-transaction")
     public ResponseEntity<AOPMessageVM> saveTCGTransactionData(@RequestBody List<TCGTransactionDTO> tcgTransactionDTOList, @RequestParam String plantId, @RequestParam String aopYear) {
         AOPMessageVM aopMessageVM = normBasisService.saveTCGTransactionData(tcgTransactionDTOList, plantId, aopYear);

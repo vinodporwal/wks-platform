@@ -646,6 +646,7 @@ const LabCostScreen = () => {
     showReleaseBtn: true,
     isReleaseDisabled: isReleaseDisabled,
     disableActionButtons: isReleaseDisabled,
+    disableImportButton: isReleaseDisabled,
   }
 
   return (

@@ -40,7 +40,8 @@ import { RecordTypeList } from 'views/management/recordType/recordTypeList'
 import { TaskList } from 'views/taskList/taskList'
 
 import ConfigurationTable from 'components/kendo-data-tables/KendoConfigurationTable'
-import { Navigate } from '../../node_modules/react-router-dom/dist/index'
+import { Navigate } from 'react-router-dom'
+import { ToastProvider } from 'components/Utilities/ToastContext'
 import PrivateRoute from './PrivateRoutes'
 import AopBudget from 'components/kendo-data-tables/AopBudget'
 
@@ -234,7 +235,15 @@ export const MainRoutes = (
 ) => {
   let routes = {
     path: '/',
-    element: <MainLayout keycloak={keycloak} authenticated={authenticated} />,
+    // element: <MainLayout keycloak={keycloak} authenticated={authenticated} />,
+    // ToastProvider wraps the whole app so every Notification/toast across all
+    // screens feeds one shared vertically-stacked toast container (top-right).
+    // It must stay at this root level — do not nest another ToastProvider below.
+    element: (
+      <ToastProvider>
+        <MainLayout keycloak={keycloak} authenticated={authenticated} />
+      </ToastProvider>
+    ),
     children: [
       {
         path: '/',
@@ -1598,6 +1607,14 @@ export const MainRoutes = (
       },
       {
         path: 'utilityPlant',
+        // NOTE: ToastProvider intentionally NOT added here — it is already
+        // applied globally at the root route above. Nesting another one would
+        // create a second, shadowed toast stack.
+        // element: (
+        //   <ToastProvider>
+        //     <Outlet />
+        //   </ToastProvider>
+        // ),
         children: [
           {
             path: 'norms',

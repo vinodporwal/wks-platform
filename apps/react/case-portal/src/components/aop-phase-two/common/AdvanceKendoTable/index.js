@@ -3966,7 +3966,7 @@ const AdvanceKendoTable = ({
                       />
                     }
                     disabled={
-                      isButtonDisabled || READ_ONLY || rows?.length === 0
+                      isButtonDisabled || READ_ONLY || rows?.length === 0 || permissions?.disableImportButton
                     }
                     className='btn-import'
                   >

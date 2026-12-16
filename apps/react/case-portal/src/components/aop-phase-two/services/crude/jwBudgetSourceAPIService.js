@@ -31,8 +31,8 @@ async function getJswBudgetSourceData(keycloak, SITE_ID, year, siteName) {
   }
 }
 
-async function saveJswBudgetSourceData(payload, keycloak, year) {
-  const url = `${Config.CaseEngineUrl}/task/profit-center-data?aopYear=${year}`
+async function saveJswBudgetSourceData(payload, keycloak, year, SITE_ID, siteName) {
+  const url = `${Config.CaseEngineUrl}/task/profit-center-data?siteId=${SITE_ID}&aopYear=${year}${siteName ? `&siteName=${encodeURIComponent(siteName)}` : ''}`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',

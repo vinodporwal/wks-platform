@@ -516,6 +516,8 @@ const JwBudgetScreenDTA = () => {
         payloadData,
         keycloak,
         AOP_YEAR,
+        SITE_ID,
+        'DTA',
       )
 
       setSnackbarOpen(true)
@@ -714,6 +716,7 @@ const JwBudgetScreenDTA = () => {
     showReleaseBtn: true,
     isReleaseDisabled: isReleaseDisabled,
     disableActionButtons: isReleaseDisabled,
+    disableImportButton: isReleaseDisabled,
   }
 
   return (

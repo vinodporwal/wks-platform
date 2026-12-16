@@ -61,7 +61,8 @@ public class SteadyStateServiceImpl implements SteadyStateService {
 		
 		boolean refineryUtilityDMD = vertical.getName().equalsIgnoreCase("RefineryUtility") && site.getName().equalsIgnoreCase("DMD");
 		boolean refineryUtilityVMD = vertical.getName().equalsIgnoreCase("RefineryUtility") && site.getName().equalsIgnoreCase("VMD");
-		boolean siteWiseSp = refineryUtilityDMD || refineryUtilityVMD;
+		boolean refineryUtilityHMD = vertical.getName().equalsIgnoreCase("RefineryUtility") && site.getName().equalsIgnoreCase("HMD");
+		boolean siteWiseSp = refineryUtilityDMD || refineryUtilityVMD || refineryUtilityHMD;
 
 		String storedProcedure = "";
 

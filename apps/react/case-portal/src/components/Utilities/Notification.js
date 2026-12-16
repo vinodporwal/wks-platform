@@ -1,8 +1,9 @@
-import React from 'react'
+import React, { useContext, useEffect, useId, useRef } from 'react'
 import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import { styled, keyframes } from '@mui/material/styles'
+import { ToastContext } from './ToastContext'
 
 // --- ANIMATIONS ---
 
@@ -28,7 +29,7 @@ const accentColors = {
 
 // --- STYLED COMPONENTS ---
 
-const StyledAlert = styled(Alert)(({ theme, severity }) => ({
+export const StyledAlert = styled(Alert)(({ theme, severity }) => ({
   backgroundColor: 'rgba(255, 255, 255, 0.96)',
   backdropFilter: 'blur(12px)',
   color: '#1e293b',
@@ -73,7 +74,7 @@ const StyledAlert = styled(Alert)(({ theme, severity }) => ({
 }))
 
 // The visual timer at the bottom
-const ProgressBar = styled(Box)(({ severity, duration }) => ({
+export const ProgressBar = styled(Box)(({ severity, duration }) => ({
   position: 'absolute',
   bottom: 0,
   left: 0,
@@ -91,6 +92,35 @@ const Notification = ({
   onClose,
   autoHide = true,
 }) => {
+  const toastCtx = useContext(ToastContext)
+  const id = useId()
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  // When rendered inside a ToastProvider, forward this notification into the
+  // shared vertical stack instead of rendering its own Snackbar.
+  useEffect(() => {
+    if (!toastCtx) return
+    if (open) {
+      toastCtx.upsert({
+        id,
+        message,
+        severity,
+        duration,
+        autoHide,
+        onClose: () => onCloseRef.current?.(),
+      })
+    } else {
+      toastCtx.remove(id)
+    }
+  }, [toastCtx, open, id, message, severity, duration, autoHide])
+
+  useEffect(() => {
+    return () => toastCtx?.remove(id)
+  }, [toastCtx, id])
+
+  if (toastCtx) return null
+
   return (
     <Snackbar
       open={open}
