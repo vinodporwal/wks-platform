@@ -34,6 +34,8 @@ public interface NormBasisPCGService {
 
     public AOPMessageVM getTCGTransactionDropDownData(String plantId, String aopYear);
 
+    public AOPMessageVM getTCGTransactionDropDownParameterWiseData(String plantId, String aopYear);
+
     public AOPMessageVM saveTargetActualDafThroughtFilter(List<TargetActualDafThroughtFilterDTO> targetActualDafThroughtFilterDTOList, String year);
 
     public AOPMessageVM saveTCGTransactionData(List<TCGTransactionDTO> tcgTransactionDTOList, String plantId, String aopYear);
