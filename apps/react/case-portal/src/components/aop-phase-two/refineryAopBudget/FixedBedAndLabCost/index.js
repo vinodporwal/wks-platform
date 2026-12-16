@@ -766,6 +766,7 @@ const FixedBedAndLabCostScreen = () => {
     showReleaseBtn: true,
     isReleaseDisabled: isReleaseDisabled,
     disableActionButtons: isReleaseDisabled,
+    disableImportButton: isReleaseDisabled,
   }
 
   return (
