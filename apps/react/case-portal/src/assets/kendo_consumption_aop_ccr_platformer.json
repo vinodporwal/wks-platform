@@ -24,7 +24,7 @@
   },
   {
     "field": "UOM",
-    "title": "UOM/KT",
+    "title": "UOM",
     "editable": false,
     "widthT": 80,
     "minWidth": 100
