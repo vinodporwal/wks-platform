@@ -150,6 +150,8 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 		Boolean elastomer = verticalName.equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("JMD") && plant.getName().equalsIgnoreCase("HIIR");
         boolean hasSuperType = hasSuperType(verticalName, plant.getName());
 		boolean pcgSezSng = verticalName.equalsIgnoreCase("PCG") && site.getName().equalsIgnoreCase("SEZ") && plant.getName().equalsIgnoreCase("SNG");
+		boolean pcgSezSru = verticalName.equalsIgnoreCase("PCG") && site.getName().equalsIgnoreCase("SEZ") && plant.getName().equalsIgnoreCase("SRU");
+		boolean pcgDtaSru = verticalName.equalsIgnoreCase("PCG") && site.getName().equalsIgnoreCase("DTA") && plant.getName().equalsIgnoreCase("SRU");
 		boolean pypet = verticalName.equalsIgnoreCase("PY-PET");
 		boolean refineryUtilityVmd = vertical.getName().equalsIgnoreCase("RefineryUtility") && site.getName().equalsIgnoreCase("VMD");
 
@@ -164,7 +166,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 				String procedureName = vertical.getName() + "_" + site.getName() + "_" + "GetNormalOperationNorms";
 				obj = findByYearAndPlantId(year, UUID.fromString(plantId), procedureName);
 			} 
-			else if (pcgSezSng) {
+			else if (pcgSezSng || pcgSezSru || pcgDtaSru) {
 				String procedureName = vertical.getName() + "_" + site.getName() + "_" + plant.getName() + "_" + "GetNormalOperationNorms";
 				String procedureNameForRefineryDB = "RIL.AOP.Refinery].[dbo].[" + procedureName;
 				obj = findByYearAndPlantIdForSNG(year, UUID.fromString(plantId), procedureNameForRefineryDB);
@@ -5109,18 +5111,6 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			boolean ptaPmdPia = vertical.getName().equalsIgnoreCase("PTA") && site.getName().equalsIgnoreCase("PMD") && plant.getName().equalsIgnoreCase("PIA");
 			boolean aromaticsSez = vertical.getName().equalsIgnoreCase("Aromatics") && site.getName().equalsIgnoreCase("SEZ");
 
-			boolean CcrPlatformer = false;
-			if(aromaticsSez){
-			String CcrPlatformerNormalised = plant.getName().toLowerCase(Locale.ROOT)
-			.replaceAll("[-_]+", " ")
-			.trim()
-			.replaceAll("\\s+", " "); 
-
-			CcrPlatformer = CcrPlatformerNormalised.equalsIgnoreCase("ccr platformer");
-		
-		}
-
-			
 
 			if(ptaPmdPia){ 
 				// seperate method to include sap code
@@ -5215,12 +5205,8 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			List<String> innerHeaders = new ArrayList<>();
 			innerHeaders.add("Type");
 			innerHeaders.add("Particulars");
-			if (CcrPlatformer) { 
-				innerHeaders.add("UOM/KT");
-			}
-			else {
 			innerHeaders.add("UOM"); 
-		     }
+
 			List<String> monthsList = getAcademicYearMonths(year);
 			innerHeaders.addAll(monthsList);
 			if (vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("Chemical") || vertical.getName().equalsIgnoreCase("PTA")) {

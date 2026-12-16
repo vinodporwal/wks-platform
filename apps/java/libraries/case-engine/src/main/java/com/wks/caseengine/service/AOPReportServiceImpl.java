@@ -1513,7 +1513,8 @@ public class AOPReportServiceImpl implements AOPReportService {
 				map.put("prevActualNorm", row[3]);
 				map.put("currBudgetBaseNorm", row[4]);
 				map.put("currBudgetPropNorm", row[5]);
-				map.put("remarks", row[6] != null ? row[6].toString() : "");
+				map.put("sysGenCurrBudgetPropNorm", row[6]);
+				map.put("remarks", row[7] != null ? row[7].toString() : "");
 				dataList.add(map);
 			}
 

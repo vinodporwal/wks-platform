@@ -76,7 +76,7 @@ const getNormalOpNormColDef = ({
       }
     }
     if (col.field === 'UOM' && isCcrPlatformer) {
-      updatedCol.title = 'UOM/KT'
+      updatedCol.title = 'UOM'
     }
     if (shouldLockColumn(col)) {
       updatedCol.locked = true

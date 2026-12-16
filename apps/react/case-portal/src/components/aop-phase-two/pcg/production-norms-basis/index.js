@@ -16,6 +16,7 @@ import ManualEntry from './ManualEntry'
 import TargetGasifierOperation from './TargetGasifierOperation'
 import GasifierOperation from './gasifierOperation'
 import TcgOnlineOffline from './TcgOnlineOffline'
+import UnitConfigurationPCG from './unitConfigurationPCG'
 import OtherMonthlyInputs from './OtherMonthlyInputs'
 
 const ProductionNormsBasisPCG = () => {
@@ -49,6 +50,9 @@ const ProductionNormsBasisPCG = () => {
 
   const site = siteObject?.name?.toLowerCase()?.trim()
   const plant = plantObject?.name?.toLowerCase()?.trim()
+  const vertical = verticalObject?.name?.toLowerCase()?.trim()
+  const isUnitConfigurationPCG =
+    vertical === 'pcg' && ['agr shifted', 'agr unshifted'].includes(plant)
 
   const isDisplayConstantToManualEntry = useMemo(() => {
     if (site === 'sez' && ['gasifier'].includes(plant)) return true
@@ -275,7 +279,11 @@ const ProductionNormsBasisPCG = () => {
       case 'TCG Configuration':
       case 'R Configuration':
       case 'Additional Constraints':
-        return <TcgOnlineOffline />
+        return isUnitConfigurationPCG ? (
+          <UnitConfigurationPCG />
+        ) : (
+          <TcgOnlineOffline />
+        )
       default:
         return null
     }
