@@ -8,7 +8,7 @@ import React, {
   useState,
 } from 'react'
 import { Box } from '@mui/material'
-import { StyledAlert, ProgressBar } from './Notification'
+import { StyledAlert, ProgressBar } from './toastStyles'
 
 export const ToastContext = createContext(null)
 
@@ -71,15 +71,38 @@ export const ToastProvider = ({ children }) => {
   const upsert = useCallback((toast) => {
     setToasts((prev) => {
       const index = prev.findIndex((t) => t.id === toast.id)
-      if (index === -1) return [...prev, toast]
+
+      if (index === -1) {
+        return [...prev, toast]
+      }
+
+      const existing = prev[index]
+
+      const isUnchanged =
+        existing.message === toast.message &&
+        existing.severity === toast.severity &&
+        existing.duration === toast.duration &&
+        existing.autoHide === toast.autoHide
+
+      if (isUnchanged) {
+        return prev
+      }
+
       const next = [...prev]
       next[index] = toast
+
       return next
     })
   }, [])
 
   const remove = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id))
+    setToasts((prev) => {
+      if (!prev.some((t) => t.id === id)) {
+        return prev
+      }
+
+      return prev.filter((t) => t.id !== id)
+    })
   }, [])
 
   const value = useMemo(
