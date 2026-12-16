@@ -5109,18 +5109,6 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			boolean ptaPmdPia = vertical.getName().equalsIgnoreCase("PTA") && site.getName().equalsIgnoreCase("PMD") && plant.getName().equalsIgnoreCase("PIA");
 			boolean aromaticsSez = vertical.getName().equalsIgnoreCase("Aromatics") && site.getName().equalsIgnoreCase("SEZ");
 
-			boolean CcrPlatformer = false;
-			if(aromaticsSez){
-			String CcrPlatformerNormalised = plant.getName().toLowerCase(Locale.ROOT)
-			.replaceAll("[-_]+", " ")
-			.trim()
-			.replaceAll("\\s+", " "); 
-
-			CcrPlatformer = CcrPlatformerNormalised.equalsIgnoreCase("ccr platformer");
-		
-		}
-
-			
 
 			if(ptaPmdPia){ 
 				// seperate method to include sap code
@@ -5215,12 +5203,8 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			List<String> innerHeaders = new ArrayList<>();
 			innerHeaders.add("Type");
 			innerHeaders.add("Particulars");
-			if (CcrPlatformer) { 
-				innerHeaders.add("UOM/KT");
-			}
-			else {
 			innerHeaders.add("UOM"); 
-		     }
+
 			List<String> monthsList = getAcademicYearMonths(year);
 			innerHeaders.addAll(monthsList);
 			if (vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("Chemical") || vertical.getName().equalsIgnoreCase("PTA")) {
