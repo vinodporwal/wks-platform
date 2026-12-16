@@ -581,7 +581,7 @@ const ShutDown = ({ permissions }) => {
               })
 
             const effectiveEnd =
-              lowerVertName === 'meg' &&
+              (lowerVertName === 'meg' || lowerVertName === 'pvc') &&
               end > start &&
               end.getDate() === 1 &&
               end.getHours() === 0 &&
