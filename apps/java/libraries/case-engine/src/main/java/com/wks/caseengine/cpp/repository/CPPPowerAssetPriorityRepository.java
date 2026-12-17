@@ -114,6 +114,11 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
             LEFT JOIN NormParameters npd2 WITH(NOLOCK) ON npd2.Id = sa.UtilityDistributed_FK_Id
             WHERE s.Plant_FK_Id IN :plantIds
               AND s.AOPYear = :aopYear
+              AND ISNULL(sa.AssetType, '') <> 'PRDS'
+              AND (
+                  ISNULL(sa.AssetType, '') NOT IN ('HRSG', 'AUXBOILER')
+                  OR UPPER(LTRIM(RTRIM(ISNULL(sa.SteamType, '')))) IN ('SHP', 'HP')
+              )
         )
         SELECT
             id, assetFkId, plantFkId,
@@ -235,6 +240,11 @@ public interface CPPPowerAssetPriorityRepository extends JpaRepository<CPPPowerA
             LEFT JOIN NormParameters npg2 WITH(NOLOCK) ON npg2.Id = sga.UtilityGeneration_FK_Id
             LEFT JOIN NormParameters npd2 WITH(NOLOCK) ON npd2.Id = sga.UtilityDistributed_FK_Id
             WHERE sga.CPPPLANT_FK_Id IN :plantIds
+            AND ISNULL(sga.AssetType, '') <> 'PRDS'
+            AND (
+                ISNULL(sga.AssetType, '') NOT IN ('HRSG', 'AUXBOILER')
+                OR UPPER(LTRIM(RTRIM(ISNULL(sga.SteamType, '')))) IN ('SHP', 'HP')
+            )
         )
         SELECT
             id, assetFkId, plantFkId,
