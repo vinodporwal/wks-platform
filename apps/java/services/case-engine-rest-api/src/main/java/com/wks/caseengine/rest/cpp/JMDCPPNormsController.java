@@ -31,13 +31,14 @@ public class JMDCPPNormsController {
             @RequestParam List<UUID> plantIds,
             @RequestParam String financialYear,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String siteName
     ) {
         try {
             log.info("=== GET JMD CPP Norms Request ===");
-            log.info("PlantIds: {}, FinancialYear: {}, StartDate: {}, EndDate: {}", plantIds, financialYear, startDate, endDate);
+            log.info("PlantIds: {}, FinancialYear: {}, StartDate: {}, EndDate: {}, SiteName: {}", plantIds, financialYear, startDate, endDate, siteName);
 
-            AOPMessageVM result = jmdCppNormsService.getCPPNormsForPlants(plantIds, financialYear, startDate, endDate);
+            AOPMessageVM result = jmdCppNormsService.getCPPNormsForPlants(plantIds, financialYear, startDate, endDate, siteName);
 
             log.info("=== GET JMD CPP Norms Response ===");
             log.info("Response Code: {}", result.getCode());
@@ -96,13 +97,14 @@ public class JMDCPPNormsController {
             @RequestParam List<UUID> plantIds,
             @RequestParam String financialYear,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String siteName) {
 
-        log.info("[GET /jmd/cpp-norms/export] Request received - plantIds: {}, financialYear: {}, startDate: {}, endDate: {}",
-                plantIds, financialYear, startDate, endDate);
+        log.info("[GET /jmd/cpp-norms/export] Request received - plantIds: {}, financialYear: {}, startDate: {}, endDate: {}, siteName: {}",
+                plantIds, financialYear, startDate, endDate, siteName);
 
         try {
-            byte[] excelData = jmdCppNormsService.exportCPPNorms(plantIds, financialYear, startDate, endDate);
+            byte[] excelData = jmdCppNormsService.exportCPPNorms(plantIds, financialYear, startDate, endDate, siteName);
 
             if (excelData == null) {
                 log.error("[GET /jmd/cpp-norms/export] Failed to generate Excel file");

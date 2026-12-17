@@ -16,12 +16,16 @@ async function getNormsData(
   financialYear,
   startDate,
   endDate,
+  siteName,
 ) {
   const plantIdArray = Array.isArray(plantIds) ? plantIds : [plantIds]
   const queryParams = plantIdArray.map((id) => id).join(',')
   let url = `${Config.CaseEngineUrl}/task/jmd/cpp-norms?plantIds=${queryParams}&financialYear=${financialYear}`
   if (startDate && endDate) {
     url += `&startDate=${startDate}&endDate=${endDate}`
+  }
+  if (siteName) {
+    url += `&siteName=${encodeURIComponent(siteName)}`
   }
   const headers = {
     Accept: 'application/json',
@@ -70,12 +74,16 @@ async function exportNormsData(
   financialYear,
   startDate,
   endDate,
+  siteName,
 ) {
   const plantIdArray = Array.isArray(plantIds) ? plantIds : [plantIds]
   const queryParams = plantIdArray.map((id) => id).join(',')
   let url = `${Config.CaseEngineUrl}/task/jmd/cpp-norms/export?plantIds=${queryParams}&financialYear=${financialYear}`
   if (startDate && endDate) {
     url += `&startDate=${startDate}&endDate=${endDate}`
+  }
+  if (siteName) {
+    url += `&siteName=${encodeURIComponent(siteName)}`
   }
   const headers = {
     Accept: 'application/octet-stream',
