@@ -70,6 +70,7 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 	@Autowired
 	private AOPConsumptionNormService aopConsumptionNormService;
 
+	//pp 
 	public AOPMessageVM getProposedAOP(UUID plantId, String aopYear, UUID gradeId) {
 
 		Plants plants = plantsRepository.findById(plantId).orElseThrow(() -> new RuntimeException("Plant not found"));
@@ -122,7 +123,7 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 
 	@Override
 	@Transactional
-	public AOPMessageVM saveProposedAOP(List<ProposedAOPDTO> dtoList) {
+	public List<ProposedAOPDTO> saveProposedAOP(List<ProposedAOPDTO> dtoList) {
 		try {
 
 			List<ProposedAOPDTO> failedList = new ArrayList<>();
@@ -139,6 +140,14 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 				}
 				if (year == null) {
 					year = dto.getAopYear();
+				}
+
+				// Remark validation: if Proposed value changed, Remark must also be updated
+				if (!isRemarkValidForGradeProposedChange(dto)) {
+					dto.setSaveStatus("Failed");
+					dto.setErrDescription("Please update Remark");
+					failedList.add(dto);
+					continue;
 				}
 
 				String updateSql = "UPDATE MCUNormsValueGrade_Proposed " +
@@ -168,11 +177,7 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 				}
 			}
 
-			AOPMessageVM vm = new AOPMessageVM();
-			vm.setCode(200);
-			vm.setMessage("Proposed AOP saved successfully");
-			vm.setData(failedList);
-			return vm;
+			return failedList;
 		} catch (Exception e) {
 			throw new RuntimeException("Failed to save proposed AOP", e);
 		}
@@ -664,7 +669,8 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 				}
 
 				try {
-					saveProposedAOP(Collections.singletonList(dto));
+					List<ProposedAOPDTO> failedToSaveRecords = saveProposedAOP(Collections.singletonList(dto));
+					failedRecords.addAll(failedToSaveRecords);
 				} catch (IllegalArgumentException e) {
 					dto.setSaveStatus("Failed");
 					dto.setErrDescription(e.getMessage() != null ? e.getMessage() : "Invalid argument");
@@ -695,6 +701,7 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 		}
 	}
 
+	// staple
 	public AOPMessageVM getProposedSteadyState(UUID plantId, String aopYear) {
 
 		Plants plants = plantsRepository.findById(plantId).orElseThrow(() -> new RuntimeException("Plant not found"));
@@ -842,6 +849,48 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 		}
 	}
 
+
+
+	private boolean isRemarkValidForGradeProposedChange(ProposedAOPDTO dto) {
+		String fetchSql = "SELECT TOP 1 April, Remarks FROM MCUNormsValueGrade_Proposed " +
+				"WHERE Material_FK_Id = ? AND Grade_FK_Id = ? AND FinancialYear = ?";
+
+		List<Map<String, Object>> rows = jdbcTemplate.queryForList(fetchSql,
+				dto.getNormParameterId(), dto.getGradeId(), dto.getAopYear());
+
+		if (rows.isEmpty()) {
+			return true; // No existing record – nothing to compare against
+		}
+
+		Map<String, Object> existing = rows.get(0);
+
+		Double existingProposed = existing.get("April") != null
+				? ((Number) existing.get("April")).doubleValue()
+				: null;
+		String existingRemarks = existing.get("Remarks") != null
+				? existing.get("Remarks").toString().trim()
+				: "";
+
+		Double incomingProposed = dto.getProposed();
+		String incomingRemarks = dto.getRemarks() != null ? dto.getRemarks().trim() : "";
+
+		// Determine whether the proposed value has changed
+		boolean proposedChanged;
+		if (existingProposed == null && incomingProposed == null) {
+			proposedChanged = false;
+		} else if (existingProposed == null || incomingProposed == null) {
+			proposedChanged = true;
+		} else {
+			proposedChanged = Double.compare(existingProposed, incomingProposed) != 0;
+		}
+
+		if (!proposedChanged) {
+			return true; // Value unchanged – remark update not required
+		}
+
+		// Proposed changed – remark must also have changed
+		return !existingRemarks.equals(incomingRemarks);
+	}
 
 	private boolean isRemarkValidForProposedChange(ProposedAOPDTO dto) {
 		String fetchSql = "SELECT TOP 1 April, Remarks FROM MCUNormsValue_Proposed " +
@@ -1308,6 +1357,473 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 			throw new RestInvalidArgumentException("Invalid argument", e);
 		} catch (Exception ex) {
 			throw new RuntimeException("Failed to import Proposed Steady State data", ex);
+		}
+	}
+
+	// ref: getProposedSteadyState  | new method for grade wise data
+	@Override
+	public AOPMessageVM getProposedSteadyStateGradeWise(UUID plantId, String aopYear, UUID gradeId) {
+
+		Plants plants = plantsRepository.findById(plantId).orElseThrow(() -> new RuntimeException("Plant not found"));
+		String verticalName = verticalRepository.findById(plants.getVerticalFKId())
+				.orElseThrow(() -> new RuntimeException("Vertical not found")).getName();
+		String siteName = siteRepository.findById(plants.getSiteFkId())
+				.orElseThrow(() -> new RuntimeException("Site not found")).getName();
+
+		String procedureName = verticalName + "_" + siteName + "_GetProposedAOP";
+		List<ProposedAOPDTO> proposedAOP = fetchGradeWiseProposedSteadyStateFromProcedure(plantId, aopYear, gradeId, procedureName);
+
+		Map<String, Object> map = new HashMap<>();
+
+		List<AopCalculation> aopCalculation = aopCalculationRepository
+				.findByPlantIdAndAopYearAndCalculationScreen(plantId, aopYear, "proposed-aop");
+		map.put("proposedAOP", proposedAOP);
+		map.put("aopCalculation", aopCalculation);
+		return AOPMessageVM.builder()
+				.code(200)
+				.message("Proposed AOPs fetched successfully")
+				.data(map)
+				.build();
+	}
+
+	public List<ProposedAOPDTO> fetchGradeWiseProposedSteadyStateFromProcedure(UUID plantId, String aopYear,
+			UUID gradeId, String procedureName) {
+
+		String sql = "EXEC " +  "[" + procedureName + "]" + " @plantId = ?, @aopYear = ?, @gradeId = ?";
+		return jdbcTemplate.query(sql, (rs, rowNum) -> {
+				Boolean isEditable = null;
+				Object isEditableObj = rs.getObject("IsEditable");
+				if (isEditableObj != null) {
+					if (isEditableObj instanceof Boolean) {
+						isEditable = (Boolean) isEditableObj;
+					} else if (isEditableObj instanceof Number) {
+						isEditable = ((Number) isEditableObj).intValue() == 1;
+					}
+				}
+
+				return ProposedAOPDTO.builder()
+						.id(rs.getString("Id") != null ? UUID.fromString(rs.getString("Id")) : null)
+						.normParameterId(
+								rs.getString("NormparameterId") != null ? UUID.fromString(rs.getString("NormparameterId"))
+										: null)
+						.normParameterTypeId(rs.getString("NormParameterTypeId") != null
+								? UUID.fromString(rs.getString("NormParameterTypeId"))
+								: null)
+						.normParameterTypeDisplayName(rs.getString("NormParameterTypeDisplayName"))
+						.productName(rs.getString("ProductName"))
+						.uom(rs.getString("UOM"))
+						.lastFY(rs.getDouble("LastFY"))
+						.actualLastFY(rs.getDouble("ActualLastFY"))
+						.sysGrn(rs.getDouble("SysGrn"))
+						.proposed(rs.getDouble("Proposed"))
+						.remarks(rs.getString("Remarks"))
+						.plantId(rs.getString("PlantId") != null ? UUID.fromString(rs.getString("PlantId")) : null)
+						.aopYear(rs.getString("AopYear"))
+						.sapCode(rs.getString("SapMaterialCode"))
+						.gradeId(rs.getString("GradeFkId") != null ? UUID.fromString(rs.getString("GradeFkId")) : null)
+						.isEditable(isEditable)
+						.build();
+				},
+				plantId.toString(), aopYear, gradeId.toString());
+	}
+
+	@Override
+	@Transactional
+	public List<ProposedAOPDTO> saveProposedSteadyStateGradeWise(String plantId, String aopYear, List<ProposedAOPDTO> dtoList) {
+
+			List<ProposedAOPDTO> failedList = new ArrayList<>();
+
+			for (ProposedAOPDTO dto : dtoList) {
+
+				UUID normParameterId = dto.getNormParameterId();
+				UUID gradeId = dto.getGradeId();
+
+				if(plantId == null || aopYear == null) {
+					throw new RuntimeException("PlantId and AopYear are required");
+				}
+
+				if (normParameterId == null || gradeId == null) {
+					throw new RuntimeException("NormParameterId and GradeId are required");
+				}
+			
+
+				// Remark validation: if Proposed value changed, Remark must also be updated
+				if (!isRemarkValidForGradeWiseProposedChange(dto, plantId, aopYear)) {
+					dto.setSaveStatus("Failed");
+					dto.setErrDescription(
+							"Please update Remark");
+					failedList.add(dto);
+					continue;
+				}
+
+				// update MCUNormsValue_Proposed
+				String update_NormsValue_Proposed = "UPDATE MCUNormsValueGrade_Proposed " + 
+				                "SET April = ?, Remarks = ? "
+					            + "WHERE Material_FK_Id = ? and Grade_Fk_Id = ? and FinancialYear = ? and Plant_FK_Id = ?";
+				jdbcTemplate.update(update_NormsValue_Proposed,
+						dto.getProposed(), dto.getRemarks(), dto.getNormParameterId(), dto.getGradeId(), aopYear, plantId);
+
+
+			}
+				List<ScreenMapping> screenMappingList = screenMappingRepository.findByDependentScreen("proposed-aop");
+				for (ScreenMapping screenMapping : screenMappingList) {
+					AopCalculation aopCalculation = new AopCalculation();
+					aopCalculation.setAopYear(aopYear);
+					aopCalculation.setIsChanged(true);
+					aopCalculation.setCalculationScreen(screenMapping.getCalculationScreen());
+					aopCalculation.setPlantId(UUID.fromString(plantId));
+					aopCalculation.setUpdatedScreen(screenMapping.getDependentScreen());
+					aopCalculationRepository.save(aopCalculation);
+				}
+			
+
+		 return failedList;
+	
+	}
+
+	private boolean isRemarkValidForGradeWiseProposedChange(ProposedAOPDTO dto, String plantId, String aopYear) {
+		String fetchSql = "SELECT  April, Remarks FROM MCUNormsValueGrade_Proposed " +
+				"WHERE Material_FK_Id = ? AND Grade_Fk_Id = ? AND FinancialYear = ? AND Plant_FK_Id = ?";
+
+		List<Map<String, Object>> rows = jdbcTemplate.queryForList(fetchSql,
+				dto.getNormParameterId(), dto.getGradeId(), aopYear, plantId);
+
+		if (rows.isEmpty()) {
+			return true; // No existing record – nothing to compare against
+		}
+		if(rows.size() > 1) {
+			throw new RuntimeException("Multiple records found for the same Material, Grade, and Financial Year");
+		}
+
+		Map<String, Object> existing = rows.get(0);
+
+		Double existingProposed = existing.get("April") != null
+				? ((Number) existing.get("April")).doubleValue()
+				: null;
+		String existingRemarks = existing.get("Remarks") != null
+				? existing.get("Remarks").toString().trim()
+				: "";
+
+		Double incomingProposed = dto.getProposed();
+		String incomingRemarks = dto.getRemarks() != null ? dto.getRemarks().trim() : "";
+
+		
+		boolean proposedChanged;
+		if (existingProposed == null && incomingProposed == null) {
+			proposedChanged = false;
+		} else if (existingProposed == null || incomingProposed == null) {
+			proposedChanged = true;
+		} else {
+			proposedChanged = Double.compare(existingProposed, incomingProposed) != 0;
+		}
+
+		if (!proposedChanged) {
+			return true; 
+		}
+
+		return !existingRemarks.equals(incomingRemarks);
+	}
+
+	// ─── Proposed Steady State Grade Wise Export ─────────────────────────────────
+
+	@Override
+	@SuppressWarnings("unchecked")
+	public byte[] createProposedSteadyStateGradeWiseExcel(UUID plantId, String aopYear, boolean isAfterSave,
+			List<ProposedAOPDTO> dtoList) {
+		try (Workbook workbook = new XSSFWorkbook();
+				ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+			if (isAfterSave) {
+				writeProposedSteadyStateGradeWiseSheet(workbook, "Errors",
+						dtoList != null ? dtoList : Collections.emptyList(), true, aopYear);
+			} else {
+				List<Map<String, Object>> gradeList = getExportGradeListNOFallBack(aopYear, plantId);
+				for (Map<String, Object> grade : gradeList) {
+					UUID gradeId = UUID.fromString(requiredGradeValue(grade, "gradeId").toString());
+					String displayName = requiredGradeValue(grade, "DisplayName").toString();
+
+					Map<String, Object> responseData = (Map<String, Object>) getProposedSteadyStateGradeWise(plantId,
+							aopYear, gradeId).getData();
+					List<ProposedAOPDTO> data = (List<ProposedAOPDTO>) responseData.get("proposedAOP");
+
+					writeProposedSteadyStateGradeWiseSheet(workbook, displayName,
+							data != null ? data : Collections.emptyList(), false, aopYear);
+				}
+				if (workbook.getNumberOfSheets() == 0) {
+					writeProposedSteadyStateGradeWiseSheet(workbook, "No Data", Collections.emptyList(), false,
+							aopYear);
+				}
+			}
+
+			workbook.write(outputStream);
+			byte[] workbookBytes = outputStream.toByteArray();
+			validateGeneratedWorkbook(workbookBytes);
+			return workbookBytes;
+		} catch (Exception e) {
+			throw new RuntimeException("Failed to create Proposed Steady State Grade Wise Excel workbook", e);
+		}
+	}
+
+	private void writeProposedSteadyStateGradeWiseSheet(Workbook workbook, String sheetName,
+			List<ProposedAOPDTO> dtoList, boolean isAfterSave, String aopYear) {
+
+		Sheet sheet = workbook.createSheet(createUniqueSheetName(workbook, sheetName));
+		int currentRow = 0;
+
+		// Columns 0-7: visible data | Columns 8-9: hidden ID columns
+		// (NormParameterId, GradeId)
+		// Columns 10-11: isAfterSave only (Status, Error Description)
+		List<String> headerNames = new ArrayList<>(Arrays.asList(
+				"SAP MAT Code", "Particulars", "UOM / MT",
+				getBudgetColumnName(aopYear), getActualColumnName(aopYear),
+				getColumnNameWithYear(aopYear, "Sys Gen AOP"), getColumnNameWithYear(aopYear, "Proposed AOP"),
+				"Remarks",
+				"NormParameterId", "GradeId"));
+		if (isAfterSave) {
+			headerNames.add("Status");
+			headerNames.add("Error Description");
+		}
+
+		CellStyle headerStyle = Utility.createBoldBorderedStyle(workbook);
+		CellStyle lockedStyle = Utility.createBorderedLockedStyle(workbook);
+		CellStyle unlockedStyle = Utility.createBorderedUnlockedStyle(workbook);
+		CellStyle wrapUnlocked = Utility.createBorderedWrapUnlockedStyle(workbook);
+		CellStyle borderedStyle = Utility.createBorderedStyle(workbook);
+
+		Row headerRow = sheet.createRow(currentRow++);
+		for (int col = 0; col < headerNames.size(); col++) {
+			Cell cell = headerRow.createCell(col);
+			cell.setCellValue(headerNames.get(col));
+			cell.setCellStyle(headerStyle);
+		}
+
+		for (ProposedAOPDTO dto : dtoList) {
+			Row row = sheet.createRow(currentRow++);
+
+			Cell c0 = row.createCell(0);
+			c0.setCellValue(Utility.sanitizeCellString(dto.getSapCode()));
+			c0.setCellStyle(lockedStyle);
+
+			Cell c1 = row.createCell(1);
+			c1.setCellValue(Utility.sanitizeCellString(dto.getProductName()));
+			c1.setCellStyle(lockedStyle);
+
+			Cell c2 = row.createCell(2);
+			c2.setCellValue(Utility.sanitizeCellString(dto.getUom()));
+			c2.setCellStyle(lockedStyle);
+
+			Cell c3 = row.createCell(3);
+			setExcelCompatibleNumericValue(c3, dto.getLastFY());
+			c3.setCellStyle(lockedStyle);
+
+			Cell c4 = row.createCell(4);
+			setExcelCompatibleNumericValue(c4, dto.getActualLastFY());
+			c4.setCellStyle(lockedStyle);
+
+			Cell c5 = row.createCell(5);
+			setExcelCompatibleNumericValue(c5, dto.getSysGrn());
+			c5.setCellStyle(lockedStyle);
+
+			Cell c6 = row.createCell(6);
+			setExcelCompatibleNumericValue(c6, dto.getProposed());
+			c6.setCellStyle(unlockedStyle);
+
+			Cell c7 = row.createCell(7);
+			c7.setCellValue(Utility.sanitizeCellString(dto.getRemarks()));
+			c7.setCellStyle(wrapUnlocked);
+
+			String[] hiddenValues = {
+					dto.getNormParameterId() != null ? dto.getNormParameterId().toString() : "",
+					dto.getGradeId() != null ? dto.getGradeId().toString() : "" };
+			for (int i = 0; i < hiddenValues.length; i++) {
+				Cell hidden = row.createCell(8 + i);
+				hidden.setCellValue(hiddenValues[i]);
+				hidden.setCellStyle(lockedStyle);
+			}
+
+			if (isAfterSave) {
+				Cell statusCell = row.createCell(10);
+				statusCell.setCellValue(Utility.sanitizeCellString(dto.getSaveStatus()));
+				statusCell.setCellStyle(borderedStyle);
+
+				Cell errCell = row.createCell(11);
+				errCell.setCellValue(Utility.sanitizeCellString(dto.getErrDescription()));
+				errCell.setCellStyle(borderedStyle);
+			}
+
+			row.setHeight((short) -1);
+		}
+
+		int totalCols = isAfterSave ? 12 : 10;
+		for (int col = 0; col < totalCols; col++) {
+			if (col == 7 || col == 11) {
+				sheet.setColumnWidth(col, 15000);
+			} else {
+				sheet.autoSizeColumn(col);
+				sheet.setColumnWidth(col, Math.min(sheet.getColumnWidth(col) + FILTER_ARROW_PADDING, 60 * 256));
+			}
+		}
+
+		for (int col = 8; col <= 9; col++) {
+			sheet.setColumnHidden(col, true);
+		}
+
+		sheet.setAutoFilter(new CellRangeAddress(0, Math.max(currentRow - 1, 0), 0, totalCols - 1));
+
+		XSSFSheet xssfSheet = (XSSFSheet) sheet;
+		xssfSheet.protectSheet("");
+		xssfSheet.lockFormatColumns(true);
+		xssfSheet.lockAutoFilter(false);
+		xssfSheet.lockSort(false);
+		xssfSheet.lockInsertRows(false);
+		xssfSheet.lockDeleteRows(false);
+		xssfSheet.lockSelectLockedCells(false);
+		xssfSheet.lockSelectUnlockedCells(false);
+	}
+
+	// ─── Proposed Steady State Grade Wise Import ─────────────────────────────────
+
+	private Double readNumericCell(Cell cell) {
+		if (cell == null || cell.getCellType() == CellType.BLANK) {
+			return null;
+		}
+		if (cell.getCellType() == CellType.NUMERIC) {
+			return cell.getNumericCellValue();
+		}
+		String val = cell.toString().trim();
+		return val.isEmpty() ? null : Double.parseDouble(val);
+	}
+
+	private UUID readUuidCell(Cell cell) {
+		if (cell == null) {
+			return null;
+		}
+		String val = cell.toString().trim();
+		return val.isEmpty() ? null : UUID.fromString(val);
+	}
+
+	public List<ProposedAOPDTO> readProposedSteadyStateGradeWiseExcel(InputStream inputStream) {
+		List<ProposedAOPDTO> resultList = new ArrayList<>();
+		try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+			for (int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
+				Sheet sheet = workbook.getSheetAt(sheetIndex);
+				Iterator<Row> rowIterator = sheet.iterator();
+
+				if (rowIterator.hasNext())
+					rowIterator.next(); // skip header row
+
+				while (rowIterator.hasNext()) {
+					Row row = rowIterator.next();
+
+					boolean isEmpty = true;
+					for (int c = 0; c < row.getLastCellNum(); c++) {
+						Cell cell = row.getCell(c);
+						if (cell != null && cell.getCellType() != CellType.BLANK
+								&& !cell.toString().trim().isEmpty()) {
+							isEmpty = false;
+							break;
+						}
+					}
+					if (isEmpty)
+						continue;
+
+					ProposedAOPDTO dto = new ProposedAOPDTO();
+					try {
+						// col 0: SAP MAT Code – display only
+						Cell particularsCell = row.getCell(1);
+						if (particularsCell != null) {
+							dto.setProductName(particularsCell.toString().trim());
+						}
+						Cell uomCell = row.getCell(2);
+						if (uomCell != null) {
+							dto.setUom(uomCell.toString().trim());
+						}
+						dto.setLastFY(readNumericCell(row.getCell(3)));
+						dto.setActualLastFY(readNumericCell(row.getCell(4)));
+						dto.setSysGrn(readNumericCell(row.getCell(5)));
+						dto.setProposed(readNumericCell(row.getCell(6)));
+
+						Cell remarksCell = row.getCell(7);
+						if (remarksCell != null) {
+							dto.setRemarks(remarksCell.toString().trim());
+						}
+
+						dto.setNormParameterId(readUuidCell(row.getCell(8)));
+						dto.setGradeId(readUuidCell(row.getCell(9)));
+					} catch (Exception e) {
+						dto.setSaveStatus("Failed");
+						dto.setErrDescription(e.getMessage() != null ? e.getMessage() : "Failed to read row");
+					}
+					resultList.add(dto);
+				}
+			}
+		} catch (Exception e) {
+			throw new RuntimeException("Failed to read Proposed Steady State Grade Wise Excel", e);
+		}
+		return resultList;
+	}
+
+	@Override
+	@Transactional
+	public AOPMessageVM importProposedSteadyStateGradeWise(MultipartFile file, UUID plantId, String aopYear) {
+		if (file.isEmpty() || !file.getOriginalFilename().endsWith(".xlsx")) {
+			throw new IllegalArgumentException("Invalid or empty Excel file.");
+		}
+		if (plantId == null || aopYear == null || aopYear.trim().isEmpty()) {
+			throw new IllegalArgumentException("PlantId and AopYear are required");
+		}
+		try {
+			List<ProposedAOPDTO> data = readProposedSteadyStateGradeWiseExcel(file.getInputStream());
+			List<ProposedAOPDTO> failedRecords = new ArrayList<>();
+			List<ProposedAOPDTO> validRecords = new ArrayList<>();
+
+			for (ProposedAOPDTO dto : data) {
+				if ("Failed".equals(dto.getSaveStatus())) {
+					failedRecords.add(dto);
+					continue;
+				}
+				if (dto.getNormParameterId() == null || dto.getGradeId() == null) {
+					dto.setSaveStatus("Failed");
+					dto.setErrDescription("NormParameterId and GradeId are required");
+					failedRecords.add(dto);
+					continue;
+				}
+				dto.setPlantId(plantId);
+				dto.setAopYear(aopYear);
+				validRecords.add(dto);
+			}
+
+			if (!validRecords.isEmpty()) {
+				try {
+					failedRecords.addAll(saveProposedSteadyStateGradeWise(plantId.toString(), aopYear, validRecords));
+				} catch (IllegalArgumentException e) {
+					for (ProposedAOPDTO dto : validRecords) {
+						dto.setSaveStatus("Failed");
+						dto.setErrDescription(e.getMessage() != null ? e.getMessage() : "Invalid argument");
+						failedRecords.add(dto);
+					}
+				} catch (Exception e) {
+					throw new RestInvalidArgumentException("Failed to import Proposed Steady State Grade Wise data", e);
+				}
+			}
+
+			AOPMessageVM aopMessageVM = new AOPMessageVM();
+			if (!failedRecords.isEmpty()) {
+				byte[] fileByteArray = createProposedSteadyStateGradeWiseExcel(plantId, aopYear, true, failedRecords);
+				aopMessageVM.setData(Base64.getEncoder().encodeToString(fileByteArray));
+				aopMessageVM.setCode(400);
+				aopMessageVM.setMessage("Partial data has been saved");
+			} else {
+				aopMessageVM.setCode(200);
+				aopMessageVM.setMessage("All data has been saved");
+			}
+			return aopMessageVM;
+
+		} catch (IllegalArgumentException e) {
+			throw new RestInvalidArgumentException("Invalid argument", e);
+		} catch (RestInvalidArgumentException e) {
+			throw e;
+		} catch (Exception ex) {
+			throw new RuntimeException("Failed to import Proposed Steady State Grade Wise data", ex);
 		}
 	}
 

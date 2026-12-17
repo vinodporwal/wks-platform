@@ -290,6 +290,15 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
             // String assetType = "GT";
             List<CppSteamGenerationAsset> entities = cppSteamGenerationAssetRepository.findByPlantIdsAndAssetType(plantIds, assetType);
 
+            // HRSG/AUXBOILER dropdown shows only SHP and HP steam assets
+            if ("HRSG".equalsIgnoreCase(assetType) || "AUXBOILER".equalsIgnoreCase(assetType)) {
+                entities = entities.stream()
+                        .filter(a -> a.getSteamType() != null
+                                && ("SHP".equalsIgnoreCase(a.getSteamType().trim())
+                                    || "HP".equalsIgnoreCase(a.getSteamType().trim())))
+                        .collect(Collectors.toList());
+            }
+
             List<CppSteamGenerationAssetDto> result = entities.stream()
                     .map(this::convertToCppSteamGenerationAssetDto)
                     .collect(Collectors.toList());

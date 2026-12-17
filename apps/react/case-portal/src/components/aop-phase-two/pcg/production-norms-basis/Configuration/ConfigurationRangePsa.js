@@ -47,6 +47,7 @@ const ALL_EDITABLE_FIELDS = ['targetValue', 'range', 'selection', 'remarks']
 const TOGGLES = [
   { toggleName: 'TGC2 Online/Offline', prefix: 'tgc2', options: ['Online', 'Offline'], defaultValue: 'Offline' },
   { toggleName: 'TGC1 Online/Offline', prefix: 'tgc1', options: ['Online', 'Offline'], defaultValue: 'Online' },
+  { toggleName: 'CO2 Injection Mode On/Off', prefix: 'co2injectionmode', options: ['On', 'Off'], defaultValue: 'On' },
   { toggleName: 'CO2 Ingestion Mode On/Off', prefix: 'co2ingestionmode', options: ['On', 'Off'], defaultValue: 'On' },
 ]
 
