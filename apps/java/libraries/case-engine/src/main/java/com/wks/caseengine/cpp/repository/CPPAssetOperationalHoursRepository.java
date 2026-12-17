@@ -163,6 +163,11 @@ public interface CPPAssetOperationalHoursRepository extends JpaRepository<CPPAss
 
         WHERE sh.Plant_FK_Id IN :plantIds
         AND sh.AOPYear = :financialYear
+        AND ISNULL(sga.AssetType, '') <> 'PRDS'
+        AND (
+            ISNULL(sga.AssetType, '') NOT IN ('HRSG', 'AUXBOILER')
+            OR UPPER(LTRIM(RTRIM(ISNULL(sga.SteamType, '')))) IN ('SHP', 'HP')
+        )
     )
 
     SELECT
@@ -324,6 +329,11 @@ public interface CPPAssetOperationalHoursRepository extends JpaRepository<CPPAss
             LEFT JOIN NormParameters npg2 WITH(NOLOCK) ON npg2.Id = sga.UtilityGeneration_FK_Id
             LEFT JOIN NormParameters npd2 WITH(NOLOCK) ON npd2.Id = sga.UtilityDistributed_FK_Id
             WHERE sga.CPPPLANT_FK_Id IN :plantIds
+            AND ISNULL(sga.AssetType, '') <> 'PRDS'
+            AND (
+                ISNULL(sga.AssetType, '') NOT IN ('HRSG', 'AUXBOILER')
+                OR UPPER(LTRIM(RTRIM(ISNULL(sga.SteamType, '')))) IN ('SHP', 'HP')
+            )
         )
         SELECT
             id, assetFkId, utilityDistributed, distributedSapCode,

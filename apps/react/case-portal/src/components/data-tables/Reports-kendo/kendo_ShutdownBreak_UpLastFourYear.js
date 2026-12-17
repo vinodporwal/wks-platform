@@ -44,6 +44,9 @@ const ShutdownSummaryReport = ({ permissions }) => {
 
   const vertName = verticalChange?.selectedVertical
   const lowerVertName = vertName?.toLowerCase()
+  const isPlannedSlowdownTitle = ['pe', 'pp', 'pvc', 'pet'].includes(
+    (verticalObject?.name || vertName)?.toLowerCase()?.trim(),
+  )
   const lowerSiteName = siteObject?.name.toLowerCase()
 
   const SCREEN_NAME = screenTitle?.title
@@ -193,7 +196,9 @@ const ShutdownSummaryReport = ({ permissions }) => {
     },
     {
       field: 'unplannedSlowdownHours',
-      title: 'Unplanned Slowdown Hours',
+      title: isPlannedSlowdownTitle
+        ? 'Planned Slowdown Hours'
+        : 'Unplanned Slowdown Hours',
       editable: true,
       type: 'number',
       widthT: 100,
