@@ -35,7 +35,18 @@ public class ProposedAOPController {
 
     @PostMapping(value="/save-proposed-aop")
     public AOPMessageVM saveProposedAOP(@RequestBody List<ProposedAOPDTO> dtoList) {
-        return proposedAOPService.saveProposedAOP(dtoList);
+        List<ProposedAOPDTO> failedList = proposedAOPService.saveProposedAOP(dtoList);
+        AOPMessageVM vm = new AOPMessageVM();
+
+        if (failedList.isEmpty()) {
+            vm.setCode(200);
+            vm.setMessage("Proposed AOP saved successfully");
+        } else {
+            vm.setCode(400);
+            vm.setMessage("Partial data saved");
+            vm.setData(failedList);
+        }
+        return vm;
     }
 
     @GetMapping(value="/calculate-proposed-aop")
@@ -112,6 +123,54 @@ public class ProposedAOPController {
     @PostMapping(value = "/proposed-steady-state-import", consumes = "multipart/form-data")
     public AOPMessageVM importProposedSteadyState(@RequestParam("file") MultipartFile file) {
         return proposedAOPService.importProposedSteadyState(file);
+    }
+
+    @GetMapping(value="/proposed-steady-state-grade-wise")
+    public AOPMessageVM getProposedSteadyStateGradeWise(@RequestParam String plantId, @RequestParam String year, @RequestParam String gradeId) {
+        return proposedAOPService.getProposedSteadyStateGradeWise(UUID.fromString(plantId), year, UUID.fromString(gradeId));
+    }
+
+    @PostMapping(value="/proposed-steady-state-grade-wise")
+    public AOPMessageVM saveProposedSteadyStateGradeWise(@RequestParam String plantId, @RequestParam String year, @RequestBody List<ProposedAOPDTO> dtoList) {
+        List<ProposedAOPDTO> failedList = proposedAOPService.saveProposedSteadyStateGradeWise(plantId, year, dtoList);
+        AOPMessageVM vm = new AOPMessageVM();
+
+        if (failedList.isEmpty()) {
+            vm.setCode(200);
+            vm.setMessage("Proposed steady state grade wise saved successfully");
+        } else {
+            vm.setCode(400);
+            vm.setMessage("Partial data saved");
+            vm.setData(failedList);
+        }
+        return vm;
+    }
+
+    @GetMapping(value = "/proposed-steady-state-grade-wise-export")
+    public ResponseEntity<byte[]> exportProposedSteadyStateGradeWise(
+            @RequestParam String plantId,
+            @RequestParam String year) {
+        try {
+            byte[] excelBytes = proposedAOPService.createProposedSteadyStateGradeWiseExcel(
+                    UUID.fromString(plantId), year, false, null);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDisposition(ContentDisposition.builder("attachment")
+                    .filename("proposed_steady_state_grade_wise.xlsx")
+                    .build());
+            headers.setContentLength(excelBytes.length);
+            return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PostMapping(value = "/proposed-steady-state-grade-wise-import", consumes = "multipart/form-data")
+    public AOPMessageVM importProposedSteadyStateGradeWise(@RequestParam("file") MultipartFile file,
+            @RequestParam String plantId,
+            @RequestParam String year) {
+        return proposedAOPService.importProposedSteadyStateGradeWise(file, UUID.fromString(plantId), year);
     }
 
 }
