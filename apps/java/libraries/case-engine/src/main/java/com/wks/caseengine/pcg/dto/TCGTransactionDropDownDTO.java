@@ -15,6 +15,7 @@ import lombok.Setter;
 @Builder
 public class TCGTransactionDropDownDTO {
     
+    private String parameter;
     private String name;
     private String displayName;
 }

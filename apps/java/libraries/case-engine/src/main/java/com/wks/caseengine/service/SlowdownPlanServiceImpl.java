@@ -2848,7 +2848,12 @@ public class SlowdownPlanServiceImpl implements SlowdownPlanService {
 	                        dto.setSaveStatus("Failed");
 	                        dto.setErrDescription("End date/time cannot be before start date/time.");
 	                        alreadyFailed = true;
-	                    } else if (ldtStart != null && ldtStart.getMonth() != ldtEnd.getMonth()) {
+	                    } else if (ldtStart != null && ldtStart.getMonth() != ldtEnd.getMonth()
+	                            // Edge case: start is exactly 1st of month at 00:00:00.000 -> allow end at
+	                            // exactly the beginning of the next month (full-month duration).
+	                            && !(ldtStart.getDayOfMonth() == 1
+	                                    && ldtStart.toLocalTime().equals(LocalTime.MIDNIGHT)
+	                                    && ldtEnd.equals(ldtStart.plusMonths(1)))) {
 	                        if (!(vertical.getName().equalsIgnoreCase("VCM") || vertical.getName().equalsIgnoreCase("Chemical"))) {
 	                            dto.setSaveStatus("Failed");
 	                            dto.setErrDescription("Start and end date/time must belong to the same month.");

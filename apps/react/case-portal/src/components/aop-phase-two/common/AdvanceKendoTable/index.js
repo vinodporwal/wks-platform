@@ -61,7 +61,7 @@ import { getColumnMenuDateFilter } from '../utilities/ColumnMenuDateFilter'
 import { getColumnMenuCheckboxFilter } from '../utilities/ColumnMenu1'
 import DateTimePickerEditor from '../utilities/DatePickeronSelectedYr'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
-import Notification from 'components/Utilities/Notification'
+import Notification from 'components/aop-phase-two/common/utilities/Notification'
 
 import AddIcon from '@mui/icons-material/Add'
 import RefreshIcon from '@mui/icons-material/Refresh'
@@ -3966,7 +3966,7 @@ const AdvanceKendoTable = ({
                       />
                     }
                     disabled={
-                      isButtonDisabled || READ_ONLY || rows?.length === 0
+                      isButtonDisabled || READ_ONLY || rows?.length === 0 || permissions?.disableImportButton
                     }
                     className='btn-import'
                   >

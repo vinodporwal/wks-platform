@@ -144,6 +144,17 @@ const GradeMixReport = () => {
             type: 'number',
             format: valueFormatter
           },
+          {
+            field: 'sysGenCurrBudgetPropNorm',
+            title: `Sys Gen Budget (${currShort} Norms with proposed Grade Mix)`,
+            widthT: 200,
+            minWidth: 160,
+            editable: false,
+            align: 'right',
+            headerAlign: 'right',
+            type: 'number',
+            format: valueFormatter
+          },
         ],
       },
       {

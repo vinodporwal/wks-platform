@@ -97,6 +97,12 @@ public class JMDCPPNormsServiceImpl implements JMDCPPNormsService {
                 allResults = fetchCPPNormsRows(plantIdsStr, financialYear, fromDate, toDate);
             }
 
+            // Exclude records with issuing UOM = MMBTU from both the UI grid and Excel export
+            allResults = allResults.stream()
+                    .filter(dto -> dto.getIssuingUom() == null
+                            || !"MMBTU".equalsIgnoreCase(dto.getIssuingUom().trim()))
+                    .collect(Collectors.toList());
+
             log.info("Total aggregated CPP norms records: {}", allResults.size());
 
             // Fetch AopCalculation dirty-flag records for each plant (calculationScreen = "input-norms")

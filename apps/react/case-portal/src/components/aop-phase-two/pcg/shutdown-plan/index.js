@@ -732,7 +732,7 @@ const ShutdownPlanPCG = () => {
   const { plantObject } = useSelector((state) => state.dataGridStore)
   const plantName = plantObject?.name?.trim()?.toUpperCase()
 
-  if (plantName === 'SNG') {
+  if (plantName === 'SNG' || plantName === 'AGR SHIFTED' || plantName === 'AGR UNSHIFTED') {
     return <ShutdownPlanSNG />
   }
 

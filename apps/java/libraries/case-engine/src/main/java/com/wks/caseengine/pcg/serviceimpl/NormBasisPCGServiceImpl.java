@@ -578,6 +578,32 @@ public AOPMessageVM saveTargetActualDafThroughtFilterData(Double attributeValue,
 	}
 
 	@Override
+	public AOPMessageVM getTCGTransactionDropDownParameterWiseData(String plantId, String aopYear) {
+
+		Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+		Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+
+		String procedureName = vertical.getName() + "_" + site.getName() + "_GetTCGDropdownParameterWise";
+		String refinerySPName = "[RIL.AOP.Refinery].[dbo].[" + procedureName + "]";
+		String sql = "EXEC " + refinerySPName + " @plantId = ?, @aopYear = ?";
+
+		List<TCGTransactionDropDownDTO> dtoList = jdbcTemplate.query(sql, (rs, rowNum) -> {
+			return TCGTransactionDropDownDTO.builder()
+					.parameter(rs.getString("Parameter"))
+					.name(rs.getString("Name"))
+					.displayName(rs.getString("DisplayName"))
+					.build();
+		}, plantId, aopYear);
+
+		AOPMessageVM aopMessageVM = new AOPMessageVM();
+		aopMessageVM.setCode(200);
+		aopMessageVM.setMessage("TCG Transaction Parameter-Wise Dropdown Data Fetched Successfully");
+		aopMessageVM.setData(dtoList);
+		return aopMessageVM;
+	}
+
+	@Override
 	public  AOPMessageVM saveTCGTransactionData(List<TCGTransactionDTO> tcgTransactionDTOList, String plantId, String aopYear) { 
 
 		if (plantId == null || plantId.isEmpty() || aopYear == null || aopYear.isEmpty()) {
