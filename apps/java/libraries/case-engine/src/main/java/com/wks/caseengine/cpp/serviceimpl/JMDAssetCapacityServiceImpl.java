@@ -6,8 +6,10 @@ import com.wks.caseengine.cpp.dto.CPPAssetCapacityResponseDto;
 import com.wks.caseengine.cpp.dto.CPPAssetOperationalHoursResponseDto;
 import com.wks.caseengine.cpp.entity.CPPPowerAssetCapacity;
 import com.wks.caseengine.cpp.entity.CPPSteamAssetCapacity;
+import com.wks.caseengine.cpp.entity.CppSteamGenerationAsset;
 import com.wks.caseengine.cpp.repository.CPPPowerAssetCapacityRepository;
 import com.wks.caseengine.cpp.repository.CPPSteamAssetCapacityRepository;
+import com.wks.caseengine.cpp.repository.CppSteamGenerationAssetRepository;
 import com.wks.caseengine.cpp.service.JMDAssetCapacityService;
 import com.wks.caseengine.cpp.service.JMDAssetsService;
 import com.wks.caseengine.message.vm.AOPMessageVM;
@@ -26,9 +28,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -46,6 +51,9 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
 
     @Autowired
     private CPPSteamAssetCapacityRepository steamRepository;
+
+    @Autowired
+    private CppSteamGenerationAssetRepository cppSteamGenerationAssetRepository;
 
     @Autowired
     @Qualifier("db1JdbcTemplate")
@@ -523,6 +531,9 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
             int powerUnchanged = 0, steamUnchanged = 0;
 
             List<Map<String, String>> missingIdRecords = new ArrayList<>();
+            // DTOs that were actually persisted — used to seed linked ManLoad sync
+            List<CPPAssetCapacityResponseDto> savedPowerDtos = new ArrayList<>();
+            List<CPPAssetCapacityResponseDto> savedSteamDtos = new ArrayList<>();
 
             if (payload.getPowerResponse() != null) {
                 logger.info("[POST Service] Processing {} power asset capacity records", payload.getPowerResponse().size());
@@ -553,6 +564,7 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
                     boolean saved = savePowerAssetCapacity(dto);
                     if (saved) {
                         powerSaved++;
+                        savedPowerDtos.add(dto);
                     } else {
                         powerSkipped++;
                         Map<String, String> missingRecord = new HashMap<>();
@@ -596,6 +608,7 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
                     boolean saved = saveSteamAssetCapacity(dto);
                     if (saved) {
                         steamSaved++;
+                        savedSteamDtos.add(dto);
                     } else {
                         steamSkipped++;
                         Map<String, String> missingRecord = new HashMap<>();
@@ -610,6 +623,20 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
                 logger.info("[POST Service] Steam assets - Saved: {}, Unchanged: {}, Skipped: {}", steamSaved, steamUnchanged, steamSkipped);
             }
 
+            // Sync linked ManLoad values (GT → HRSG via LinkedPowerAsset_FK_ID, then
+            // steam → steam via LinkedSteamAsset_FK_ID). Only the ManLoad columns are
+            // synced — Min/Max capacity stays independent per asset.
+            Set<String> syncedSteamKeys = new HashSet<>();
+            int cascadeSynced = syncLinkedManLoads(savedPowerDtos, aopYear, syncedSteamKeys);
+            if (cascadeSynced > 0) {
+                logger.info("[POST Service] Cascade-synced {} linked ManLoad records (GT→HRSG)", cascadeSynced);
+            }
+
+            int steamCascadeSynced = syncLinkedSteamManLoads(savedSteamDtos, aopYear, syncedSteamKeys);
+            if (steamCascadeSynced > 0) {
+                logger.info("[POST Service] Cascade-synced {} steam→steam ManLoad records", steamCascadeSynced);
+            }
+
             Map<String, Object> data = new HashMap<>();
             data.put("powerAssetsSaved", powerSaved);
             data.put("steamAssetsSaved", steamSaved);
@@ -620,6 +647,8 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
             data.put("powerAssetsSkipped", powerSkipped);
             data.put("steamAssetsSkipped", steamSkipped);
             data.put("totalSkipped", powerSkipped + steamSkipped);
+            data.put("manLoadCascadeSynced", cascadeSynced);
+            data.put("steamManLoadCascadeSynced", steamCascadeSynced);
 
             if (!missingIdRecords.isEmpty()) {
                 data.put("skippedRecords", missingIdRecords);
@@ -719,6 +748,38 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
             return false;
         }
         CPPSteamAssetCapacity entity = optionalEntity.get();
+
+        // Linked steam assets have their ManLoad controlled by the parent sync:
+        //  - LinkedPowerAsset_FK_ID → HRSG linked to a GT (GT→HRSG ManLoad sync)
+        //  - LinkedSteamAsset_FK_ID → steam asset linked to another steam asset
+        // Capacity fields (Min/Max/Fixed/UOM/Remarks) remain independently editable.
+        // Nulling the DTO ManLoad values makes the setters below keep the DB values.
+        // HMD exception mirrors operational hours: HRSG linked to a GT may override.
+        UUID steamAssetId = entity.getAssetFkId();
+        if (steamAssetId != null) {
+            try {
+                Optional<CppSteamGenerationAsset> linkedAsset = cppSteamGenerationAssetRepository.findById(steamAssetId);
+                if (linkedAsset.isPresent()) {
+                    CppSteamGenerationAsset steamAsset = linkedAsset.get();
+                    UUID plantId = dto.getPlantFkId() != null ? dto.getPlantFkId() : steamAsset.getCppPlantFkId();
+                    boolean hmdSite = isHmdSiteOrPlant(dto.getSiteFkId(), plantId);
+                    boolean manLoadLocked =
+                            (steamAsset.getLinkedPowerAssetFkId() != null && !hmdSite)
+                            || steamAsset.getLinkedSteamAssetFkId() != null;
+                    if (manLoadLocked) {
+                        logger.info("[POST Service - Steam Capacity] ManLoad locked for steam asset {} (linkedPower: {}, linkedSteam: {}, hmd: {}) — capacity fields still saved",
+                                steamAssetId, steamAsset.getLinkedPowerAssetFkId(), steamAsset.getLinkedSteamAssetFkId(), hmdSite);
+                        dto.setAprManLoad(null);  dto.setMayManLoad(null);  dto.setJunManLoad(null);
+                        dto.setJulManLoad(null);  dto.setAugManLoad(null);  dto.setSepManLoad(null);
+                        dto.setOctManLoad(null);  dto.setNovManLoad(null);  dto.setDecManLoad(null);
+                        dto.setJanManLoad(null);  dto.setFebManLoad(null);  dto.setMarManLoad(null);
+                    }
+                }
+            } catch (Exception ex) {
+                logger.warn("[POST Service - Steam Capacity] Could not check linked asset for steam asset {}: {}", steamAssetId, ex.getMessage());
+            }
+        }
+
         entity.setUpdatedDate(LocalDateTime.now());
 
         entity.setFixedMin(dto.getFixedMin());
@@ -766,6 +827,212 @@ public class JMDAssetCapacityServiceImpl implements JMDAssetCapacityService {
         steamRepository.save(entity);
         logger.debug("[POST Service - Steam] Successfully updated entity with ID: {}", entity.getId());
         return true;
+    }
+
+    /**
+     * Sync ManLoad from modified GT (Power) assets to linked HRSG (Steam) assets —
+     * one-way, via CPPSteamGenerationAsset.LinkedPowerAsset_FK_ID.
+     * Only the 12 monthly ManLoad columns are copied; Min/Max capacity is NOT synced.
+     * Editing an HRSG's ManLoad directly does NOT cascade back to the GT.
+     */
+    private int syncLinkedManLoads(List<CPPAssetCapacityResponseDto> savedPowerDtos, String aopYear,
+                                   Set<String> syncedSteamKeys) {
+        int cascadeCount = 0;
+        Set<String> processedGroups = new HashSet<>();
+
+        // Index saved power records by plantId:assetFkId
+        Map<String, CPPAssetCapacityResponseDto> modifiedPowerByKey = new HashMap<>();
+        for (CPPAssetCapacityResponseDto dto : savedPowerDtos) {
+            if (dto.getAssetFkId() != null && dto.getPlantFkId() != null) {
+                modifiedPowerByKey.put(dto.getPlantFkId() + ":" + dto.getAssetFkId(), dto);
+            }
+        }
+        if (modifiedPowerByKey.isEmpty()) {
+            return 0;
+        }
+
+        Set<UUID> plantIds = modifiedPowerByKey.values().stream()
+                .map(CPPAssetCapacityResponseDto::getPlantFkId)
+                .collect(Collectors.toSet());
+
+        for (UUID plantId : plantIds) {
+            for (Map.Entry<String, CPPAssetCapacityResponseDto> entry : modifiedPowerByKey.entrySet()) {
+                CPPAssetCapacityResponseDto src = entry.getValue();
+                if (!plantId.equals(src.getPlantFkId())) continue;
+
+                String groupKey = entry.getKey();
+                if (processedGroups.contains(groupKey)) continue;
+                processedGroups.add(groupKey);
+
+                UUID gtAssetId = src.getAssetFkId();
+
+                // Find HRSGs linked to this GT via CPPSteamGenerationAsset.LinkedPowerAsset_FK_ID
+                List<UUID> linkedHrsgIds;
+                try {
+                    linkedHrsgIds = cppSteamGenerationAssetRepository
+                            .findByLinkedPowerAssetFkIdAndCppPlantFkId(gtAssetId, plantId)
+                            .stream()
+                            .map(CppSteamGenerationAsset::getAssetId)
+                            .collect(Collectors.toList());
+                } catch (Exception ex) {
+                    logger.warn("[ManLoad Sync] Could not query linked HRSGs for GT {} plant {}: {}", gtAssetId, plantId, ex.getMessage());
+                    continue;
+                }
+                if (linkedHrsgIds == null || linkedHrsgIds.isEmpty()) continue;
+
+                for (UUID hrsgId : linkedHrsgIds) {
+                    Optional<CPPSteamAssetCapacity> hrsgOpt =
+                            steamRepository.findByAssetFkIdAndPlantFkIdAndAopYear(hrsgId, plantId, aopYear);
+                    if (hrsgOpt.isPresent()) {
+                        CPPSteamAssetCapacity hrsg = hrsgOpt.get();
+                        hrsg.setAprManLoad(src.getAprManLoad());  hrsg.setMayManLoad(src.getMayManLoad());
+                        hrsg.setJunManLoad(src.getJunManLoad());  hrsg.setJulManLoad(src.getJulManLoad());
+                        hrsg.setAugManLoad(src.getAugManLoad());  hrsg.setSepManLoad(src.getSepManLoad());
+                        hrsg.setOctManLoad(src.getOctManLoad());  hrsg.setNovManLoad(src.getNovManLoad());
+                        hrsg.setDecManLoad(src.getDecManLoad());  hrsg.setJanManLoad(src.getJanManLoad());
+                        hrsg.setFebManLoad(src.getFebManLoad());  hrsg.setMarManLoad(src.getMarManLoad());
+                        hrsg.setUpdatedDate(LocalDateTime.now());
+                        steamRepository.save(hrsg);
+                        cascadeCount++;
+                        if (syncedSteamKeys != null) {
+                            syncedSteamKeys.add(plantId + ":" + hrsgId);
+                        }
+                        logger.info("[ManLoad Sync] Updated HRSG {} ManLoad to match GT {}", hrsgId, gtAssetId);
+                    } else {
+                        logger.warn("[ManLoad Sync] No capacity record found for HRSG {} plant {} year {}",
+                                hrsgId, plantId, aopYear);
+                    }
+                }
+            }
+        }
+        return cascadeCount;
+    }
+
+    /**
+     * Sync ManLoad from a parent steam asset to linked child steam assets — one-way,
+     * via CPPSteamGenerationAsset.LinkedSteamAsset_FK_ID. Only the 12 monthly ManLoad
+     * columns are copied; Min/Max capacity is NOT synced.
+     * Runs AFTER the GT→HRSG sync so children of a synced HRSG receive fresh values.
+     * Iteration is capped to guard against circular links; writes are idempotent.
+     */
+    private int syncLinkedSteamManLoads(List<CPPAssetCapacityResponseDto> savedSteamDtos, String aopYear,
+                                        Set<String> gtSyncedSteamKeys) {
+        int cascadeCount = 0;
+
+        // Seed the work queue with steam assets that were actually saved, plus
+        // any HRSG that was just cascade-synced from a GT.
+        Set<String> queue = new HashSet<>();
+        for (CPPAssetCapacityResponseDto dto : savedSteamDtos) {
+            if (dto.getAssetFkId() != null && dto.getPlantFkId() != null) {
+                queue.add(dto.getPlantFkId() + ":" + dto.getAssetFkId());
+            }
+        }
+        if (gtSyncedSteamKeys != null) {
+            queue.addAll(gtSyncedSteamKeys);
+        }
+        if (queue.isEmpty()) {
+            return 0;
+        }
+
+        final int MAX_ITERATIONS = 10;
+        for (int iteration = 0; iteration < MAX_ITERATIONS && !queue.isEmpty(); iteration++) {
+            Set<String> nextQueue = new HashSet<>();
+
+            for (String key : queue) {
+                String[] parts = key.split(":", 2);
+                if (parts.length != 2) continue;
+                UUID plantId;
+                UUID steamAssetId;
+                try {
+                    plantId = UUID.fromString(parts[0]);
+                    steamAssetId = UUID.fromString(parts[1]);
+                } catch (IllegalArgumentException ex) {
+                    logger.warn("[Steam ManLoad Sync] Malformed queue key {}", key);
+                    continue;
+                }
+
+                // Parent's effective ManLoad = its current DB row
+                Optional<CPPSteamAssetCapacity> parentOpt =
+                        steamRepository.findByAssetFkIdAndPlantFkIdAndAopYear(steamAssetId, plantId, aopYear);
+                if (parentOpt.isEmpty()) {
+                    logger.warn("[Steam ManLoad Sync] No capacity record for parent steam asset {} plant {} year {}",
+                            steamAssetId, plantId, aopYear);
+                    continue;
+                }
+                CPPSteamAssetCapacity parent = parentOpt.get();
+
+                List<UUID> childIds;
+                try {
+                    childIds = cppSteamGenerationAssetRepository
+                            .findByLinkedSteamAssetFkIdAndCppPlantFkId(steamAssetId, plantId)
+                            .stream()
+                            .map(CppSteamGenerationAsset::getAssetId)
+                            .collect(Collectors.toList());
+                } catch (Exception ex) {
+                    logger.warn("[Steam ManLoad Sync] Could not query linked steam assets for {} plant {}: {}",
+                            steamAssetId, plantId, ex.getMessage());
+                    continue;
+                }
+                if (childIds == null || childIds.isEmpty()) continue;
+
+                for (UUID childId : childIds) {
+                    Optional<CPPSteamAssetCapacity> childOpt =
+                            steamRepository.findByAssetFkIdAndPlantFkIdAndAopYear(childId, plantId, aopYear);
+                    if (childOpt.isPresent()) {
+                        CPPSteamAssetCapacity child = childOpt.get();
+                        child.setAprManLoad(parent.getAprManLoad());  child.setMayManLoad(parent.getMayManLoad());
+                        child.setJunManLoad(parent.getJunManLoad());  child.setJulManLoad(parent.getJulManLoad());
+                        child.setAugManLoad(parent.getAugManLoad());  child.setSepManLoad(parent.getSepManLoad());
+                        child.setOctManLoad(parent.getOctManLoad());  child.setNovManLoad(parent.getNovManLoad());
+                        child.setDecManLoad(parent.getDecManLoad());  child.setJanManLoad(parent.getJanManLoad());
+                        child.setFebManLoad(parent.getFebManLoad());  child.setMarManLoad(parent.getMarManLoad());
+                        child.setUpdatedDate(LocalDateTime.now());
+                        steamRepository.save(child);
+                        cascadeCount++;
+                        logger.info("[Steam ManLoad Sync] Updated steam asset {} ManLoad to match parent steam asset {}",
+                                childId, steamAssetId);
+                    } else {
+                        logger.warn("[Steam ManLoad Sync] No capacity record found for steam asset {} plant {} year {}",
+                                childId, plantId, aopYear);
+                    }
+                    nextQueue.add(plantId + ":" + childId);
+                }
+            }
+
+            queue = nextQueue;
+            if (iteration == MAX_ITERATIONS - 1 && !queue.isEmpty()) {
+                logger.warn("[Steam ManLoad Sync] Hit iteration cap ({}); possible circular LinkedSteamAsset_FK_ID chain", MAX_ITERATIONS);
+            }
+        }
+        return cascadeCount;
+    }
+
+    /**
+     * Resolves whether the asset's site is HMD — same semantics as
+     * JMDAssetsServiceImpl.isHmdSiteOrPlant, implemented here via JdbcTemplate
+     * since CPPSteamAssetCapacity rows carry no site/plant FK columns.
+     */
+    private boolean isHmdSiteOrPlant(UUID siteFkId, UUID plantFkId) {
+        if (siteFkId == null && plantFkId != null) {
+            try {
+                String siteId = db1JdbcTemplate.queryForObject(
+                        "SELECT Site_FK_Id FROM Plants WHERE Id = ?", String.class, plantFkId.toString());
+                siteFkId = siteId != null ? UUID.fromString(siteId) : null;
+            } catch (Exception e) {
+                logger.warn("[HMD Check] Could not resolve plant {}: {}", plantFkId, e.getMessage());
+            }
+        }
+        if (siteFkId == null) {
+            return false;
+        }
+        try {
+            String siteName = db1JdbcTemplate.queryForObject(
+                    "SELECT Name FROM Sites WHERE Id = ?", String.class, siteFkId.toString());
+            return "HMD".equalsIgnoreCase(siteName);
+        } catch (Exception e) {
+            logger.warn("[HMD Check] Could not resolve site {}: {}", siteFkId, e.getMessage());
+            return false;
+        }
     }
 
     @Override
