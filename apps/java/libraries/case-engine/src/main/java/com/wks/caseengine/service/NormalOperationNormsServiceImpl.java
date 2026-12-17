@@ -3178,6 +3178,16 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
                     sanitizedProcedureName = "[" + sanitizedProcedureName + "]";
                 }
 
+				// Check if the stored procedure exists
+                Object exists = entityManager
+                        .createNativeQuery("SELECT CASE WHEN OBJECT_ID(?1, 'P') IS NOT NULL THEN 1 ELSE 0 END")
+                        .setParameter(1, sanitizedProcedureName)
+                        .getSingleResult();
+                if (exists == null || ((Number) exists).intValue() != 1) {
+                    System.out.println("Stored procedure not found, skipping execution: " + sanitizedProcedureName);
+                    return null;
+                }
+
                 StoredProcedureQuery query = entityManager
                         .createStoredProcedureQuery(sanitizedProcedureName);
         
