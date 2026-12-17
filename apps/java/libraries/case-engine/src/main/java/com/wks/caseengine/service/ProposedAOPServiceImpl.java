@@ -122,7 +122,7 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 
 	@Override
 	@Transactional
-	public AOPMessageVM saveProposedAOP(List<ProposedAOPDTO> dtoList) {
+	public List<ProposedAOPDTO> saveProposedAOP(List<ProposedAOPDTO> dtoList) {
 		try {
 
 			List<ProposedAOPDTO> failedList = new ArrayList<>();
@@ -139,6 +139,14 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 				}
 				if (year == null) {
 					year = dto.getAopYear();
+				}
+
+				// Remark validation: if Proposed value changed, Remark must also be updated
+				if (!isRemarkValidForGradeProposedChange(dto)) {
+					dto.setSaveStatus("Failed");
+					dto.setErrDescription("Please update Remark");
+					failedList.add(dto);
+					continue;
 				}
 
 				String updateSql = "UPDATE MCUNormsValueGrade_Proposed " +
@@ -168,11 +176,7 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 				}
 			}
 
-			AOPMessageVM vm = new AOPMessageVM();
-			vm.setCode(200);
-			vm.setMessage("Proposed AOP saved successfully");
-			vm.setData(failedList);
-			return vm;
+			return failedList;
 		} catch (Exception e) {
 			throw new RuntimeException("Failed to save proposed AOP", e);
 		}
@@ -664,7 +668,8 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 				}
 
 				try {
-					saveProposedAOP(Collections.singletonList(dto));
+					List<ProposedAOPDTO> failedToSaveRecords = saveProposedAOP(Collections.singletonList(dto));
+					failedRecords.addAll(failedToSaveRecords);
 				} catch (IllegalArgumentException e) {
 					dto.setSaveStatus("Failed");
 					dto.setErrDescription(e.getMessage() != null ? e.getMessage() : "Invalid argument");
@@ -842,6 +847,48 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 		}
 	}
 
+
+
+	private boolean isRemarkValidForGradeProposedChange(ProposedAOPDTO dto) {
+		String fetchSql = "SELECT TOP 1 April, Remarks FROM MCUNormsValueGrade_Proposed " +
+				"WHERE Material_FK_Id = ? AND Grade_FK_Id = ? AND FinancialYear = ?";
+
+		List<Map<String, Object>> rows = jdbcTemplate.queryForList(fetchSql,
+				dto.getNormParameterId(), dto.getGradeId(), dto.getAopYear());
+
+		if (rows.isEmpty()) {
+			return true; // No existing record – nothing to compare against
+		}
+
+		Map<String, Object> existing = rows.get(0);
+
+		Double existingProposed = existing.get("April") != null
+				? ((Number) existing.get("April")).doubleValue()
+				: null;
+		String existingRemarks = existing.get("Remarks") != null
+				? existing.get("Remarks").toString().trim()
+				: "";
+
+		Double incomingProposed = dto.getProposed();
+		String incomingRemarks = dto.getRemarks() != null ? dto.getRemarks().trim() : "";
+
+		// Determine whether the proposed value has changed
+		boolean proposedChanged;
+		if (existingProposed == null && incomingProposed == null) {
+			proposedChanged = false;
+		} else if (existingProposed == null || incomingProposed == null) {
+			proposedChanged = true;
+		} else {
+			proposedChanged = Double.compare(existingProposed, incomingProposed) != 0;
+		}
+
+		if (!proposedChanged) {
+			return true; // Value unchanged – remark update not required
+		}
+
+		// Proposed changed – remark must also have changed
+		return !existingRemarks.equals(incomingRemarks);
+	}
 
 	private boolean isRemarkValidForProposedChange(ProposedAOPDTO dto) {
 		String fetchSql = "SELECT TOP 1 April, Remarks FROM MCUNormsValue_Proposed " +

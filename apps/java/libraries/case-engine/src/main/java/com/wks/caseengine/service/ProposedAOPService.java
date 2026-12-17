@@ -14,7 +14,7 @@ public interface ProposedAOPService {
 
     public AOPMessageVM calculateProposedAOP(UUID plantId, String aopYear);
 
-    public AOPMessageVM saveProposedAOP(List<ProposedAOPDTO> dtoList);
+    public List<ProposedAOPDTO> saveProposedAOP(List<ProposedAOPDTO> dtoList);
 
     public byte[] createProposedAOPExcel(UUID plantId, String aopYear, boolean isAfterSave, List<ProposedAOPDTO> dtoList);
 

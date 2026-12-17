@@ -35,7 +35,18 @@ public class ProposedAOPController {
 
     @PostMapping(value="/save-proposed-aop")
     public AOPMessageVM saveProposedAOP(@RequestBody List<ProposedAOPDTO> dtoList) {
-        return proposedAOPService.saveProposedAOP(dtoList);
+        List<ProposedAOPDTO> failedList = proposedAOPService.saveProposedAOP(dtoList);
+        AOPMessageVM vm = new AOPMessageVM();
+
+        if (failedList.isEmpty()) {
+            vm.setCode(200);
+            vm.setMessage("Proposed AOP saved successfully");
+        } else {
+            vm.setCode(400);
+            vm.setMessage("Partial data saved");
+            vm.setData(failedList);
+        }
+        return vm;
     }
 
     @GetMapping(value="/calculate-proposed-aop")
