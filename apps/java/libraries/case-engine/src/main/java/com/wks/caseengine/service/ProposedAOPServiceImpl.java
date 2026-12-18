@@ -1541,6 +1541,11 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 					UUID gradeId = UUID.fromString(requiredGradeValue(grade, "gradeId").toString());
 					String displayName = requiredGradeValue(grade, "DisplayName").toString();
 
+					// skip export for "All Grade"
+					if("All Grade".equalsIgnoreCase(displayName)) {
+						continue;
+					}
+
 					Map<String, Object> responseData = (Map<String, Object>) getProposedSteadyStateGradeWise(plantId,
 							aopYear, gradeId).getData();
 					List<ProposedAOPDTO> data = (List<ProposedAOPDTO>) responseData.get("proposedAOP");
