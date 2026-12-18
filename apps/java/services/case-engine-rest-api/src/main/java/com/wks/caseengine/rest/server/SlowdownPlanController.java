@@ -34,6 +34,8 @@ import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
 import com.wks.caseengine.rest.entity.Plant;
+import com.wks.caseengine.dto.SlowdownGradeWiseDTO;
+import com.wks.caseengine.service.SlowdownGradeWiseService;
 import com.wks.caseengine.service.ShutDownPlanService;
 import com.wks.caseengine.service.SlowdownPlanService;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,6 +46,9 @@ public class SlowdownPlanController {
 	
 	@Autowired
 	private SlowdownPlanService slowdownPlanService;
+	
+	@Autowired
+	private SlowdownGradeWiseService slowdownGradeWiseService;
 	
 	@Autowired
 	private ShutDownPlanService shutDownPlanService;
@@ -98,6 +103,54 @@ public class SlowdownPlanController {
 	    } catch (Exception e) {
 	        return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
 	    }
+	}
+
+	@GetMapping(value = "/slowdown-grade-wise")
+	public ResponseEntity<List<SlowdownGradeWiseDTO>> getSlowdownGradeWise(@RequestParam UUID plantId,
+			@RequestParam String maintenanceTypeName, @RequestParam String year) {
+		List<SlowdownGradeWiseDTO> list = null;
+		try {
+			list = slowdownGradeWiseService.getSlowdownGradeWise(plantId, maintenanceTypeName, year);
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		return ResponseEntity.ok(list);
+	}
+
+	@PostMapping(value = "/slowdown-grade-wise/{plantId}")
+	public ResponseEntity<List<SlowdownGradeWiseDTO>> saveSlowdownGradeWise(@PathVariable UUID plantId,
+			@RequestBody List<SlowdownGradeWiseDTO> dtoList) {
+		slowdownGradeWiseService.saveSlowdownGradeWise(plantId, dtoList);
+		return ResponseEntity.ok(dtoList);
+	}
+
+	@GetMapping(value = "/slowdown-grade-wise-export")
+	public ResponseEntity<byte[]> slowdownGradeWiseExport(@RequestParam String year, @RequestParam String plantId,
+			@RequestParam String maintenanceTypeName) {
+		try {
+			byte[] excelBytes = slowdownGradeWiseService.exportSlowdownGradeWise(year, plantId, maintenanceTypeName,
+					false, null);
+
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.parseMediaType(
+					"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+			headers.setContentDisposition(ContentDisposition.builder("attachment")
+					.filename("slowdown-grade-wise.xlsx")
+					.build());
+			headers.setContentLength(excelBytes.length);
+
+			return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+		} catch (Exception e) {
+			return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@PostMapping(value = "/slowdown-grade-wise-import", consumes = "multipart/form-data")
+	public AOPMessageVM importSlowdownGradeWise(@RequestParam("plantId") String plantId,
+			@RequestParam("year") String year, @RequestParam String maintenanceTypeName,
+			@RequestParam("file") MultipartFile file) {
+		return slowdownGradeWiseService.importSlowdownGradeWise(year, UUID.fromString(plantId), maintenanceTypeName,
+				file);
 	}
 
 	@GetMapping(value = "/slowdown-export-line")
