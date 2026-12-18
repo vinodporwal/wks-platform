@@ -46,7 +46,7 @@ const ProposedSteadyStateConsumption = () => {
   const IS_RELEASED = isReleased
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED)
   const { previousFYFormatted } = GetFinancialYear(AOP_YEAR)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
   const [snackbarData, setSnackbarData] = useState({
