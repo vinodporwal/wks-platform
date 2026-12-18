@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @Data
 @JsonInclude(JsonInclude.Include.ALWAYS)
-public class SlowdownGradeWiseDTO {
+public class ShutdownGradeWiseDTO {
 
 	private String id;
 	private String discription;
