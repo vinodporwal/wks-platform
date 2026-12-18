@@ -30,7 +30,7 @@ async function getProposedAOPNormsGrades(keycloak, PLANT_ID, AOP_YEAR) {
   }
 }
 async function getProposedAOPWithGrade(keycloak, plantId, aopYear, gradeId) {
-  const url = `${Config.CaseEngineUrl}/task/proposed-aop?year=${aopYear}&plantId=${plantId}&gradeId=${gradeId}`
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise?year=${aopYear}&plantId=${plantId}&gradeId=${gradeId}`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -45,7 +45,7 @@ async function getProposedAOPWithGrade(keycloak, plantId, aopYear, gradeId) {
   }
 }
 async function saveProposedAOPWithGrade(keycloak, payload) {
-  const url = `${Config.CaseEngineUrl}/task/save-proposed-aop`
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -70,7 +70,7 @@ async function exportProposedAOPWithGrade(
   year,
   EXCEL_EXPORT_TITLE,
 ) {
-  const url = `${Config.CaseEngineUrl}/task/proposed-aop-export?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(year)}`
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise-export?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(year)}`
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -100,7 +100,7 @@ async function exportProposedAOPWithGrade(
 }
 
 async function importProposedAOPWithGrade(file, keycloak) {
-  const url = `${Config.CaseEngineUrl}/task/proposed-aop-import`
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise-import`
   const formData = new FormData()
   formData.append('file', file)
 
