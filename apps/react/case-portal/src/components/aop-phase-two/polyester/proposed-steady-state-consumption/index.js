@@ -93,8 +93,8 @@ const ProposedSteadyStateConsumption = () => {
         response = await ProposedAopApiService.saveProposedAOPWithGrade(
           keycloak,
           payload,
-          plantID,
-          year
+          PLANT_ID,
+          AOP_YEAR
         )
       } else {
         response = await ProposedAopApiService.saveProposedAOP(
@@ -457,8 +457,8 @@ const ProposedSteadyStateConsumption = () => {
         response = await ProposedAopApiService.importProposedAOPWithGrade(
           rawFile,
           keycloak,
-          plantID,
-          year
+          PLANT_ID,
+          AOP_YEAR
         )
       } else {
         response = await ProposedAopApiService.importProposedAOP(
