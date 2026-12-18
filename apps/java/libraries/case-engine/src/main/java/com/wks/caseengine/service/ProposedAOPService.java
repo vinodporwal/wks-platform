@@ -27,4 +27,12 @@ public interface ProposedAOPService {
     public byte[] createProposedSteadyStateExcel(UUID plantId, String aopYear, boolean isAfterSave, List<ProposedAOPDTO> dtoList);
 
     public AOPMessageVM importProposedSteadyState(MultipartFile file);
+
+    public AOPMessageVM getProposedSteadyStateGradeWise(UUID plantId, String aopYear, UUID gradeId);
+
+    public List<ProposedAOPDTO> saveProposedSteadyStateGradeWise(String plantId, String aopYear, List<ProposedAOPDTO> dtoList);
+
+    public byte[] createProposedSteadyStateGradeWiseExcel(UUID plantId, String aopYear, boolean isAfterSave, List<ProposedAOPDTO> dtoList);
+
+    public AOPMessageVM importProposedSteadyStateGradeWise(MultipartFile file, UUID plantId, String aopYear);
 }
