@@ -92,7 +92,9 @@ const ProposedSteadyStateConsumption = () => {
       if (isBMD) {
         response = await ProposedAopApiService.saveProposedAOPWithGrade(
           keycloak,
-          payload
+          payload,
+          plantID,
+          year
         )
       } else {
         response = await ProposedAopApiService.saveProposedAOP(
@@ -455,6 +457,8 @@ const ProposedSteadyStateConsumption = () => {
         response = await ProposedAopApiService.importProposedAOPWithGrade(
           rawFile,
           keycloak,
+          plantID,
+          year
         )
       } else {
         response = await ProposedAopApiService.importProposedAOP(
