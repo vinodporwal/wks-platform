@@ -44,8 +44,8 @@ async function getProposedAOPWithGrade(keycloak, plantId, aopYear, gradeId) {
     return await Promise.reject(e)
   }
 }
-async function saveProposedAOPWithGrade(keycloak, payload) {
-  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise`
+async function saveProposedAOPWithGrade(keycloak, payload, plantId, year) {
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(year)}`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -99,8 +99,8 @@ async function exportProposedAOPWithGrade(
   }
 }
 
-async function importProposedAOPWithGrade(file, keycloak) {
-  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise-import`
+async function importProposedAOPWithGrade(file, keycloak, plantId, year) {
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise-import?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(year)}`
   const formData = new FormData()
   formData.append('file', file)
 
