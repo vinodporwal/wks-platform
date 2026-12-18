@@ -32,7 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.wks.caseengine.dto.SlowdownGradeWiseDTO;
+import com.wks.caseengine.dto.ShutdownGradeWiseDTO;
 import com.wks.caseengine.entity.AopCalculation;
 import com.wks.caseengine.entity.NormParameters;
 import com.wks.caseengine.entity.PlantMaintenance;
@@ -57,7 +57,7 @@ import com.wks.caseengine.utility.Utility;
  * [7 Status | 8 Error Description] after a failed import.
  */
 @Service
-public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
+public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 
 	private static final String SLOWDOWN = "Slowdown";
 	private static final String SUCCESS = "Success";
@@ -96,15 +96,15 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 	// ------------------------------------------------------------------ GET
 
 	@Override
-	public List<SlowdownGradeWiseDTO> getSlowdownGradeWise(UUID plantId, String maintenanceTypeName, String year) {
+	public List<ShutdownGradeWiseDTO> getShutdownGradeWise(UUID plantId, String maintenanceTypeName, String year) {
 		List<Object[]> rows = slowdownPlanRepository.findSlowdownPlanDetailsByPlantIdAndType(maintenanceTypeName,
 				plantId.toString(), year);
-		List<SlowdownGradeWiseDTO> result = new ArrayList<>();
+		List<ShutdownGradeWiseDTO> result = new ArrayList<>();
 		if (rows == null) {
 			return result;
 		}
 		for (Object[] r : rows) {
-			SlowdownGradeWiseDTO dto = new SlowdownGradeWiseDTO();
+			ShutdownGradeWiseDTO dto = new ShutdownGradeWiseDTO();
 			dto.setDiscription((String) r[0]);
 			dto.setMaintStartDateTime((Date) r[1]);
 			dto.setMaintEndDateTime((Date) r[2]);
@@ -132,13 +132,13 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 	// ----------------------------------------------------------------- POST
 
 	@Override
-	public List<SlowdownGradeWiseDTO> saveSlowdownGradeWise(UUID plantId, List<SlowdownGradeWiseDTO> dtoList) {
-		List<SlowdownGradeWiseDTO> failedList = new ArrayList<>();
+	public List<ShutdownGradeWiseDTO> saveShutdownGradeWise(UUID plantId, List<ShutdownGradeWiseDTO> dtoList) {
+		List<ShutdownGradeWiseDTO> failedList = new ArrayList<>();
 		String year = null;
 		try {
 			UUID plantMaintenanceId = resolvePlantMaintenanceId(plantId);
 
-			for (SlowdownGradeWiseDTO dto : dtoList) {
+			for (ShutdownGradeWiseDTO dto : dtoList) {
 				if (FAILED.equalsIgnoreCase(dto.getSaveStatus())) {
 					failedList.add(dto);
 					continue;
@@ -241,11 +241,11 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 	// --------------------------------------------------------------- EXPORT
 
 	@Override
-	public byte[] exportSlowdownGradeWise(String year, String plantId, String maintenanceTypeName, boolean isAfterSave,
-			List<SlowdownGradeWiseDTO> dtoList) {
+	public byte[] exportShutdownGradeWise(String year, String plantId, String maintenanceTypeName, boolean isAfterSave,
+			List<ShutdownGradeWiseDTO> dtoList) {
 		try {
 			if (!isAfterSave) {
-				dtoList = getSlowdownGradeWise(UUID.fromString(plantId), maintenanceTypeName, year);
+				dtoList = getShutdownGradeWise(UUID.fromString(plantId), maintenanceTypeName, year);
 			}
 
 			Workbook workbook = new XSSFWorkbook();
@@ -269,7 +269,7 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 			}
 
 			int rowNum = 1;
-			for (SlowdownGradeWiseDTO dto : dtoList) {
+			for (ShutdownGradeWiseDTO dto : dtoList) {
 				List<Object> values = new ArrayList<>();
 				values.add(dto.getDiscription());
 				values.add(resolveParticulars(dto));
@@ -323,15 +323,15 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 	// --------------------------------------------------------------- IMPORT
 
 	@Override
-	public AOPMessageVM importSlowdownGradeWise(String year, UUID plantId, String maintenanceTypeName,
+	public AOPMessageVM importShutdownGradeWise(String year, UUID plantId, String maintenanceTypeName,
 			MultipartFile file) {
 		AOPMessageVM vm = new AOPMessageVM();
 		try {
-			List<SlowdownGradeWiseDTO> data = readExcel(file.getInputStream(), plantId, year, maintenanceTypeName);
-			List<SlowdownGradeWiseDTO> failedList = saveSlowdownGradeWise(plantId, data);
+			List<ShutdownGradeWiseDTO> data = readExcel(file.getInputStream(), plantId, year, maintenanceTypeName);
+			List<ShutdownGradeWiseDTO> failedList = saveShutdownGradeWise(plantId, data);
 
 			if (failedList != null && !failedList.isEmpty()) {
-				byte[] bytes = exportSlowdownGradeWise(year, plantId.toString(), maintenanceTypeName, true, failedList);
+				byte[] bytes = exportShutdownGradeWise(year, plantId.toString(), maintenanceTypeName, true, failedList);
 				vm.setData(Base64.getEncoder().encodeToString(bytes));
 				vm.setCode(400);
 				vm.setMessage("Partial data has been saved");
@@ -346,9 +346,9 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 		return null;
 	}
 
-	private List<SlowdownGradeWiseDTO> readExcel(InputStream inputStream, UUID plantId, String year,
+	private List<ShutdownGradeWiseDTO> readExcel(InputStream inputStream, UUID plantId, String year,
 			String maintenanceTypeName) {
-		List<SlowdownGradeWiseDTO> dtoList = new ArrayList<>();
+		List<ShutdownGradeWiseDTO> dtoList = new ArrayList<>();
 		DataFormatter formatter = new DataFormatter();
 
 		try (Workbook workbook = new XSSFWorkbook(inputStream)) {
@@ -360,7 +360,7 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 				if (row == null) {
 					continue;
 				}
-				SlowdownGradeWiseDTO dto = new SlowdownGradeWiseDTO();
+				ShutdownGradeWiseDTO dto = new ShutdownGradeWiseDTO();
 				try {
 					dto.setAudityear(year);
 
@@ -370,7 +370,7 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 						continue; // blank row
 					}
 					if (desc == null) {
-						fail(dto, "Please enter slowdown description");
+						fail(dto, "Please enter shutdown description");
 					}
 
 					if (dto.getSaveStatus() == null) {
@@ -465,7 +465,7 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 		return id;
 	}
 
-	private String resolveParticulars(SlowdownGradeWiseDTO dto) {
+	private String resolveParticulars(ShutdownGradeWiseDTO dto) {
 		if (dto.getProduct() == null) {
 			return dto.getProductName();
 		}
@@ -477,7 +477,7 @@ public class SlowdownGradeWiseServiceImpl implements SlowdownGradeWiseService {
 		}
 	}
 
-	private void fail(SlowdownGradeWiseDTO dto, String message) {
+	private void fail(ShutdownGradeWiseDTO dto, String message) {
 		dto.setSaveStatus(FAILED);
 		dto.setErrDescription(message);
 	}
