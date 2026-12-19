@@ -1209,6 +1209,8 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 
 			for (ShutdownNormsValueDTO shutdownNormsValueDTO : shutdownNormsValueDTOList) {
 
+
+
 				year=shutdownNormsValueDTO.getFinancialYear();
 				plantId=UUID.fromString(shutdownNormsValueDTO.getPlantFkId());
 
@@ -1243,10 +1245,10 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				}
 
 				GradeShutdownNormsValue existingRecord = null;
-				if (materialId != null && recordGradeId != null) {
+				
 					existingRecord = gradeShutdownNormsValueRepository.findByMaterialGradePlantAndYear(materialId,
 							recordGradeId, plantId, shutdownNormsValueDTO.getFinancialYear());
-				}
+				
 
 				GradeShutdownNormsValue gradeShutdownNormsValue;
 
