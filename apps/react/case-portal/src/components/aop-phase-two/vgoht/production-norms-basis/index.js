@@ -169,15 +169,6 @@ const ProductionNormsBasis = () => {
           severity: 'error',
           autoHide: false,
         })
-      } else {
-        // Code 200 - show only success notification
-        setSnackbarOpen(true)
-        setSnackbarData({
-          message:
-            response?.message || 'Norm calculation completed successfully!',
-          severity: 'success',
-          autoHide: true,
-        })
       }
     } catch (error) {
       console.error('Error in norm calculation:', error)
