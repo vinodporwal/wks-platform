@@ -61,9 +61,9 @@ public class JMDCPPNormsServiceImpl implements JMDCPPNormsService {
     private CPPCarryForwardService carryForwardService;
 
     @Override
-    public AOPMessageVM getCPPNormsForPlants(List<UUID> plantIds, String financialYear, String fromDate, String toDate) {
+    public AOPMessageVM getCPPNormsForPlants(List<UUID> plantIds, String financialYear, String fromDate, String toDate, String siteName) {
         log.info("=== Starting getCPPNormsForPlants (JMD) ===");
-        log.info("PlantIds: {}, FinancialYear: {}, FromDate: {}, ToDate: {}", plantIds, financialYear, fromDate, toDate);
+        log.info("PlantIds: {}, FinancialYear: {}, FromDate: {}, ToDate: {}, SiteName: {}", plantIds, financialYear, fromDate, toDate, siteName);
 
         AOPMessageVM vm = new AOPMessageVM();
 
@@ -97,11 +97,16 @@ public class JMDCPPNormsServiceImpl implements JMDCPPNormsService {
                 allResults = fetchCPPNormsRows(plantIdsStr, financialYear, fromDate, toDate);
             }
 
-            // Exclude records with issuing UOM = MMBTU from both the UI grid and Excel export
-            allResults = allResults.stream()
-                    .filter(dto -> dto.getIssuingUom() == null
-                            || !"MMBTU".equalsIgnoreCase(dto.getIssuingUom().trim()))
-                    .collect(Collectors.toList());
+            // Exclude records with issuing UOM = MMBTU for JMD only, for both the UI grid and Excel export
+            boolean isJmdSite = siteName == null
+                    || siteName.trim().isEmpty()
+                    || "jmd".equalsIgnoreCase(siteName.trim());
+            if (isJmdSite) {
+                allResults = allResults.stream()
+                        .filter(dto -> dto.getIssuingUom() == null
+                                || !"MMBTU".equalsIgnoreCase(dto.getIssuingUom().trim()))
+                        .collect(Collectors.toList());
+            }
 
             log.info("Total aggregated CPP norms records: {}", allResults.size());
 
@@ -279,12 +284,12 @@ public class JMDCPPNormsServiceImpl implements JMDCPPNormsService {
   
 
     @Override
-    public byte[] exportCPPNorms(List<UUID> plantIds, String financialYear, String startDate, String endDate) throws IOException {
+    public byte[] exportCPPNorms(List<UUID> plantIds, String financialYear, String startDate, String endDate, String siteName) throws IOException {
         log.info("=== Starting exportCPPNorms (JMD) ===");
-        log.info("PlantIds: {}, FinancialYear: {}, StartDate: {}, EndDate: {}", plantIds, financialYear, startDate, endDate);
+        log.info("PlantIds: {}, FinancialYear: {}, StartDate: {}, EndDate: {}, SiteName: {}", plantIds, financialYear, startDate, endDate, siteName);
 
         try {
-            AOPMessageVM result = getCPPNormsForPlants(plantIds, financialYear, startDate, endDate);
+            AOPMessageVM result = getCPPNormsForPlants(plantIds, financialYear, startDate, endDate, siteName);
 
             List<CPPNormsResponseDTO> dtoList = new ArrayList<>();
             if (result.getData() instanceof Map) {

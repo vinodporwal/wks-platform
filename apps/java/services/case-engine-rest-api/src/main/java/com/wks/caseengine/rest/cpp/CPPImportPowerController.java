@@ -307,4 +307,86 @@ public class CPPImportPowerController {
         int httpStatus = response.getCode() > 0 ? response.getCode() : 500;
         return ResponseEntity.status(httpStatus).body(response);
     }
+
+    // ========================================
+    // V2 FLOW — USER-SELECTED UTILITY NORM
+    // ========================================
+    // V2 endpoints use request.getUtilityNormId() directly instead of the
+    // hardcoded findPowerDisNorm lookup (SAPMaterialCode=310027910, NormType=1).
+    // The user selects the utility norm from a dropdown filtered by
+    // NormType_FK_Id=1 + Plant_FK_Id=utilityPlant.
+
+    /**
+     * POST /task/jmd/imported-power-plans/source-v2
+     *
+     * V2: Add import power source with user-selected utility norm.
+     * Same as /source but uses utilityNormId instead of hardcoded Power_dis lookup.
+     *
+     * Request body (JSON):
+     * <pre>
+     * {
+     *   "cppPlant":          "UUID of the CPP parent plant",
+     *   "procurementPlant":  "UUID of the procurement (import) plant",
+     *   "utilityPlant":      "UUID of the utility plant",
+     *   "utilityNormId":     "UUID of the selected utility NormParameters row (NormType=1, Plant=utilityPlant)",
+     *   "name":              "POWER_XYZ - Power from XYZ",
+     *   "displayName":       "POWER_XYZ - Power from XYZ",
+     *   "sapCode":           "310027910 - Power_Dis",
+     *   "uom":               "MWH",
+     *   "aopYear":           "2026-27",
+     *   "utilityCostCenter": "UUID",
+     *   "materialCostCenter":"UUID"
+     * }
+     * </pre>
+     */
+    @PostMapping("/jmd/imported-power-plans/source-v2")
+    public ResponseEntity<AOPMessageVM> addImportPowerSourceV2(
+            @RequestBody AddImportPowerSourceRequestDTO request) {
+
+        logger.info("[POST /jmd/imported-power-plans/source-v2] Request received - cppPlant: {}, procurementPlant: {}, utilityPlant: {}, utilityNormId: {}",
+                request.getCppPlant(), request.getProcurementPlant(), request.getUtilityPlant(), request.getUtilityNormId());
+
+        AOPMessageVM response = cppImportPowerService.addImportPowerSourceV2(request);
+
+        logger.info("[POST /jmd/imported-power-plans/source-v2] Response - code: {}, message: {}",
+                response.getCode(), response.getMessage());
+
+        int httpStatus = response.getCode() > 0 ? response.getCode() : 500;
+        return ResponseEntity.status(httpStatus).body(response);
+    }
+
+    /**
+     * PUT /task/jmd/imported-power-plans/source-v2/{normParameterId}
+     *
+     * V2: Update import power source with user-selected utility norm.
+     * Same as /source/{normParameterId} but uses utilityNormId instead of
+     * hardcoded Power_dis lookup.
+     *
+     * Request body (JSON):
+     * <pre>
+     * {
+     *   "procurementPlant": "UUID — used as ownership guard",
+     *   "utilityPlant":     "UUID of the utility plant",
+     *   "utilityNormId":    "UUID of the selected utility NormParameters row",
+     *   "utilityCostCenter":"UUID",
+     *   "materialCostCenter":"UUID"
+     * }
+     * </pre>
+     */
+    @PutMapping("/jmd/imported-power-plans/source-v2/{normParameterId}")
+    public ResponseEntity<AOPMessageVM> updateImportPowerSourceV2(
+            @PathVariable UUID normParameterId,
+            @RequestBody UpdateImportPowerSourceRequestDTO request) {
+
+        logger.info("[PUT /jmd/imported-power-plans/source-v2/{}] procurementPlant: {}, utilityNormId: {}",
+                normParameterId, request.getProcurementPlant(), request.getUtilityNormId());
+
+        AOPMessageVM response = cppImportPowerService.updateImportPowerSourceV2(normParameterId, request);
+
+        logger.info("[PUT /jmd/imported-power-plans/source-v2/{}] Response - code: {}, message: {}",
+                normParameterId, response.getCode(), response.getMessage());
+
+        int httpStatus = response.getCode() > 0 ? response.getCode() : 500;
+        return ResponseEntity.status(httpStatus).body(response);
+    }
 }
