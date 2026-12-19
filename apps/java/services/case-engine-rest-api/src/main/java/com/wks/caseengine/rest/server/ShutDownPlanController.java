@@ -305,10 +305,10 @@ public class ShutDownPlanController {
 		return ResponseEntity.ok(list);
 	}
 
-	@PostMapping(value = "/shutdown-grade-wise/{plantId}")
+	@PostMapping(value = "/shutdown-grade-wise/{plantId}/{maintenanceTypeName}")
 	public ResponseEntity<List<ShutdownGradeWiseDTO>> saveShutdownGradeWise(@PathVariable UUID plantId,
-			@RequestBody List<ShutdownGradeWiseDTO> dtoList) {
-		shutdownGradeWiseService.saveShutdownGradeWise(plantId, dtoList);
+			@PathVariable String maintenanceTypeName, @RequestBody List<ShutdownGradeWiseDTO> dtoList) {
+		shutdownGradeWiseService.saveShutdownGradeWise(plantId, maintenanceTypeName, dtoList);
 		return ResponseEntity.ok(dtoList);
 	}
 

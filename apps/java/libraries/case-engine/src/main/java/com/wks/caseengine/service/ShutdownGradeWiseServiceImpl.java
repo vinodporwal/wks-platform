@@ -132,11 +132,11 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 	// ----------------------------------------------------------------- POST
 
 	@Override
-	public List<ShutdownGradeWiseDTO> saveShutdownGradeWise(UUID plantId, List<ShutdownGradeWiseDTO> dtoList) {
+	public List<ShutdownGradeWiseDTO> saveShutdownGradeWise(UUID plantId, String maintenanceTypeName, List<ShutdownGradeWiseDTO> dtoList) {
 		List<ShutdownGradeWiseDTO> failedList = new ArrayList<>();
 		String year = null;
 		try {
-			UUID plantMaintenanceId = resolvePlantMaintenanceId(plantId);
+			UUID plantMaintenanceId = resolvePlantMaintenanceId(plantId, maintenanceTypeName);
 
 			for (ShutdownGradeWiseDTO dto : dtoList) {
 				if (FAILED.equalsIgnoreCase(dto.getSaveStatus())) {
@@ -151,6 +151,11 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 				if (dto.getId() == null || dto.getId().isEmpty()) {
 					entity = new PlantMaintenanceTransaction();
 					entity.setId(UUID.randomUUID());
+					entity.setPlantId(plantId);
+					entity.setPlantMaintenanceFkId(plantMaintenanceId);
+					entity.setNormParametersFKId(dto.getProductId());
+					entity.setAuditYear(dto.getAudityear());
+					entity.setCreatedOn(new Date());
 				} else {
 					entity = slowdownPlanRepository.findById(UUID.fromString(dto.getId())).orElse(null);
 					if (entity == null) {
@@ -161,68 +166,17 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 					isUpdate = true;
 				}
 
-				// PE: dates are derived from the selected month
-				if (dto.getMonth() != null && !dto.getMonth().trim().isEmpty()) {
-					dto.setMaintStartDateTime(startOfMonth(dto.getMonth(), year));
-					dto.setMaintEndDateTime(endOfMonth(dto.getMonth(), year));
-				}
-
-				String originalDesc = entity.getDiscription();
-				String originalStart = formatDate(entity.getMaintStartDateTime());
-				String originalEnd = formatDate(entity.getMaintEndDateTime());
-				Double originalRate = entity.getRate();
-				String originalRemark = entity.getRemarks();
-				String originalLine = entity.getLineFKId() != null ? entity.getLineFKId().toString() : null;
-
 				entity.setDiscription(dto.getDiscription());
 				entity.setDurationInMins(hrsMinToMinutes(dto.getDurationInHrs()));
-				entity.setMaintStartDateTime(dto.getMaintStartDateTime());
-				entity.setMaintEndDateTime(dto.getMaintEndDateTime());
-				entity.setPlantMaintenanceFkId(plantMaintenanceId);
-				if (dto.getMaintStartDateTime() != null) {
-					entity.setMaintForMonth(monthNumberOf(dto.getMaintStartDateTime()));
-				}
-				if (dto.getRate() != null) {
-					entity.setRate(dto.getRate());
-				}
-				if (dto.getLineId() != null && !dto.getLineId().isEmpty()) {
-					entity.setLineFKId(UUID.fromString(dto.getLineId()));
-				}
+				entity.setMaintForMonth(monthNumberOf(startOfMonth(dto.getMonth(), year)));
 				entity.setRemarks(dto.getRemark());
 				entity.setVersion("V1");
 				entity.setUser(Utility.getUserName());
-				if (dto.getProductId() != null) {
-					entity.setNormParametersFKId(dto.getProductId());
-				}
-				entity.setAuditYear(dto.getAudityear());
-				if (dto.getCreatedOn() == null) {
-					entity.setCreatedOn(new Date());
-				} else {
-					entity.setCreatedOn(dto.getCreatedOn());
-					entity.setName(dto.getPlantMaintenanceTransactionName());
-				}
 
-				if (isUpdate) {
-					String newLine = entity.getLineFKId() != null ? entity.getLineFKId().toString() : null;
-					boolean fieldsChanged = !Objects.equals(originalDesc, entity.getDiscription())
-							|| !Objects.equals(originalStart, formatDate(entity.getMaintStartDateTime()))
-							|| !Objects.equals(originalEnd, formatDate(entity.getMaintEndDateTime()))
-							|| !Objects.equals(originalRate, entity.getRate())
-							|| !Objects.equals(originalLine, newLine);
-					if (fieldsChanged && Objects.equals(originalRemark, dto.getRemark())) {
-						fail(dto, "Remark must be updated when changing other fields in an existing record.");
-						failedList.add(dto);
-						continue;
-					}
-				}
-
-				if (dto.getDurationInHrs() != null) {
-					entity.setDurationInHrs(dto.getDurationInHrs());
-				}
 				slowdownPlanRepository.save(entity);
 			}
 
-			List<ScreenMapping> mappings = screenMappingRepository.findByDependentScreen("slowdown-plan");
+			List<ScreenMapping> mappings = screenMappingRepository.findByDependentScreen("shutdown-plan");
 			for (ScreenMapping mapping : mappings) {
 				AopCalculation calc = new AopCalculation();
 				calc.setAopYear(year);
@@ -236,6 +190,26 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 		} catch (Exception ex) {
 			throw new RuntimeException("Failed to save data", ex);
 		}
+	}
+
+	private boolean isRemarkValidForshutdownGradeWise(PlantMaintenanceTransaction entity, ShutdownGradeWiseDTO dto) {
+
+		String originalDesc = entity.getDiscription();
+				String originalStart = formatDate(entity.getMaintStartDateTime());
+				String originalEnd = formatDate(entity.getMaintEndDateTime());
+				Double originalRate = entity.getRate();
+				String originalRemark = entity.getRemarks();
+
+				boolean fieldsChanged = !Objects.equals(originalDesc, entity.getDiscription())
+						|| !Objects.equals(originalStart, formatDate(entity.getMaintStartDateTime()))
+						|| !Objects.equals(originalEnd, formatDate(entity.getMaintEndDateTime()))
+						|| !Objects.equals(originalRate, entity.getRate());
+				if (fieldsChanged && Objects.equals(originalRemark, dto.getRemark())) {
+					return false;
+				}
+
+				return true;
+		
 	}
 
 	// --------------------------------------------------------------- EXPORT
@@ -328,7 +302,7 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 		AOPMessageVM vm = new AOPMessageVM();
 		try {
 			List<ShutdownGradeWiseDTO> data = readExcel(file.getInputStream(), plantId, year, maintenanceTypeName);
-			List<ShutdownGradeWiseDTO> failedList = saveShutdownGradeWise(plantId, data);
+			List<ShutdownGradeWiseDTO> failedList = saveShutdownGradeWise(plantId, maintenanceTypeName, data);
 
 			if (failedList != null && !failedList.isEmpty()) {
 				byte[] bytes = exportShutdownGradeWise(year, plantId.toString(), maintenanceTypeName, true, failedList);
@@ -450,17 +424,17 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 
 	// ------------------------------------------------------ private helpers
 
-	private UUID resolvePlantMaintenanceId(UUID plantId) {
-		UUID id = shutDownPlanRepository.findIdByPlantIdAndMaintenanceTypeName(plantId, SLOWDOWN);
+	private UUID resolvePlantMaintenanceId(UUID plantId, String maintenanceTypeName) {
+		UUID id = shutDownPlanRepository.findIdByPlantIdAndMaintenanceTypeName(plantId, maintenanceTypeName);
 		if (id == null) {
-			UUID typeId = plantMaintenanceTransactionRepository.findIdByName(SLOWDOWN);
+			UUID typeId = plantMaintenanceTransactionRepository.findIdByName(maintenanceTypeName);
 			PlantMaintenance pm = new PlantMaintenance();
-			pm.setMaintenanceText(SLOWDOWN);
+			pm.setMaintenanceText(maintenanceTypeName);
 			pm.setIsDefault(true);
 			pm.setPlantFkId(plantId);
 			pm.setMaintenanceTypeFkId(typeId);
 			plantMaintenanceRepository.save(pm);
-			id = shutDownPlanRepository.findIdByPlantIdAndMaintenanceTypeName(plantId, SLOWDOWN);
+			id = shutDownPlanRepository.findIdByPlantIdAndMaintenanceTypeName(plantId, maintenanceTypeName);
 		}
 		return id;
 	}
