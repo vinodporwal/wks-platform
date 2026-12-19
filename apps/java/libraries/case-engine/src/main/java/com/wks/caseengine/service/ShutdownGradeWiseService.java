@@ -12,7 +12,7 @@ public interface ShutdownGradeWiseService {
 
 	List<ShutdownGradeWiseDTO> getShutdownGradeWise(UUID plantId, String maintenanceTypeName, String year);
 
-	List<ShutdownGradeWiseDTO> saveShutdownGradeWise(UUID plantId, List<ShutdownGradeWiseDTO> dtoList);
+	List<ShutdownGradeWiseDTO> saveShutdownGradeWise(UUID plantId, String maintenanceTypeName, List<ShutdownGradeWiseDTO> dtoList);
 
 	byte[] exportShutdownGradeWise(String year, String plantId, String maintenanceTypeName, boolean isAfterSave,
 			List<ShutdownGradeWiseDTO> dtoList);
