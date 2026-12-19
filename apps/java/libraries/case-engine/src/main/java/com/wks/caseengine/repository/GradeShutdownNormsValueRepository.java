@@ -34,5 +34,16 @@ public interface GradeShutdownNormsValueRepository extends JpaRepository<GradeSh
 		    )
 		    List<GradeShutdownNormsValue> findByPlantFkIdAndFinancialYear(@Param("plantId") UUID plantId,@Param("FinancialYear") String FinancialYear);
 
+	@Query(value = "SELECT TOP 1 * FROM dbo.GradeShutdownNormsValue " +
+			"WHERE ((:materialId IS NULL AND Material_FK_Id IS NULL) OR Material_FK_Id = :materialId) " +
+			"AND ((:gradeId IS NULL AND Grade_FK_Id IS NULL) OR Grade_FK_Id = :gradeId) " +
+			"AND Plant_FK_Id = :plantId " +
+			"AND FinancialYear = :financialYear",
+			nativeQuery = true)
+	GradeShutdownNormsValue findByMaterialGradePlantAndYear(@Param("materialId") UUID materialId,
+			@Param("gradeId") UUID gradeId,
+			@Param("plantId") UUID plantId,
+			@Param("financialYear") String financialYear);
+
 	
 }
