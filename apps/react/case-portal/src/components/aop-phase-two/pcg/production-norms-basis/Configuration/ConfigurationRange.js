@@ -393,7 +393,7 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
             const isInline = row.displayName?.includes('AGR C003 Inline')
             const isBypass = row.displayName?.includes('AGR C003 Bypass')
             if (isInline || isBypass) {
-              return { ...row, isEditable: row.isApiEditable === false ? false : value === (isInline ? 'Inline' : 'Bypass') }
+              return { ...row, isEditable: row.isApiEditable === false ? false : value === (isInline ? 'Inline' : 'Bypass'), hideCheckbox: true }
             }
           }
           return row
@@ -509,7 +509,7 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
           const isInline = row.displayName?.includes('AGR C003 Inline')
           const isBypass = row.displayName?.includes('AGR C003 Bypass')
           if (isInline || isBypass) {
-            return { ...row, isEditable: row.isApiEditable === false ? false : value === (isInline ? 'Inline' : 'Bypass') }
+            return { ...row, isEditable: row.isApiEditable === false ? false : value === (isInline ? 'Inline' : 'Bypass'), hideCheckbox: true }
           }
         }
         return row

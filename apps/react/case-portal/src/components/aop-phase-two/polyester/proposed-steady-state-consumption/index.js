@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useSession } from 'SessionStoreContext'
 import { Box } from '@mui/material'
-import { ConsumptionNormsApiService } from 'services/consumption-norms-api-service'
 import { getRoleName } from 'services/role-service'
 import AdvanceKendoTable from 'components/aop-phase-two/common/AdvanceKendoTable/index'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
@@ -40,12 +39,14 @@ const ProposedSteadyStateConsumption = () => {
 
   const isOldYear = false
   const IS_OLD_YEAR = oldYear?.oldYear
+  const SITE_NAME = siteObject?.name?.toLowerCase()
+  const isBMD = SITE_NAME === 'bmd'
 
   const { isReleased } = dataGridStore
   const IS_RELEASED = isReleased
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED)
   const { previousFYFormatted } = GetFinancialYear(AOP_YEAR)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
   const [snackbarData, setSnackbarData] = useState({
@@ -87,11 +88,20 @@ const ProposedSteadyStateConsumption = () => {
         aopYear: row?.aopYear ?? null,
         gradeId: row?.gradeId ?? null,
       }))
-
-      const response = await ProposedAopApiService.saveProposedAOP(
-        keycloak,
-        payload,
-      )
+      let response
+      if (isBMD) {
+        response = await ProposedAopApiService.saveProposedAOPWithGrade(
+          keycloak,
+          payload,
+          PLANT_ID,
+          AOP_YEAR
+        )
+      } else {
+        response = await ProposedAopApiService.saveProposedAOP(
+          keycloak,
+          payload,
+        )
+      }
 
       if (response?.code === 200) {
         setSnackbarOpen(true)
@@ -100,7 +110,11 @@ const ProposedSteadyStateConsumption = () => {
           severity: 'success',
         })
         setModifiedCells({})
-        fetchData()
+        if (isBMD) {
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else {
         setLoading(false)
         setSnackbarOpen(true)
@@ -153,7 +167,7 @@ const ProposedSteadyStateConsumption = () => {
   const fetchGradeDropdowns = async () => {
     try {
       const response =
-        await ConsumptionNormsApiService.getProposedAOPNormsGrades(
+        await ProposedAopApiService.getProposedAOPNormsGrades(
           keycloak,
           PLANT_ID,
           AOP_YEAR,
@@ -168,10 +182,11 @@ const ProposedSteadyStateConsumption = () => {
         setGrades(normalized)
         if (response?.data?.length > 0) {
           setGradeId(response?.data[0]?.gradeId)
+          setGradeName(normalized[0]?.name)
         }
       }
-
       fetchData(response?.data[0]?.gradeId)
+
     } catch (error) {
       setGrades([])
       console.error('Error fetching data:', error)
@@ -217,16 +232,27 @@ const ProposedSteadyStateConsumption = () => {
   }
 
 
-  const fetchData = async () => {
+  const fetchData = async (gradeId) => {
     if (!PLANT_ID || !AOP_YEAR) return
     setLoading(true)
     try {
+      let response
       setRows([])
-      const response = await ProposedAopApiService.getProposedAOP(
-        keycloak,
-        PLANT_ID,
-        AOP_YEAR,
-      )
+      if (isBMD) {
+        response = await ProposedAopApiService.getProposedAOPWithGrade(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          gradeId || null
+        )
+      } else {
+        response = await ProposedAopApiService.getProposedAOP(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+        )
+      }
+      
 
       if (response?.code !== 200) {
         setRows([])
@@ -269,10 +295,14 @@ const ProposedSteadyStateConsumption = () => {
   }
 
   useEffect(() => {
-    fetchData()
-  }, [PLANT_ID, AOP_YEAR, oldYear, yearChanged, keycloak])
+    if(isBMD){
+      fetchGradeDropdowns()
+    } else {
+      fetchData()
+    }
+  }, [PLANT_ID, AOP_YEAR, oldYear, yearChanged, keycloak, isBMD])
 
-  const productionColumns = [
+  const productionColumns = useMemo(() => [
     {
       field: 'sapCode',
       title: 'SAP MAT Code',
@@ -322,7 +352,7 @@ const ProposedSteadyStateConsumption = () => {
     {
       field: 'proposed',
       title: `Proposed AOP ${AOP_YEAR}`,
-      editable: true,
+      editable: gradeName === 'All Grade' ? false : true,
       type: 'number1',
       minWidth: 160,
       format: valueFormat,
@@ -331,10 +361,10 @@ const ProposedSteadyStateConsumption = () => {
     {
       field: 'remarks',
       title: 'Remarks',
-      editable: true,
+      editable: gradeName === 'All Grade' ? false : true,
       minWidth: 200,
     },
-  ]
+  ],[gradeName])
 
   const handleCalculate = async () => {
     setLoading(true)
@@ -351,7 +381,11 @@ const ProposedSteadyStateConsumption = () => {
           message: 'Data refreshed successfully!',
           severity: 'success',
         })
-        fetchData()
+        if (isBMD) {
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else {
         setLoading(false)
         setSnackbarOpen(true)
@@ -386,12 +420,22 @@ const ProposedSteadyStateConsumption = () => {
     })
 
     try {
-      await ProposedAopApiService.exportProposedAOP(
-        keycloak,
-        PLANT_ID,
-        AOP_YEAR,
-        EXCEL_EXPORT_TITLE,
-      )
+      if (isBMD) {
+        await ProposedAopApiService.exportProposedAOPWithGrade(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          EXCEL_EXPORT_TITLE,
+        )
+      } else {
+        
+        await ProposedAopApiService.exportProposedAOP(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          EXCEL_EXPORT_TITLE,
+        )
+      }
     } catch (error) {
       console.error('Error downloading Excel:', error)
       setSnackbarOpen(true)
@@ -408,10 +452,20 @@ const ProposedSteadyStateConsumption = () => {
     if (!rawFile) return
     setLoading(true)
     try {
-      const response = await ProposedAopApiService.importProposedAOP(
-        rawFile,
-        keycloak,
-      )
+      let response
+      if (isBMD) {
+        response = await ProposedAopApiService.importProposedAOPWithGrade(
+          rawFile,
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR
+        )
+      } else {
+        response = await ProposedAopApiService.importProposedAOP(
+          rawFile,
+          keycloak,
+        )
+      }
       if (response?.code === 200) {
         setSnackbarOpen(true)
         setSnackbarData({
@@ -419,7 +473,11 @@ const ProposedSteadyStateConsumption = () => {
           severity: 'success',
         })
         setModifiedCells({})
-        fetchData()
+        if (isBMD) {
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else if (response?.code === 400 && response?.data) {
         setLoading(false)
         downloadBase64Excel(response.data, 'Error File - Proposed AOP.xlsx')
@@ -446,7 +504,13 @@ const ProposedSteadyStateConsumption = () => {
       })
     } 
   }
-
+  const handleGradeChange = (selectedGradeId) => {
+    setGradeId(selectedGradeId)
+    const selectedGrade = grades.find((g) => (g.gradeId ?? g.id) === selectedGradeId)
+    const selectedName = selectedGrade?.name ?? null
+    setGradeName(selectedName)
+    fetchData(selectedGradeId)
+  }
   const permissions = {
     showAction: true,
     addButton: false,
@@ -464,11 +528,17 @@ const ProposedSteadyStateConsumption = () => {
     showTitleNameBusiness: true,
     showTitle: true,
     titleName: `${SCREEN_NAME}`,
-    showDropdown: false,
+    showDropdown: isBMD || false,
     remarksEditable: true,
     marginBottom: true,
   }
-
+  const dropdownConfig = {
+    options: grades,
+    label: 'Grade',
+    placeholder: 'Select Grade',
+    valueKey: 'gradeId',
+    labelKey: 'displayName',
+  }
   return (
     <div>
       <LoaderBackdrop open={!!loading} />
@@ -499,6 +569,9 @@ const ProposedSteadyStateConsumption = () => {
           handleExport={handleExport}
           handleExcelUpload={handleExcelUpload}
           customHeight={70}
+          dropdownConfig={dropdownConfig}
+          selectedDropdownValue={gradeId || ''}
+          setSelectedDropdownValue={handleGradeChange}
           paginationConfig={{
             threshold: 100,
             buttonCount: 5,

@@ -22,6 +22,7 @@ const INITIAL_FORM_DATA = {
   cppPlant: '',
   procurementPlant: '',
   utilityPlant: '',
+  utilityNormId: '',
   utilityCostCenter: '',
   materialCostCenter: '',
   name: '',
@@ -34,6 +35,7 @@ const INITIAL_FORM_ERROR = {
   cppPlant: { isError: false, errorMessage: '' },
   procurementPlant: { isError: false, errorMessage: '' },
   utilityPlant: { isError: false, errorMessage: '' },
+  utilityNormId: { isError: false, errorMessage: '' },
   utilityCostCenter: { isError: false, errorMessage: '' },
   materialCostCenter: { isError: false, errorMessage: '' },
   name: { isError: false, errorMessage: '' },
@@ -47,6 +49,7 @@ const REQUIRED_FIELDS = [
   'cppPlant',
   'procurementPlant',
   'utilityPlant',
+  'utilityNormId',
   'utilityCostCenter',
   'materialCostCenter',
   'name',
@@ -59,6 +62,7 @@ const FIELD_LABELS = {
   cppPlant: 'CPP Plant',
   procurementPlant: 'Procurement Plant',
   utilityPlant: 'Utility Plant',
+  utilityNormId: 'Utility Norm',
   utilityCostCenter: 'Utility Cost Center',
   materialCostCenter: 'Material Cost Center',
   name: 'Name',
@@ -89,6 +93,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
   const [procurementPlantOptions, setProcurementPlantOptions] = useState([])
   const [utilityPlantOptions, setUtilityPlantOptions] = useState([])
   const [costCenterOptions, setCostCenterOptions] = useState([])
+  const [utilityNormParameters, setUtilityNormParameters] = useState([])
 
   // Read plant list, year, and role flags from the global store
   const { plantObject, year, oldYear, isReleased } = useSelector(
@@ -116,106 +121,19 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
     return options
   }, [plantObject, isEditMode, editRowData])
 
-  // Fetch procurement plants whenever cppPlant changes
+  // Fetch utility plants and cost centers from the CPPPlantFuelSourceMapping
+  // plant cluster of the selected CPP plant — same cross-plant source as the
+  // Fixed Consumption dialog (e.g. C2 -> DTA, DTA-PCG; SEZ -> SEZ-PCG).
+  // The same plant list powers both Procurement Plant and Utility Plant
+  // dropdowns (cross-plant selection). Utility norm parameters are fetched
+  // separately via getNormParameters (same API as SR Mapping screen).
   useEffect(() => {
-    const fetchProcurementPlants = async () => {
+    const fetchPlantOptions = async () => {
       if (!formData.cppPlant) {
         setProcurementPlantOptions([])
-        return
-      }
-      try {
-        const response = await InputApiService.getImportProcurementPlants(
-          keycloak,
-          formData.cppPlant,
-        )
-        if (response && response.data) {
-          const apiOptions = response.data.map((plant) => ({
-            value: plant.procurementPlantId,
-            label: plant.name || plant.procurementPlantId,
-          }))
-
-          // In edit mode, ensure the existing selection is present
-          if (isEditMode && editRowData?.importPlantFkId) {
-            if (
-              !apiOptions.find((o) =>
-                sameId(o.value, editRowData.importPlantFkId),
-              )
-            ) {
-              apiOptions.push({
-                value: editRowData.importPlantFkId,
-                label:
-                  editRowData.procurementPlant || editRowData.importPlantFkId,
-              })
-            }
-          }
-          setProcurementPlantOptions(apiOptions)
-        }
-      } catch (error) {
-        console.error('Error fetching procurement plants:', error)
-      }
-    }
-
-    fetchProcurementPlants()
-  }, [formData.cppPlant, keycloak, isEditMode, editRowData])
-
-  // Fetch utility plants whenever cppPlant changes
-  useEffect(() => {
-    const fetchUtilityPlants = async () => {
-      if (!formData.cppPlant) {
         setUtilityPlantOptions([])
-        return
-      }
-      try {
-        const response = await InputApiService.getImportUtilityPlants(
-          keycloak,
-          formData.cppPlant,
-        )
-        if (response && response.data) {
-          const apiOptions = response.data.map((plant) => ({
-            value: plant.id,
-            label: plant.name || plant.id,
-          }))
-
-          // In edit mode, ensure the existing selection is present
-          if (isEditMode && editRowData?.utilityPlantId) {
-            if (
-              !apiOptions.find((o) =>
-                sameId(o.value, editRowData.utilityPlantId),
-              )
-            ) {
-              apiOptions.push({
-                value: editRowData.utilityPlantId,
-                label:
-                  editRowData.utilityPlantName || editRowData.utilityPlantId,
-              })
-            }
-          }
-          // Default-select the utility plant — each CPP plant has exactly one
-          // Utility plant with a single Power_dis norm. The functional update
-          // keeps any existing selection (e.g. edit-mode prefill) untouched.
-          if (apiOptions.length > 0) {
-            setFormData((prev) => ({
-              ...prev,
-              utilityPlant: prev.utilityPlant || apiOptions[0].value,
-            }))
-          }
-          setUtilityPlantOptions(apiOptions)
-        }
-      } catch (error) {
-        console.error('Error fetching utility plants:', error)
-      }
-    }
-
-    fetchUtilityPlants()
-  }, [formData.cppPlant, keycloak, isEditMode, editRowData])
-
-  // Fetch cost centers from the CPPPlantFuelSourceMapping plant cluster of
-  // the selected CPP plant — same cross-plant source as the Fixed
-  // Consumption dialog (e.g. C2 -> DTA, DTA-PCG; SEZ -> SEZ-PCG)
-  useEffect(() => {
-    const fetchCostCenters = async () => {
-      if (!formData.cppPlant) {
         setCostCenterOptions([])
+        setUtilityNormParameters([])
         return
       }
       try {
@@ -225,19 +143,76 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             formData.cppPlant,
           )
         if (response && response.data) {
-          const apiOptions = (response.data.costCenters || []).map((cc) => ({
+          const data = response.data
+
+          // ── Plant options (cross-plant) — shared by procurement + utility ──
+          const plantOpts = (data.plants || []).map((plant) => ({
+            value: plant.plantId,
+            label: plant.plantName || plant.plantCode || plant.plantId,
+            code: plant.plantCode || '',
+            mainPlantName: plant.mainPlantName || '',
+          }))
+
+          // In edit mode, ensure existing plant selections are present
+          if (isEditMode) {
+            // Procurement plant fallback
+            if (
+              editRowData?.importPlantFkId &&
+              !plantOpts.find((o) =>
+                sameId(o.value, editRowData.importPlantFkId),
+              )
+            ) {
+              plantOpts.push({
+                value: editRowData.importPlantFkId,
+                label:
+                  editRowData.procurementPlant || editRowData.importPlantFkId,
+                code: '',
+                mainPlantName: '',
+              })
+            }
+            // Utility plant fallback
+            if (
+              editRowData?.utilityPlantId &&
+              !plantOpts.find((o) =>
+                sameId(o.value, editRowData.utilityPlantId),
+              )
+            ) {
+              plantOpts.push({
+                value: editRowData.utilityPlantId,
+                label:
+                  editRowData.utilityPlantName || editRowData.utilityPlantId,
+                code: '',
+                mainPlantName: '',
+              })
+            }
+          }
+
+          // Set both dropdowns to the same cross-plant options
+          setProcurementPlantOptions(plantOpts)
+          setUtilityPlantOptions(plantOpts)
+
+          // Default-select utility plant if none selected yet
+          if (plantOpts.length > 0) {
+            setFormData((prev) => ({
+              ...prev,
+              utilityPlant: prev.utilityPlant || plantOpts[0].value,
+            }))
+          }
+
+          // ── Cost center options (cross-plant) ──
+          const ccOpts = (data.costCenters || []).map((cc) => ({
             value: cc.id,
             label: cc.costCenterName || cc.id,
             code: cc.costCenterCode || '',
             plantName: cc.cppPlantName || '',
           }))
 
-          // In edit mode, ensure existing selections are present
+          // In edit mode, ensure existing cost center selections are present
           if (isEditMode) {
             const extras = []
             if (
               editRowData?.utilityCostCenterId &&
-              !apiOptions.find((o) =>
+              !ccOpts.find((o) =>
                 sameId(o.value, editRowData.utilityCostCenterId),
               )
             ) {
@@ -250,7 +225,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
             }
             if (
               editRowData?.materialCostCenterId &&
-              !apiOptions.find((o) =>
+              !ccOpts.find((o) =>
                 sameId(o.value, editRowData.materialCostCenterId),
               )
             ) {
@@ -261,17 +236,84 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                   editRowData.materialCostCenterId,
               })
             }
-            apiOptions.push(...extras)
+            ccOpts.push(...extras)
           }
-          setCostCenterOptions(apiOptions)
+          setCostCenterOptions(ccOpts)
         }
       } catch (error) {
-        console.error('Error fetching cost centers:', error)
+        console.error('Error fetching plant options:', error)
       }
     }
 
-    fetchCostCenters()
+    fetchPlantOptions()
   }, [formData.cppPlant, keycloak, isEditMode, editRowData])
+
+  // Fetch norm parameters for ALL plants linked to the CPP plant —
+  // uses the same getNormParameters API as the SR Mapping screen.
+  // The API takes the CPP plant ID and returns norms for all sub-plants
+  // (via SourceName / CPPProcessPlantsMapping). The utilityNormOptions
+  // useMemo filters by plantFkId = selected utilityPlant + normTypeFkId = 1.
+  useEffect(() => {
+    const fetchNormParameters = async () => {
+      if (!formData.cppPlant) {
+        setUtilityNormParameters([])
+        return
+      }
+      try {
+        const response = await UtilityPlantApiServiceV2.getNormParameters(
+          keycloak,
+          formData.cppPlant,
+        )
+        if (response && response.data) {
+          const normOpts = (response.data || []).map((np) => ({
+            value: np.id || np.displayName || np.name,
+            label: np.displayName || np.name,
+            sapMaterialCode: np.sapMaterialCode || '',
+            uom: np.uom || '',
+            plantFkId: np.plantFkId || '',
+            normTypeFkId: np.normTypeFkId || '',
+          }))
+          setUtilityNormParameters(normOpts)
+        }
+      } catch (error) {
+        console.error('Error fetching norm parameters:', error)
+        setUtilityNormParameters([])
+      }
+    }
+
+    fetchNormParameters()
+  }, [formData.cppPlant, keycloak])
+
+  // Utility norm options: filter norm parameters by
+  // NormType_FK_Id = 1 AND Plant_FK_Id = selected utilityPlant
+  const utilityNormOptions = useMemo(() => {
+    if (!formData.utilityPlant) return []
+    const options = utilityNormParameters.filter(
+      (np) =>
+        np.normTypeFkId === 1 &&
+        sameId(np.plantFkId, formData.utilityPlant),
+    )
+    // In edit mode, ensure the existing utility norm is present
+    if (
+      isEditMode &&
+      editRowData?.utilityNormParameterFkId &&
+      !options.find((o) =>
+        sameId(o.value, editRowData.utilityNormParameterFkId),
+      )
+    ) {
+      options.push({
+        value: editRowData.utilityNormParameterFkId,
+        label:
+          editRowData.utilityName ||
+          editRowData.utilityNormParameterFkId,
+        sapMaterialCode: editRowData.utilityCode || '',
+        uom: '',
+        plantFkId: editRowData.utilityPlantId || '',
+        normTypeFkId: 1,
+      })
+    }
+    return options
+  }, [utilityNormParameters, formData.utilityPlant, isEditMode, editRowData])
 
   // Reset / pre-populate form whenever the dialog opens
   useEffect(() => {
@@ -282,6 +324,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
           cppPlant: editRowData.cppPlantFkId || '',
           procurementPlant: editRowData.importPlantFkId || '',
           utilityPlant: editRowData.utilityPlantId || '',
+          utilityNormId: editRowData.utilityNormParameterFkId || '',
           utilityCostCenter: editRowData.utilityCostCenterId || '',
           materialCostCenter: editRowData.materialCostCenterId || '',
           name: editRowData.materialName || '',
@@ -309,8 +352,13 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
       if (field === 'cppPlant') {
         updates.procurementPlant = ''
         updates.utilityPlant = ''
+        updates.utilityNormId = ''
         updates.utilityCostCenter = ''
         updates.materialCostCenter = ''
+      } else if (field === 'utilityPlant') {
+        // Reset utility norm when utility plant changes — norm options are
+        // filtered by the selected utility plant
+        updates.utilityNormId = ''
       }
 
       return { ...prev, ...updates }
@@ -354,6 +402,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
         cppPlant: formData.cppPlant,
         procurementPlant: formData.procurementPlant,
         utilityPlant: formData.utilityPlant,
+        utilityNormId: formData.utilityNormId,
         utilityCostCenter: formData.utilityCostCenter || null,
         materialCostCenter: formData.materialCostCenter || null,
         name: formData.name,
@@ -363,13 +412,14 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
       }
 
       if (isEditMode) {
-        // Update existing source
-        await InputApiService.updateSource(
+        // Update existing source (V2 — user-selected utility norm)
+        await InputApiService.updateSourceV2(
           keycloak,
           editRowData.normParameterFkId,
           {
             procurementPlant: formData.procurementPlant,
             utilityPlant: formData.utilityPlant,
+            utilityNormId: formData.utilityNormId,
             utilityCostCenter: formData.utilityCostCenter || null,
             materialCostCenter: formData.materialCostCenter || null,
             name: formData.name,
@@ -379,8 +429,8 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
           },
         )
       } else {
-        // Add new source
-        await InputApiService.addSource(keycloak, {
+        // Add new source (V2 — user-selected utility norm)
+        await InputApiService.addSourceV2(keycloak, {
           ...sourceData,
           aopYear: AOP_YEAR,
         })
@@ -466,7 +516,11 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 fullWidth
                 size='small'
                 options={procurementPlantOptions}
-                getOptionLabel={(option) => option.label}
+                getOptionLabel={(option) =>
+                  option.mainPlantName
+                    ? `${option.label} (${option.mainPlantName})`
+                    : option.label
+                }
                 value={
                   procurementPlantOptions.find((o) =>
                     sameId(o.value, formData.procurementPlant),
@@ -500,6 +554,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 required
                 size='small'
                 autoFocus
+                disabled={isEditMode}
               />
             </Grid>
 
@@ -515,6 +570,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 error={formError.displayName.isError}
                 helperText={formError.displayName.errorMessage}
                 size='small'
+                disabled={isEditMode}
               />
             </Grid>
 
@@ -529,6 +585,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 helperText={formError.sapCode.errorMessage}
                 required
                 size='small'
+                disabled={isEditMode}
               />
             </Grid>
 
@@ -543,6 +600,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 helperText={formError.uom.errorMessage}
                 required
                 size='small'
+                disabled={isEditMode}
               />
             </Grid>
 
@@ -589,7 +647,11 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 fullWidth
                 size='small'
                 options={utilityPlantOptions}
-                getOptionLabel={(option) => option.label}
+                getOptionLabel={(option) =>
+                  option.mainPlantName
+                    ? `${option.label} (${option.mainPlantName})`
+                    : option.label
+                }
                 value={
                   utilityPlantOptions.find((o) =>
                     sameId(o.value, formData.utilityPlant),
@@ -598,6 +660,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 onChange={(e, newValue) =>
                   handleFieldChange('utilityPlant', newValue?.value || '')
                 }
+                disabled={isEditMode}
                 renderInput={(params) => (
                   <TextField
                     {...params}
@@ -605,6 +668,45 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                     required
                     error={formError.utilityPlant.isError}
                     helperText={formError.utilityPlant.errorMessage}
+                  />
+                )}
+              />
+            </Grid>
+
+            {/* Utility Norm — autocomplete (NormType=1, filtered by utilityPlant) */}
+            <Grid item xs={12}>
+              <Autocomplete
+                fullWidth
+                size='small'
+                options={utilityNormOptions}
+                getOptionLabel={(option) =>
+                  option.sapMaterialCode
+                    ? `${option.label} (${option.sapMaterialCode})`
+                    : option.label
+                }
+                value={
+                  utilityNormOptions.find((o) =>
+                    sameId(o.value, formData.utilityNormId),
+                  ) || null
+                }
+                onChange={(e, newValue) =>
+                  handleFieldChange('utilityNormId', newValue?.value || '')
+                }
+                disabled={isEditMode || !formData.utilityPlant}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={FIELD_LABELS.utilityNormId}
+                    required
+                    error={formError.utilityNormId.isError}
+                    helperText={
+                      formError.utilityNormId.errorMessage ||
+                      (!formData.utilityPlant
+                        ? 'Select a utility plant first'
+                        : utilityNormOptions.length === 0
+                          ? 'No utility norms found for this plant'
+                          : '')
+                    }
                   />
                 )}
               />

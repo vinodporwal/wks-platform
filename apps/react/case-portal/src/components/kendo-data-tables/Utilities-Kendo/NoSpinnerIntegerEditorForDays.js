@@ -7,6 +7,7 @@ export const NoSpinnerIntegerEditorForDays = ({
   onChange,
   configType,
   AOP_YEAR,
+  disableMaxDaysValidation = false,
 }) => {
   const initialValue = dataItem?.[field] ?? ''
   const [localValue, setLocalValue] = useState(
@@ -31,6 +32,8 @@ export const NoSpinnerIntegerEditorForDays = ({
     .trim()
 
   const isConfiguration = normalizedConfigType === 'configuration'
+  const shouldEnforceMaxDays =
+    isDays && isConfiguration && !disableMaxDaysValidation
 
   const isLeapYear = (year) => {
     const y = parseInt(year, 10)
@@ -76,8 +79,8 @@ export const NoSpinnerIntegerEditorForDays = ({
       const numVal = parseInt(val, 10)
       if (Number.isNaN(numVal) || numVal < 0) return
 
-      // Max days check — only for configuration
-      if (isConfiguration) {
+      // Max days check — only for configuration unless disabled for plant scope
+      if (shouldEnforceMaxDays) {
         const maxDays = getMaxDays(field, AOP_YEAR)
         if (numVal > maxDays) return
       }
@@ -115,7 +118,7 @@ export const NoSpinnerIntegerEditorForDays = ({
     const num = parseInt(clean, 10)
     if (Number.isNaN(num) || num < 0) return
 
-    if (isConfiguration) {
+    if (shouldEnforceMaxDays) {
       const maxDays = getMaxDays(field, AOP_YEAR)
       if (num > maxDays) return
     }
@@ -140,8 +143,7 @@ export const NoSpinnerIntegerEditorForDays = ({
     return () => clearTimeout(handler)
   }, [localValue, dataItem, field, onChange, initialValue])
 
-  const maxDays =
-    isDays && isConfiguration ? getMaxDays(field, AOP_YEAR) : undefined
+  const maxDays = shouldEnforceMaxDays ? getMaxDays(field, AOP_YEAR) : undefined
 
   return (
     <td style={{ textAlign: 'end' }}>
@@ -154,8 +156,8 @@ export const NoSpinnerIntegerEditorForDays = ({
         inputProps={{
           inputMode: isDays ? 'numeric' : 'decimal',
           pattern: isDays ? '\\d*' : '\\d*(\\.\\d*)?',
-          max: isDays && isConfiguration ? maxDays : undefined,
-          title: isDays && isConfiguration ? `Max ${maxDays} days` : undefined,
+          max: maxDays,
+          title: maxDays !== undefined ? `Max ${maxDays} days` : undefined,
         }}
         style={{
           fontSize: '15px',
@@ -169,15 +171,20 @@ export const NoSpinnerIntegerEditorForDays = ({
 }
 
 // ─── Hook to create stable editor — use this inside your grid component ───────
-export const useIntegerDaysEditor = (configType, AOP_YEAR) => {
+export const useIntegerDaysEditor = (
+  configType,
+  AOP_YEAR,
+  disableMaxDaysValidation = false,
+) => {
   return useCallback(
     (cellProps) => (
       <NoSpinnerIntegerEditorForDays
         {...cellProps}
         configType={configType}
         AOP_YEAR={AOP_YEAR}
+        disableMaxDaysValidation={disableMaxDaysValidation}
       />
     ),
-    [configType, AOP_YEAR],
+    [configType, AOP_YEAR, disableMaxDaysValidation],
   )
 }

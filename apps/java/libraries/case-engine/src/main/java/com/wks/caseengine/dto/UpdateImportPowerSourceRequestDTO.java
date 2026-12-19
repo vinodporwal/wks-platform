@@ -30,6 +30,12 @@ public class UpdateImportPowerSourceRequestDTO {
      *  NormParameter stored as Utility_NormParameter_FK_Id in CPPImportPower. */
     private UUID utilityPlant;
 
+    /** V2 flow: UUID of the user-selected utility NormParameters row.
+     *  When provided, this is used directly instead of the hardcoded
+     *  findPowerDisNorm(utilityPlant) lookup. The norm must have
+     *  NormType_FK_Id = 1 and Plant_FK_Id = utilityPlant. */
+    private UUID utilityNormId;
+
     /** Optional. CostCenterId for the utility side (Utility_CostCenter_FK_Id). */
     private UUID utilityCostCenter;
 

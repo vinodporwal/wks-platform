@@ -1614,22 +1614,36 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                             Comparator.nullsFirst(Comparator.naturalOrder())))
                     .orElse(null);
             if (importPower != null) {
-                // Resolve Power_dis once — used for both the FK update and the SR mapping DTO
+                // Resolve Power_dis once — used for both the FK update and the SR mapping DTO.
+                // Only overwrite Utility_NormParameter_FK_Id when a new norm is found;
+                // otherwise preserve the existing FK to avoid clearing utility name/code.
                 NormParameters powerDisNorm = findPowerDisNorm(request.getUtilityPlant()).orElse(null);
                 UUID powerDisNormId = powerDisNorm != null ? powerDisNorm.getId() : null;
                 logger.info("[UPDATE Source] Step 3 - Power_dis norm resolved for utilityPlant={}: {}",
                         request.getUtilityPlant(), powerDisNormId != null ? powerDisNormId : "NOT FOUND");
-                importPower.setUtilityNormParameterFkId(powerDisNormId);
+                if (powerDisNormId != null) {
+                    importPower.setUtilityNormParameterFkId(powerDisNormId);
+                }
                 importPower.setUtilityCostCenterFkId(request.getUtilityCostCenter());
                 importPower.setMaterialCostCenterFkId(request.getMaterialCostCenter());
                 importPower.setUpdatedDate(LocalDateTime.now());
                 repository.save(importPower);
                 logger.info("[UPDATE Source] Step 3 done - CPPImportPower {} updated (utilityNorm={}, utilityCC={}, materialCC={})",
-                        importPower.getId(), powerDisNormId, request.getUtilityCostCenter(), request.getMaterialCostCenter());
+                        importPower.getId(), powerDisNormId != null ? powerDisNormId : importPower.getUtilityNormParameterFkId(),
+                        request.getUtilityCostCenter(), request.getMaterialCostCenter());
 
-                // Keep the SR mapping entry in sync (same flow as the SR mapping screen)
+                // For SR mapping, fall back to the existing utility norm if re-resolution failed
+                if (powerDisNorm == null && importPower.getUtilityNormParameterFkId() != null) {
+                    powerDisNorm = normParametersRepository
+                            .findById(importPower.getUtilityNormParameterFkId())
+                            .orElse(null);
+                }
+
+                // Keep the SR mapping entry in sync — update cost centers on the
+                // existing master via the lightweight API (same as SR mapping screen),
+                // or create a new master if none exists yet.
                 logger.info("[UPDATE Source] Step 4 - syncing SR mapping entry for importPowerId={}", importPower.getId());
-                createSrMappingForImportPower(
+                syncSrMappingCostCentersForImportPower(
                         importPower.getCppPlantFkId(),
                         request.getProcurementPlant(),
                         request.getUtilityPlant(),
@@ -1637,7 +1651,6 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                         powerDisNorm,
                         request.getMaterialCostCenter(),
                         request.getUtilityCostCenter(),
-                        null,
                         importPower.getAopYear());
                 logger.info("[UPDATE Source] Step 4 done - SR mapping flow invoked");
             } else {
@@ -1839,6 +1852,64 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
     // ========================================
 
     /**
+     * Syncs cost-center changes to the SR mapping master for an import power source.
+     *
+     * Flow:
+     *  1. Find the existing CPP_SR_Mapping_Master by norm pair (material norm + power dis norm).
+     *  2. If found → call {@link CPPSRMappingService#updateSRMappingCostCenters} to update
+     *     only the cost-center columns (same lightweight API the SR mapping screen uses).
+     *  3. If not found → fall back to {@link #createSrMappingForImportPower} which creates
+     *     a new master via the full {@code updateSRMappingsByPlant} flow.
+     */
+    private void syncSrMappingCostCentersForImportPower(UUID cppPlantId, UUID procurementPlantId,
+                                                        UUID utilityPlantId, NormParameters materialNorm,
+                                                        NormParameters powerDisNorm,
+                                                        UUID materialCostCenterId, UUID utilityCostCenterId,
+                                                        String aopYear) {
+        try {
+            if (materialNorm == null || materialNorm.getId() == null
+                    || powerDisNorm == null || powerDisNorm.getId() == null) {
+                logger.warn("[SR Mapping] Cannot sync cost centers – missing materialNorm or powerDisNorm");
+                return;
+            }
+
+            // Find existing SR mapping master by norm pair
+            List<String> masterIds = repository.findSrMappingMasterId(
+                    materialNorm.getId().toString(),
+                    powerDisNorm.getId().toString());
+
+            if (!masterIds.isEmpty()) {
+                // Existing master found — update only cost centers via lightweight API
+                UUID srMappingId = UUID.fromString(masterIds.get(0));
+                logger.info("[SR Mapping] Found existing master ID={} – updating cost centers via updateSRMappingCostCenters",
+                        srMappingId);
+
+                SRMappingDTO ccDto = new SRMappingDTO();
+                ccDto.setId(srMappingId);
+                ccDto.setSenderCostCenterId(materialCostCenterId);   // material CC → sender
+                ccDto.setReceiverCostCenterId(utilityCostCenterId);   // utility CC → receiver
+
+                AOPMessageVM ccResponse = cppSRMappingService.updateSRMappingCostCenters(
+                        List.of(ccDto));
+                logger.info("[SR Mapping] updateSRMappingCostCenters result - code: {}, message: {}",
+                        ccResponse.getCode(), ccResponse.getMessage());
+            } else {
+                // No existing master — create one via the full flow (new source scenario)
+                logger.info("[SR Mapping] No existing master found for norm pair – creating via createSrMappingForImportPower");
+                createSrMappingForImportPower(
+                        cppPlantId, procurementPlantId, utilityPlantId,
+                        materialNorm, powerDisNorm,
+                        materialCostCenterId, utilityCostCenterId,
+                        null, aopYear);
+            }
+        } catch (Exception e) {
+            // SR mapping failure must not roll back the import power source save
+            logger.error("[SR Mapping] Error syncing cost centers for import power source: {}",
+                    e.getMessage(), e);
+        }
+    }
+
+    /**
      * Builds an SRMappingDTO for an import power source and delegates to the
      * shared {@link CPPSRMappingService#updateSRMappingsByPlant} flow so that
      * CPP_SR_Mapping_Master + NormsHeader + monthly child records
@@ -1877,6 +1948,7 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
             dto.setCppPlantId(cppPlantId);
             dto.setId(null);
             dto.setRemarks(remarks);
+            dto.setRecordType("IMPORT_POWER");
 
             // ── Sender = material side (procurement plant + material norm, NormType=2) ──
             dto.setSenderPlantId(procurementPlantId);
@@ -2000,6 +2072,446 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
             logger.error("[GET Utility Plants] Error: {}", e.getMessage(), e);
             response.setCode(500);
             response.setMessage("Failed to fetch utility plants: " + e.getMessage());
+        }
+
+        return response;
+    }
+
+    // ========================================================================
+    // V2 FLOW — USER-SELECTED UTILITY NORM (no hardcoded SAP code)
+    // ========================================================================
+    //
+    // PROBLEM WITH OLD FLOW:
+    //   The old add/update methods call findPowerDisNorm(utilityPlant) which
+    //   searches NormParameters WHERE Plant_FK_Id = utilityPlant
+    //     AND SAPMaterialCode = '310027910'  ← HARDCODED
+    //     AND NormType_FK_Id = 1             ← HARDCODED
+    //   This caused mismatches when DB data didn't match these magic values
+    //   (e.g. Power_Dis norm had NormType=2 instead of 1, or was on a different plant).
+    //
+    // NEW FLOW:
+    //   User selects Utility Plant (cross-plant dropdown)
+    //   User selects Utility Norm (dropdown filtered by
+    //     NormType_FK_Id = 1 AND Plant_FK_Id = selectedUtilityPlant)
+    //   Backend fetches the NormParameters row by utilityNormId directly.
+    //   No hardcoded SAP code or NormType lookup — user has full control.
+    //
+    // WHAT STAYS THE SAME:
+    //   - Material norm creation/reuse (NormType=2 on procurement plant)
+    //   - CPPImportPower row creation/update
+    //   - CPPPowerSourceOperationHours creation
+    //   - SR mapping creation/sync (createSrMappingForImportPower /
+    //     syncSrMappingCostCentersForImportPower)
+    //   - Delete flow (unchanged)
+    //
+    // FRONTEND (done): AddSourceDialog has "Utility Norm" dropdown filtered by
+    //   normTypeFkId=1 + plantFkId=selectedUtilityPlant; sends utilityNormId.
+    //
+    // ========================================================================
+
+    /**
+     * V2: Add import power source with user-selected utility norm.
+     * Identical to {@link #addImportPowerSource} except:
+     *   - Uses request.getUtilityNormId() directly (validated) instead of
+     *     findPowerDisNorm(request.getUtilityPlant())
+     *   - Validates the norm has NormType_FK_Id=1 and Plant_FK_Id=utilityPlant
+     */
+    @Override
+    @Transactional
+    public AOPMessageVM addImportPowerSourceV2(AddImportPowerSourceRequestDTO request) {
+        logger.info("[ADD Source V2] Adding import power source - cppPlant: {}, procurementPlant: {}, utilityPlant: {}, utilityNormId: {}",
+                request.getCppPlant(), request.getProcurementPlant(), request.getUtilityPlant(), request.getUtilityNormId());
+
+        AOPMessageVM response = new AOPMessageVM();
+
+        try {
+            // --- Validation ---
+            if (request.getCppPlant() == null) {
+                response.setCode(400);
+                response.setMessage("cppPlant is required");
+                return response;
+            }
+            if (request.getProcurementPlant() == null) {
+                response.setCode(400);
+                response.setMessage("procurementPlant is required");
+                return response;
+            }
+            if (request.getName() == null || request.getName().isBlank()) {
+                response.setCode(400);
+                response.setMessage("name is required");
+                return response;
+            }
+            if (request.getAopYear() == null || request.getAopYear().isBlank()) {
+                response.setCode(400);
+                response.setMessage("aopYear is required");
+                return response;
+            }
+            if (request.getUtilityPlant() == null) {
+                response.setCode(400);
+                response.setMessage("utilityPlant is required");
+                return response;
+            }
+            if (request.getUtilityNormId() == null) {
+                response.setCode(400);
+                response.setMessage("utilityNormId is required (V2 flow)");
+                return response;
+            }
+            logger.info("[ADD Source V2] Validation passed - cppPlant={}, procurementPlant={}, utilityPlant={}, utilityNormId={}, sapCode={}, aopYear={}",
+                    request.getCppPlant(), request.getProcurementPlant(), request.getUtilityPlant(),
+                    request.getUtilityNormId(), request.getSapCode(), request.getAopYear());
+
+            // --- Step 1: Fetch CPP plant to get Site_FK_Id and Vertical_FK_Id ---
+            Optional<Plants> cppPlantOpt = plantsRepository.findById(request.getCppPlant());
+            if (cppPlantOpt.isEmpty()) {
+                response.setCode(404);
+                response.setMessage("CPP plant not found: " + request.getCppPlant());
+                return response;
+            }
+            Plants cppPlant = cppPlantOpt.get();
+            UUID siteFkId     = cppPlant.getSiteFkId();
+            UUID verticalFkId = cppPlant.getVerticalFKId();
+            logger.info("[ADD Source V2] Step 1 done - CPP plant {} resolved, site={}, vertical={}",
+                    request.getCppPlant(), siteFkId, verticalFkId);
+
+            // --- Step 1b: V2 — Fetch and validate user-selected utility norm ---
+            // Instead of findPowerDisNorm(utilityPlant) which hardcodes
+            // SAPMaterialCode='310027910' and NormType_FK_Id=1, we fetch the
+            // norm directly by utilityNormId and validate:
+            //   1. Norm exists
+            //   2. NormType_FK_Id = 1 (utility norm)
+            //   3. Plant_FK_Id = utilityPlant (belongs to selected utility plant)
+            NormParameters utilityNorm = null;
+            Optional<NormParameters> utilityNormOpt = normParametersRepository.findById(request.getUtilityNormId());
+            if (utilityNormOpt.isPresent()) {
+                NormParameters candidate = utilityNormOpt.get();
+                // Validate NormType_FK_Id = 1
+                if (candidate.getNormTypeFKId() != null && candidate.getNormTypeFKId() == 1) {
+                    // Validate Plant_FK_Id = utilityPlant
+                    if (request.getUtilityPlant().equals(candidate.getPlantFkId())) {
+                        utilityNorm = candidate;
+                        logger.info("[ADD Source V2] Step 1b done - utility norm validated: id={}, name={}, normType={}, plant={}",
+                                utilityNorm.getId(), utilityNorm.getName(), utilityNorm.getNormTypeFKId(), utilityNorm.getPlantFkId());
+                    } else {
+                        logger.warn("[ADD Source V2] Step 1b - utility norm {} plant mismatch: expected={}, actual={}",
+                                request.getUtilityNormId(), request.getUtilityPlant(), candidate.getPlantFkId());
+                        response.setCode(400);
+                        response.setMessage("utilityNormId does not belong to the selected utilityPlant");
+                        return response;
+                    }
+                } else {
+                    logger.warn("[ADD Source V2] Step 1b - utility norm {} has wrong NormType_FK_Id: {} (expected 1)",
+                            request.getUtilityNormId(), candidate.getNormTypeFKId());
+                    response.setCode(400);
+                    response.setMessage("utilityNormId must be a NormType_FK_Id=1 norm (utility norm)");
+                    return response;
+                }
+            } else {
+                logger.warn("[ADD Source V2] Step 1b - utility norm not found: {}", request.getUtilityNormId());
+                response.setCode(404);
+                response.setMessage("Utility norm not found: " + request.getUtilityNormId());
+                return response;
+            }
+            UUID powerDisNormId = utilityNorm.getId();
+
+            // --- Step 2: Resolve or create NormParameters entry (material norm, NormType=2) ---
+            // Identical to old flow — match-first by sapCode on procurement plant.
+            NormParameters savedNorm;
+            Optional<NormParameters> existingNorm = Optional.empty();
+            if (request.getSapCode() != null && !request.getSapCode().isBlank()) {
+                try {
+                    existingNorm = normParametersRepository
+                            .findFirstByPlantFkIdAndSapCodeAndNormTypeFkId(
+                                    request.getProcurementPlant(),
+                                    request.getSapCode().trim(),
+                                    2);
+                    logger.info("[ADD Source V2] Step 2 - norm lookup by sapCode={} returned {} match(es)",
+                            request.getSapCode(), existingNorm.isPresent() ? "a" : "no");
+                } catch (Exception e) {
+                    logger.warn("[ADD Source V2] Norm lookup by SAP code failed, will create new: {}", e.getMessage());
+                }
+            }
+
+            if (existingNorm.isPresent()) {
+                savedNorm = existingNorm.get();
+                if (savedNorm.getIsVisible() == null || !savedNorm.getIsVisible()) {
+                    savedNorm.setIsVisible(true);
+                    savedNorm = normParametersRepository.save(savedNorm);
+                    logger.info("[ADD Source V2] Revived soft-deleted NormParameters Id={} (SAP={})",
+                            savedNorm.getId(), request.getSapCode());
+                }
+                logger.info("[ADD Source V2] Reusing existing NormParameters Id={} (SAP={})",
+                        savedNorm.getId(), request.getSapCode());
+            } else {
+                NormParameters norm = new NormParameters();
+                norm.setName(request.getName());
+                norm.setDisplayName(request.getDisplayName() != null ? request.getDisplayName() : request.getName());
+                norm.setUom(request.getUom());
+                norm.setSapMaterialCode(request.getSapCode());
+                norm.setType("Imported Power");
+                norm.setPlantFkId(request.getProcurementPlant());
+                norm.setNormParameterTypeFkId(UUID.fromString("E9C9FCFB-C5C6-49D6-8017-6D1E4C46868E"));
+                norm.setNormTypeFKId(2);
+                norm.setIsVisible(true);
+                norm.setIsEditable(true);
+                savedNorm = normParametersRepository.save(norm);
+                logger.info("[ADD Source V2] Step 2 done - new NormParameters created with Id: {}", savedNorm.getId());
+            }
+
+            // --- Step 3: Create CPPImportPower entry ---
+            // Duplicate handling identical to old flow.
+            List<CPPImportPower> duplicates = repository
+                    .findByNormParameterFkIdAndCppPlantFkIdAndAopYear(
+                            savedNorm.getId(), request.getCppPlant(), request.getAopYear());
+            Optional<CPPImportPower> duplicateOpt = duplicates.stream()
+                    .filter(r -> Objects.equals(r.getUtilityNormParameterFkId(), powerDisNormId))
+                    .findFirst();
+            logger.info("[ADD Source V2] Step 3 - duplicate check done ({} candidate row(s), duplicate={})",
+                    duplicates.size(), duplicateOpt.isPresent());
+
+            BigDecimal zero = BigDecimal.ZERO;
+            CPPImportPower savedImportPower;
+            if (duplicateOpt.isPresent()) {
+                CPPImportPower existing = duplicateOpt.get();
+                existing.setIsDeleted(false);
+                existing.setUtilityNormParameterFkId(powerDisNormId);
+                existing.setUtilityCostCenterFkId(request.getUtilityCostCenter());
+                existing.setMaterialCostCenterFkId(request.getMaterialCostCenter());
+                existing.setImportPlantFkId(request.getProcurementPlant());
+                existing.setSiteFkId(siteFkId);
+                existing.setVerticalFkId(verticalFkId);
+                existing.setUpdatedDate(LocalDateTime.now());
+                savedImportPower = repository.save(existing);
+                logger.info("[ADD Source V2] Step 3 done - reused existing CPPImportPower Id: {}", savedImportPower.getId());
+            } else {
+                CPPImportPower importPower = new CPPImportPower();
+                importPower.setNormParameterFkId(savedNorm.getId());
+                importPower.setUtilityNormParameterFkId(powerDisNormId);
+                importPower.setUtilityCostCenterFkId(request.getUtilityCostCenter());
+                importPower.setMaterialCostCenterFkId(request.getMaterialCostCenter());
+                importPower.setImportPlantFkId(request.getProcurementPlant());
+                importPower.setCppPlantFkId(request.getCppPlant());
+                importPower.setSiteFkId(siteFkId);
+                importPower.setVerticalFkId(verticalFkId);
+                importPower.setAopYear(request.getAopYear());
+                importPower.setCreatedDate(LocalDateTime.now());
+                importPower.setUpdatedDate(LocalDateTime.now());
+                importPower.setApr(zero); importPower.setMay(zero); importPower.setJun(zero);
+                importPower.setJul(zero); importPower.setAug(zero); importPower.setSep(zero);
+                importPower.setOct(zero); importPower.setNov(zero); importPower.setDec(zero);
+                importPower.setJan(zero); importPower.setFeb(zero); importPower.setMar(zero);
+                savedImportPower = repository.save(importPower);
+                logger.info("[ADD Source V2] Step 3 done - CPPImportPower created with Id: {}", savedImportPower.getId());
+            }
+
+            // --- Step 4: Create CPPPowerSourceOperationHours entry with zero values ---
+            if (powerSourceOperationHoursRepository.existsByAssetFkId(savedImportPower.getId())) {
+                logger.info("[ADD Source V2] Step 4 - CPPPowerSourceOperationHours already exists, skipping");
+            } else {
+                CPPPowerSourceOperationHours opHours = new CPPPowerSourceOperationHours();
+                opHours.setId(UUID.randomUUID());
+                opHours.setAssetFkId(savedImportPower.getId());
+                opHours.setApr(0.0);  opHours.setMay(0.0);  opHours.setJun(0.0);
+                opHours.setJul(0.0);  opHours.setAug(0.0);  opHours.setSep(0.0);
+                opHours.setOct(0.0);  opHours.setNov(0.0);  opHours.setDec(0.0);
+                opHours.setJan(0.0);  opHours.setFeb(0.0);  opHours.setMar(0.0);
+                opHours.setAopYear(request.getAopYear());
+                opHours.setRemarks(null);
+                opHours.setSiteFkId(siteFkId);
+                opHours.setVerticalFkId(verticalFkId);
+                opHours.setPlantFkId(request.getCppPlant());
+                opHours.setCreatedDate(LocalDateTime.now());
+                opHours.setModifiedDate(LocalDateTime.now());
+                powerSourceOperationHoursRepository.save(opHours);
+                logger.info("[ADD Source V2] Step 4 done - CPPPowerSourceOperationHours created for PowerSource_FK_Id: {}", savedImportPower.getId());
+            }
+
+            // --- Step 5: Create SR mapping entry (same flow as SR mapping screen) ---
+            logger.info("[ADD Source V2] Step 5 - creating SR mapping entry for importPowerId={}", savedImportPower.getId());
+            createSrMappingForImportPower(
+                    request.getCppPlant(),
+                    request.getProcurementPlant(),
+                    request.getUtilityPlant(),
+                    savedNorm,
+                    utilityNorm,
+                    request.getMaterialCostCenter(),
+                    request.getUtilityCostCenter(),
+                    null,
+                    request.getAopYear());
+            logger.info("[ADD Source V2] Step 5 done - SR mapping flow invoked");
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("normParameterId", savedNorm.getId());
+            data.put("importPowerId", savedImportPower.getId());
+            data.put("utilityNormId", utilityNorm.getId());
+
+            response.setCode(200);
+            response.setMessage("Import power source added successfully (V2)");
+            response.setData(data);
+
+        } catch (Exception e) {
+            logger.error("[ADD Source V2] Error: {}", e.getMessage(), e);
+            response.setCode(500);
+            response.setMessage("Failed to add import power source (V2): " + e.getMessage());
+            response.setData(null);
+        }
+
+        return response;
+    }
+
+    /**
+     * V2: Update import power source with user-selected utility norm.
+     * Identical to {@link #updateImportPowerSource} except:
+     *   - Uses request.getUtilityNormId() directly (validated) instead of
+     *     findPowerDisNorm(request.getUtilityPlant())
+     *   - Validates the norm has NormType_FK_Id=1 and Plant_FK_Id=utilityPlant
+     */
+    @Override
+    @Transactional
+    public AOPMessageVM updateImportPowerSourceV2(UUID normParameterId, UpdateImportPowerSourceRequestDTO request) {
+        logger.info("[UPDATE Source V2] normParameterId={}, procurementPlant={}, utilityNormId={}",
+                normParameterId, request.getProcurementPlant(), request.getUtilityNormId());
+
+        AOPMessageVM response = new AOPMessageVM();
+
+        try {
+            if (normParameterId == null) {
+                response.setCode(400);
+                response.setMessage("normParameterId is required");
+                return response;
+            }
+            if (request.getProcurementPlant() == null) {
+                response.setCode(400);
+                response.setMessage("procurementPlant is required");
+                return response;
+            }
+            if (request.getUtilityPlant() == null) {
+                response.setCode(400);
+                response.setMessage("utilityPlant is required");
+                return response;
+            }
+            if (request.getUtilityNormId() == null) {
+                response.setCode(400);
+                response.setMessage("utilityNormId is required (V2 flow)");
+                return response;
+            }
+            logger.info("[UPDATE Source V2] Validation passed - normParameterId={}, procurementPlant={}, utilityPlant={}, utilityNormId={}",
+                    normParameterId, request.getProcurementPlant(), request.getUtilityPlant(), request.getUtilityNormId());
+
+            // --- Step 1: Fetch and validate NormParameter (ownership guard) ---
+            Optional<NormParameters> normOpt = normParametersRepository.findById(normParameterId);
+            if (normOpt.isEmpty()) {
+                response.setCode(404);
+                response.setMessage("NormParameter not found: " + normParameterId);
+                return response;
+            }
+            NormParameters norm = normOpt.get();
+            logger.info("[UPDATE Source V2] Step 1 - NormParameter {} fetched (plantFkId={})",
+                    normParameterId, norm.getPlantFkId());
+
+            if (!request.getProcurementPlant().equals(norm.getPlantFkId())) {
+                response.setCode(403);
+                response.setMessage("NormParameter does not belong to the supplied procurementPlant");
+                return response;
+            }
+            logger.info("[UPDATE Source V2] Step 1 done - ownership guard passed");
+
+            // Apply only editable fields — Plant_FK_Id is intentionally NOT changed
+            if (request.getName() != null && !request.getName().isBlank()) {
+                norm.setName(request.getName());
+            }
+            if (request.getDisplayName() != null && !request.getDisplayName().isBlank()) {
+                norm.setDisplayName(request.getDisplayName());
+            }
+            if (request.getUom() != null) {
+                norm.setUom(request.getUom());
+            }
+            if (request.getSapCode() != null) {
+                norm.setSapMaterialCode(request.getSapCode());
+            }
+            NormParameters saved = normParametersRepository.save(norm);
+            logger.info("[UPDATE Source V2] Step 2 done - NormParameters {} updated", saved.getId());
+
+            // --- Step 1b: V2 — Fetch and validate user-selected utility norm ---
+            NormParameters utilityNorm = null;
+            Optional<NormParameters> utilityNormOpt = normParametersRepository.findById(request.getUtilityNormId());
+            if (utilityNormOpt.isPresent()) {
+                NormParameters candidate = utilityNormOpt.get();
+                if (candidate.getNormTypeFKId() != null && candidate.getNormTypeFKId() == 1) {
+                    if (request.getUtilityPlant().equals(candidate.getPlantFkId())) {
+                        utilityNorm = candidate;
+                        logger.info("[UPDATE Source V2] Step 1b done - utility norm validated: id={}, name={}, normType={}, plant={}",
+                                utilityNorm.getId(), utilityNorm.getName(), utilityNorm.getNormTypeFKId(), utilityNorm.getPlantFkId());
+                    } else {
+                        logger.warn("[UPDATE Source V2] Step 1b - utility norm {} plant mismatch: expected={}, actual={}",
+                                request.getUtilityNormId(), request.getUtilityPlant(), candidate.getPlantFkId());
+                        response.setCode(400);
+                        response.setMessage("utilityNormId does not belong to the selected utilityPlant");
+                        return response;
+                    }
+                } else {
+                    logger.warn("[UPDATE Source V2] Step 1b - utility norm {} has wrong NormType_FK_Id: {} (expected 1)",
+                            request.getUtilityNormId(), candidate.getNormTypeFKId());
+                    response.setCode(400);
+                    response.setMessage("utilityNormId must be a NormType_FK_Id=1 norm (utility norm)");
+                    return response;
+                }
+            } else {
+                logger.warn("[UPDATE Source V2] Step 1b - utility norm not found: {}", request.getUtilityNormId());
+                response.setCode(404);
+                response.setMessage("Utility norm not found: " + request.getUtilityNormId());
+                return response;
+            }
+            UUID powerDisNormId = utilityNorm.getId();
+
+            // --- Step 3: Update CPPImportPower with user-selected utility norm + cost centers ---
+            CPPImportPower importPower = repository.findByNormParameterFkId(normParameterId)
+                    .stream()
+                    .filter(r -> !Boolean.TRUE.equals(r.getIsDeleted()))
+                    .max(Comparator.comparing(CPPImportPower::getUpdatedDate,
+                            Comparator.nullsFirst(Comparator.naturalOrder())))
+                    .orElse(null);
+            if (importPower != null) {
+                importPower.setUtilityNormParameterFkId(powerDisNormId);
+                importPower.setUtilityCostCenterFkId(request.getUtilityCostCenter());
+                importPower.setMaterialCostCenterFkId(request.getMaterialCostCenter());
+                importPower.setUpdatedDate(LocalDateTime.now());
+                repository.save(importPower);
+                logger.info("[UPDATE Source V2] Step 3 done - CPPImportPower {} updated (utilityNorm={}, utilityCC={}, materialCC={})",
+                        importPower.getId(), powerDisNormId, request.getUtilityCostCenter(), request.getMaterialCostCenter());
+
+                // --- Step 4: Sync SR mapping cost centers ---
+                logger.info("[UPDATE Source V2] Step 4 - syncing SR mapping entry for importPowerId={}", importPower.getId());
+                syncSrMappingCostCentersForImportPower(
+                        importPower.getCppPlantFkId(),
+                        request.getProcurementPlant(),
+                        request.getUtilityPlant(),
+                        norm,
+                        utilityNorm,
+                        request.getMaterialCostCenter(),
+                        request.getUtilityCostCenter(),
+                        importPower.getAopYear());
+                logger.info("[UPDATE Source V2] Step 4 done - SR mapping flow invoked");
+            } else {
+                logger.warn("[UPDATE Source V2] Step 3 skipped - No CPPImportPower row found for normParameterId={}", normParameterId);
+            }
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("normParameterId", saved.getId());
+            data.put("name", saved.getName());
+            data.put("displayName", saved.getDisplayName());
+            data.put("uom", saved.getUom());
+            data.put("sapCode", saved.getSapMaterialCode());
+            data.put("utilityNormId", powerDisNormId);
+
+            response.setCode(200);
+            response.setMessage("Import power source updated successfully (V2)");
+            response.setData(data);
+
+        } catch (Exception e) {
+            logger.error("[UPDATE Source V2] Error: {}", e.getMessage(), e);
+            response.setCode(500);
+            response.setMessage("Failed to update import power source (V2): " + e.getMessage());
+            response.setData(null);
         }
 
         return response;

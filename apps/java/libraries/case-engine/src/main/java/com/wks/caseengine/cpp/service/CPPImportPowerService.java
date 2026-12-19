@@ -76,4 +76,25 @@ public interface CPPImportPowerService {
      * @return AOPMessageVM with data = List<UtilityPlantDTO>
      */
     AOPMessageVM getUtilityPlants(UUID cppPlantId);
+
+    // ========================================
+    // V2 FLOW — USER-SELECTED UTILITY NORM (no hardcoded SAP code)
+    // ========================================
+
+    /**
+     * V2: Add a new import power source where the user explicitly selects
+     * the utility NormParameters row (utilityNormId) instead of relying on
+     * the hardcoded findPowerDisNorm lookup (SAPMaterialCode=310027910, NormType=1).
+     *
+     * The utilityNormId must point to a NormParameters row with
+     * NormType_FK_Id = 1 and Plant_FK_Id = utilityPlant.
+     */
+    AOPMessageVM addImportPowerSourceV2(AddImportPowerSourceRequestDTO request);
+
+    /**
+     * V2: Update an import power source where the user explicitly selects
+     * the utility NormParameters row (utilityNormId) instead of relying on
+     * the hardcoded findPowerDisNorm lookup.
+     */
+    AOPMessageVM updateImportPowerSourceV2(UUID normParameterId, UpdateImportPowerSourceRequestDTO request);
 }
