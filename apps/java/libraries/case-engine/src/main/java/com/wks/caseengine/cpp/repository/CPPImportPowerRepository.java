@@ -21,8 +21,11 @@ public interface CPPImportPowerRepository extends JpaRepository<CPPImportPower, 
      * Query logic (3 steps):
      *  1. ImportPlants CTE — find all plants in the Plants table whose
      *     SourceName (stored as a UUID string = the parent CPP plant ID) matches
-     *     any of the supplied plantIds AND whose BusinessCategoryName = 'Import'.
+     *     any of the supplied plantIds.
      *     TRY_CONVERT is used so non-UUID SourceName values are silently skipped.
+     *     NOTE: BusinessCategoryName filter was removed because V2 flow allows
+     *     cross-plant procurement plant selection (any plant in the cluster),
+     *     not just Import-category plants.
      *
      *  2. Join CPPImportPower on BOTH:
      *       - ImportPlantFK_ID = the found import plant Id
@@ -45,7 +48,6 @@ public interface CPPImportPowerRepository extends JpaRepository<CPPImportPower, 
                 TRY_CONVERT(UNIQUEIDENTIFIER, p.SourceName)  AS cppPlantId
             FROM [dbo].[Plants] p WITH(NOLOCK)
             WHERE TRY_CONVERT(UNIQUEIDENTIFIER, p.SourceName) IN :plantIds
-              AND p.BusinessCategoryName = 'Import'
         )
         SELECT
             ip.Id                                           AS id,
@@ -180,12 +182,15 @@ public interface CPPImportPowerRepository extends JpaRepository<CPPImportPower, 
      * Finds the CPP_SR_Mapping_Master row created for an import power source.
      * The master stores the material (sender) norm in Utility_NormParameter_FK_Id
      * and the Power_dis (receiver) norm in Generation_NormParameter_FK_Id.
+     * Only matches records with recordType = 'IMPORT_POWER' so that manual
+     * SR mapping screen records (recordType IS NULL) are not affected.
      */
     @Query(value = """
         SELECT TOP 1 ID
         FROM [dbo].[CPP_SR_Mapping_Master] WITH(NOLOCK)
         WHERE Utility_NormParameter_FK_Id = :senderNormId
           AND Generation_NormParameter_FK_Id = :receiverNormId
+          AND recordType = 'IMPORT_POWER'
         """, nativeQuery = true)
     List<String> findSrMappingMasterId(
             @Param("senderNormId") String senderNormId,
@@ -203,4 +208,41 @@ public interface CPPImportPowerRepository extends JpaRepository<CPPImportPower, 
      */
     List<CPPImportPower> findByNormParameterFkIdAndCppPlantFkIdAndAopYear(
             UUID normParameterFkId, UUID cppPlantFkId, String aopYear);
+
+    /**
+     * Finds CPPImportPower rows matching both the material norm and the utility norm
+     * for a given AOP year. Used when deleting an SR mapping record with
+     * recordType='IMPORT_POWER' to locate the linked import power source(s).
+     * The SR mapping master stores material norm in Utility_NormParameter_FK_Id
+     * and utility norm in Generation_NormParameter_FK_Id — this method maps them
+     * to CPPImportPower.NormParameter_FK_Id and CPPImportPower.Utility_NormParameter_FK_Id.
+     */
+    @Query("""
+        SELECT ip FROM CPPImportPower ip
+        WHERE ip.normParameterFkId = :materialNormId
+          AND ip.utilityNormParameterFkId = :utilityNormId
+          AND ip.aopYear = :aopYear
+          AND (ip.isDeleted IS NULL OR ip.isDeleted = false)
+        """)
+    List<CPPImportPower> findByNormPairAndAopYear(
+            @Param("materialNormId") UUID materialNormId,
+            @Param("utilityNormId") UUID utilityNormId,
+            @Param("aopYear") String aopYear);
+
+    /**
+     * Finds ALL CPPImportPower rows matching the material norm + utility norm
+     * across ALL AOP years (not soft-deleted). Used when updating cost centers
+     * from the SR mapping screen for recordType='IMPORT_POWER' records — the
+     * SR mapping master is year-agnostic, so all year-specific CPPImportPower
+     * rows for that norm pair should reflect the cost center change.
+     */
+    @Query("""
+        SELECT ip FROM CPPImportPower ip
+        WHERE ip.normParameterFkId = :materialNormId
+          AND ip.utilityNormParameterFkId = :utilityNormId
+          AND (ip.isDeleted IS NULL OR ip.isDeleted = false)
+        """)
+    List<CPPImportPower> findByNormPairAllYears(
+            @Param("materialNormId") UUID materialNormId,
+            @Param("utilityNormId") UUID utilityNormId);
 }

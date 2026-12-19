@@ -14,12 +14,12 @@ const ImportPower = () => {
           onSourceDeleted={() => setAllocationRefreshKey((k) => k + 1)}
         />
       </Stack>
-      <Stack sx={{ mb: 2 }}>
+      {/* <Stack sx={{ mb: 2 }}>
         <ProcessUnitGrid
           importData={importData}
           refreshKey={allocationRefreshKey}
         />
-      </Stack>
+      </Stack> */}
     </Box>
   )
 }

@@ -11,11 +11,11 @@ import com.wks.caseengine.message.vm.AOPMessageVM;
 
 public interface JMDCPPNormsService {
 
-    AOPMessageVM getCPPNormsForPlants(List<UUID> plantIds, String financialYear, String fromDate, String toDate);
+    AOPMessageVM getCPPNormsForPlants(List<UUID> plantIds, String financialYear, String fromDate, String toDate, String siteName);
 
     AOPMessageVM saveOrUpdateCPPNorms(List<CPPNormsRequestDTO> dtoList, String financialYear, String modifiedBy);
 
-    byte[] exportCPPNorms(List<UUID> plantIds, String financialYear, String startDate, String endDate) throws IOException;
+    byte[] exportCPPNorms(List<UUID> plantIds, String financialYear, String startDate, String endDate, String siteName) throws IOException;
 
     AOPMessageVM importCPPNorms(List<UUID> plantIds, String financialYear, MultipartFile file, String modifiedBy) throws IOException;
 
