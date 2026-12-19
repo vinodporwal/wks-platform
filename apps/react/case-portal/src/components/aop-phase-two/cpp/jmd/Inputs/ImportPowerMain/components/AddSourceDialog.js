@@ -500,6 +500,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 required
                 size='small'
                 autoFocus
+                disabled={isEditMode}
               />
             </Grid>
 
@@ -515,6 +516,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 error={formError.displayName.isError}
                 helperText={formError.displayName.errorMessage}
                 size='small'
+                disabled={isEditMode}
               />
             </Grid>
 
@@ -529,6 +531,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 helperText={formError.sapCode.errorMessage}
                 required
                 size='small'
+                disabled={isEditMode}
               />
             </Grid>
 
@@ -543,6 +546,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 helperText={formError.uom.errorMessage}
                 required
                 size='small'
+                disabled={isEditMode}
               />
             </Grid>
 
@@ -598,6 +602,7 @@ const AddSourceDialog = ({ open, onClose, onSuccess, editRowData = null }) => {
                 onChange={(e, newValue) =>
                   handleFieldChange('utilityPlant', newValue?.value || '')
                 }
+                disabled={isEditMode}
                 renderInput={(params) => (
                   <TextField
                     {...params}

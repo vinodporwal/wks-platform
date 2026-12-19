@@ -1614,22 +1614,36 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                             Comparator.nullsFirst(Comparator.naturalOrder())))
                     .orElse(null);
             if (importPower != null) {
-                // Resolve Power_dis once — used for both the FK update and the SR mapping DTO
+                // Resolve Power_dis once — used for both the FK update and the SR mapping DTO.
+                // Only overwrite Utility_NormParameter_FK_Id when a new norm is found;
+                // otherwise preserve the existing FK to avoid clearing utility name/code.
                 NormParameters powerDisNorm = findPowerDisNorm(request.getUtilityPlant()).orElse(null);
                 UUID powerDisNormId = powerDisNorm != null ? powerDisNorm.getId() : null;
                 logger.info("[UPDATE Source] Step 3 - Power_dis norm resolved for utilityPlant={}: {}",
                         request.getUtilityPlant(), powerDisNormId != null ? powerDisNormId : "NOT FOUND");
-                importPower.setUtilityNormParameterFkId(powerDisNormId);
+                if (powerDisNormId != null) {
+                    importPower.setUtilityNormParameterFkId(powerDisNormId);
+                }
                 importPower.setUtilityCostCenterFkId(request.getUtilityCostCenter());
                 importPower.setMaterialCostCenterFkId(request.getMaterialCostCenter());
                 importPower.setUpdatedDate(LocalDateTime.now());
                 repository.save(importPower);
                 logger.info("[UPDATE Source] Step 3 done - CPPImportPower {} updated (utilityNorm={}, utilityCC={}, materialCC={})",
-                        importPower.getId(), powerDisNormId, request.getUtilityCostCenter(), request.getMaterialCostCenter());
+                        importPower.getId(), powerDisNormId != null ? powerDisNormId : importPower.getUtilityNormParameterFkId(),
+                        request.getUtilityCostCenter(), request.getMaterialCostCenter());
 
-                // Keep the SR mapping entry in sync (same flow as the SR mapping screen)
+                // For SR mapping, fall back to the existing utility norm if re-resolution failed
+                if (powerDisNorm == null && importPower.getUtilityNormParameterFkId() != null) {
+                    powerDisNorm = normParametersRepository
+                            .findById(importPower.getUtilityNormParameterFkId())
+                            .orElse(null);
+                }
+
+                // Keep the SR mapping entry in sync — update cost centers on the
+                // existing master via the lightweight API (same as SR mapping screen),
+                // or create a new master if none exists yet.
                 logger.info("[UPDATE Source] Step 4 - syncing SR mapping entry for importPowerId={}", importPower.getId());
-                createSrMappingForImportPower(
+                syncSrMappingCostCentersForImportPower(
                         importPower.getCppPlantFkId(),
                         request.getProcurementPlant(),
                         request.getUtilityPlant(),
@@ -1637,7 +1651,6 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
                         powerDisNorm,
                         request.getMaterialCostCenter(),
                         request.getUtilityCostCenter(),
-                        null,
                         importPower.getAopYear());
                 logger.info("[UPDATE Source] Step 4 done - SR mapping flow invoked");
             } else {
@@ -1837,6 +1850,64 @@ public class CPPImportPowerServiceImpl implements CPPImportPowerService {
     // ========================================
     // SR MAPPING ENTRY FOR IMPORT POWER SOURCE
     // ========================================
+
+    /**
+     * Syncs cost-center changes to the SR mapping master for an import power source.
+     *
+     * Flow:
+     *  1. Find the existing CPP_SR_Mapping_Master by norm pair (material norm + power dis norm).
+     *  2. If found → call {@link CPPSRMappingService#updateSRMappingCostCenters} to update
+     *     only the cost-center columns (same lightweight API the SR mapping screen uses).
+     *  3. If not found → fall back to {@link #createSrMappingForImportPower} which creates
+     *     a new master via the full {@code updateSRMappingsByPlant} flow.
+     */
+    private void syncSrMappingCostCentersForImportPower(UUID cppPlantId, UUID procurementPlantId,
+                                                        UUID utilityPlantId, NormParameters materialNorm,
+                                                        NormParameters powerDisNorm,
+                                                        UUID materialCostCenterId, UUID utilityCostCenterId,
+                                                        String aopYear) {
+        try {
+            if (materialNorm == null || materialNorm.getId() == null
+                    || powerDisNorm == null || powerDisNorm.getId() == null) {
+                logger.warn("[SR Mapping] Cannot sync cost centers – missing materialNorm or powerDisNorm");
+                return;
+            }
+
+            // Find existing SR mapping master by norm pair
+            List<String> masterIds = repository.findSrMappingMasterId(
+                    materialNorm.getId().toString(),
+                    powerDisNorm.getId().toString());
+
+            if (!masterIds.isEmpty()) {
+                // Existing master found — update only cost centers via lightweight API
+                UUID srMappingId = UUID.fromString(masterIds.get(0));
+                logger.info("[SR Mapping] Found existing master ID={} – updating cost centers via updateSRMappingCostCenters",
+                        srMappingId);
+
+                SRMappingDTO ccDto = new SRMappingDTO();
+                ccDto.setId(srMappingId);
+                ccDto.setSenderCostCenterId(materialCostCenterId);   // material CC → sender
+                ccDto.setReceiverCostCenterId(utilityCostCenterId);   // utility CC → receiver
+
+                AOPMessageVM ccResponse = cppSRMappingService.updateSRMappingCostCenters(
+                        List.of(ccDto));
+                logger.info("[SR Mapping] updateSRMappingCostCenters result - code: {}, message: {}",
+                        ccResponse.getCode(), ccResponse.getMessage());
+            } else {
+                // No existing master — create one via the full flow (new source scenario)
+                logger.info("[SR Mapping] No existing master found for norm pair – creating via createSrMappingForImportPower");
+                createSrMappingForImportPower(
+                        cppPlantId, procurementPlantId, utilityPlantId,
+                        materialNorm, powerDisNorm,
+                        materialCostCenterId, utilityCostCenterId,
+                        null, aopYear);
+            }
+        } catch (Exception e) {
+            // SR mapping failure must not roll back the import power source save
+            logger.error("[SR Mapping] Error syncing cost centers for import power source: {}",
+                    e.getMessage(), e);
+        }
+    }
 
     /**
      * Builds an SRMappingDTO for an import power source and delegates to the
