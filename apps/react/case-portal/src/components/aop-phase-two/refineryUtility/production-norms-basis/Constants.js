@@ -130,11 +130,13 @@ const Constants = ({ startDate, endDate }) => {
         cleanName === 'compressed air fixed ratio' ||
         cleanDisplayName === 'compressed air fixed ratio' ||
         cleanName.includes('compressed air fixed ratio') ||
-        cleanDisplayName.includes('compressed air fixed ratio')
+        cleanDisplayName.includes('compressed air fixed ratio') ||
+        cleanName.includes('norms hhp steam/oxygen') ||
+        cleanDisplayName.includes('norms hhp steam/oxygen')
 
-      // 3 decimals: PCG ASU (DTA / SEZ) compressed air fixed ratio
+      // 4 decimals: PCG ASU (DTA / SEZ) compressed air fixed ratio & Norms HHP Steam/Oxygen
       if (isPcgAsuPlant && isCompressedAirFixedRatio) {
-        return num.toFixed(3)
+        return num.toFixed(4)
       }
 
       if (isSpecialPlant) {
