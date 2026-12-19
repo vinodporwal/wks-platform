@@ -20,9 +20,11 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.RequestBody;
 
 import com.wks.caseengine.dto.MonthWiseDataDTO;
+import com.wks.caseengine.dto.ShutdownGradeWiseDTO;
 import com.wks.caseengine.dto.ShutDownPlanDTO;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.service.ShutDownPlanService;
+import com.wks.caseengine.service.ShutdownGradeWiseService;
 
 
 
@@ -32,6 +34,9 @@ public class ShutDownPlanController {
 	
 	@Autowired
 	private ShutDownPlanService shutDownPlanService;
+
+	@Autowired
+	private ShutdownGradeWiseService shutdownGradeWiseService;
 	
 	@GetMapping(value = "/shutdown")
     public ResponseEntity<List<ShutDownPlanDTO>> findMaintenanceDetailsByPlantIdAndType( @RequestParam String plantId, @RequestParam String maintenanceTypeName, @RequestParam String year){
@@ -287,5 +292,53 @@ public class ShutDownPlanController {
 		        List data = shutDownPlanService.getShutdownMonths(plantId, maintenanceName,year,gradeId);
 		        return ResponseEntity.ok(data);
 		  }  
+
+		  @GetMapping(value = "/shutdown-grade-wise")
+	public ResponseEntity<List<ShutdownGradeWiseDTO>> getShutdownGradeWise(@RequestParam UUID plantId,
+			@RequestParam String maintenanceTypeName, @RequestParam String year) {
+		List<ShutdownGradeWiseDTO> list = null;
+		try {
+			list = shutdownGradeWiseService.getShutdownGradeWise(plantId, maintenanceTypeName, year);
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		return ResponseEntity.ok(list);
+	}
+
+	@PostMapping(value = "/shutdown-grade-wise/{plantId}")
+	public ResponseEntity<List<ShutdownGradeWiseDTO>> saveShutdownGradeWise(@PathVariable UUID plantId,
+			@RequestBody List<ShutdownGradeWiseDTO> dtoList) {
+		shutdownGradeWiseService.saveShutdownGradeWise(plantId, dtoList);
+		return ResponseEntity.ok(dtoList);
+	}
+
+	@GetMapping(value = "/shutdown-grade-wise-export")
+	public ResponseEntity<byte[]> shutdownGradeWiseExport(@RequestParam String year, @RequestParam String plantId,
+			@RequestParam String maintenanceTypeName) {
+		try {
+			byte[] excelBytes = shutdownGradeWiseService.exportShutdownGradeWise(year, plantId, maintenanceTypeName,
+					false, null);
+
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.parseMediaType(
+					"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+			headers.setContentDisposition(ContentDisposition.builder("attachment")
+					.filename("slowdown-grade-wise.xlsx")
+					.build());
+			headers.setContentLength(excelBytes.length);
+
+			return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+		} catch (Exception e) {
+			return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@PostMapping(value = "/shutdown-grade-wise-import", consumes = "multipart/form-data")
+	public AOPMessageVM importShutdownGradeWise(@RequestParam("plantId") String plantId,
+			@RequestParam("year") String year, @RequestParam String maintenanceTypeName,
+			@RequestParam("file") MultipartFile file) {
+		return shutdownGradeWiseService.importShutdownGradeWise(year, UUID.fromString(plantId), maintenanceTypeName,
+				file);
+	}
 }
 

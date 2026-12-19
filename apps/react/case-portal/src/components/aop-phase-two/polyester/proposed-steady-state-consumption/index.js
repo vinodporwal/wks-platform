@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useSession } from 'SessionStoreContext'
 import { Box } from '@mui/material'
 import { getRoleName } from 'services/role-service'
@@ -46,7 +46,7 @@ const ProposedSteadyStateConsumption = () => {
   const IS_RELEASED = isReleased
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED)
   const { previousFYFormatted } = GetFinancialYear(AOP_YEAR)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
   const [snackbarData, setSnackbarData] = useState({
@@ -92,7 +92,9 @@ const ProposedSteadyStateConsumption = () => {
       if (isBMD) {
         response = await ProposedAopApiService.saveProposedAOPWithGrade(
           keycloak,
-          payload
+          payload,
+          PLANT_ID,
+          AOP_YEAR
         )
       } else {
         response = await ProposedAopApiService.saveProposedAOP(
@@ -180,6 +182,7 @@ const ProposedSteadyStateConsumption = () => {
         setGrades(normalized)
         if (response?.data?.length > 0) {
           setGradeId(response?.data[0]?.gradeId)
+          setGradeName(normalized[0]?.name)
         }
       }
       fetchData(response?.data[0]?.gradeId)
@@ -299,7 +302,7 @@ const ProposedSteadyStateConsumption = () => {
     }
   }, [PLANT_ID, AOP_YEAR, oldYear, yearChanged, keycloak, isBMD])
 
-  const productionColumns = [
+  const productionColumns = useMemo(() => [
     {
       field: 'sapCode',
       title: 'SAP MAT Code',
@@ -349,7 +352,7 @@ const ProposedSteadyStateConsumption = () => {
     {
       field: 'proposed',
       title: `Proposed AOP ${AOP_YEAR}`,
-      editable: true,
+      editable: gradeName === 'All Grade' ? false : true,
       type: 'number1',
       minWidth: 160,
       format: valueFormat,
@@ -358,10 +361,10 @@ const ProposedSteadyStateConsumption = () => {
     {
       field: 'remarks',
       title: 'Remarks',
-      editable: true,
+      editable: gradeName === 'All Grade' ? false : true,
       minWidth: 200,
     },
-  ]
+  ],[gradeName])
 
   const handleCalculate = async () => {
     setLoading(true)
@@ -454,6 +457,8 @@ const ProposedSteadyStateConsumption = () => {
         response = await ProposedAopApiService.importProposedAOPWithGrade(
           rawFile,
           keycloak,
+          PLANT_ID,
+          AOP_YEAR
         )
       } else {
         response = await ProposedAopApiService.importProposedAOP(
@@ -499,7 +504,13 @@ const ProposedSteadyStateConsumption = () => {
       })
     } 
   }
-
+  const handleGradeChange = (selectedGradeId) => {
+    setGradeId(selectedGradeId)
+    const selectedGrade = grades.find((g) => (g.gradeId ?? g.id) === selectedGradeId)
+    const selectedName = selectedGrade?.name ?? null
+    setGradeName(selectedName)
+    fetchData(selectedGradeId)
+  }
   const permissions = {
     showAction: true,
     addButton: false,
@@ -560,7 +571,7 @@ const ProposedSteadyStateConsumption = () => {
           customHeight={70}
           dropdownConfig={dropdownConfig}
           selectedDropdownValue={gradeId || ''}
-          setSelectedDropdownValue={setGradeId}
+          setSelectedDropdownValue={handleGradeChange}
           paginationConfig={{
             threshold: 100,
             buttonCount: 5,

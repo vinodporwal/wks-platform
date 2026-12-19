@@ -395,8 +395,14 @@ const KendoDataTables = ({
   const showDeleteAll =
     (permissions?.deleteAllBtn && selectedUsers.length > 1) ||
     (permissions?.deleteMultiple && selectedRows.length > 0)
-  const { verticalChange, oldYear, year, plantObject, siteObject } =
-    dataGridStore
+  const {
+    verticalChange,
+    verticalObject,
+    oldYear,
+    year,
+    plantObject,
+    siteObject,
+  } = dataGridStore
   const IS_OLD_YEAR = oldYear?.oldYear
   const AOP_YEAR = year?.selectedYear
   const PLANT_ID = plantObject?.id
@@ -405,7 +411,17 @@ const KendoDataTables = ({
   const { isReleased } = dataGridStore
   const IS_RELEASED = isReleased
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED)
-  const IntegerDaysEditor = useIntegerDaysEditor(configType, AOP_YEAR)
+  const disableMaxDaysValidation =
+    (verticalObject?.name || verticalChange?.selectedVertical || '')
+      .toLowerCase()
+      .trim() === 'aromatics' &&
+    (SiteName || '').toLowerCase().trim() === 'dta' &&
+    (plantName || '').toLowerCase().trim() === 'aromatics'
+  const IntegerDaysEditor = useIntegerDaysEditor(
+    configType,
+    AOP_YEAR,
+    disableMaxDaysValidation,
+  )
   const StableFeedTypeOrNumericEditor = useMemo(() => {
     const Editor = (props) => (
       <FeedTypeOrNumericEditor
