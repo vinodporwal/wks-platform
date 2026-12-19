@@ -1,6 +1,7 @@
 package com.wks.caseengine.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -65,6 +66,8 @@ public interface ShutdownNormsRepository extends JpaRepository<ShutdownNormsValu
 			      nativeQuery = true
 			    )
 			    List<ShutdownNormsValue> findByPlantFkIdAndFinancialYear(@Param("plantId") UUID plantId,@Param("FinancialYear") String FinancialYear);
+
+        Optional<ShutdownNormsValue> findByPlantFkIdAndMaterialFkIdAndFinancialYear(@Param("plantId") UUID plantId,@Param("materialId") UUID materialId,@Param("FinancialYear") String FinancialYear);
 
 }
 

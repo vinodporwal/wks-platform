@@ -943,6 +943,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 
 		// intialise plant Id 
 		plantId = UUID.fromString(shutdownNormsValueDTOList.get(0).getPlantFkId());
+		
 		Plants plant = plantsRepository.findById(plantId).get();
 		Sites site = siteRepository.findById(plant.getSiteFkId()).get();
 		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
@@ -956,6 +957,10 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	    
 	    try {
 	        for (ShutdownNormsValueDTO dto : shutdownNormsValueDTOList) {
+
+				UUID siteId = dto.getSiteFkId() != null ? UUID.fromString(dto.getSiteFkId()) : null;
+				UUID verticalId = dto.getVerticalFkId() != null ? UUID.fromString(dto.getVerticalFkId()) : null;
+
 	            if (dto.getSaveStatus() != null && dto.getSaveStatus().equalsIgnoreCase("Failed")) {
 	                failedList.add(dto);
 	                continue;
@@ -963,46 +968,35 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 
 	            year = dto.getFinancialYear();
 	            plantId = UUID.fromString(dto.getPlantFkId());
-	            ShutdownNormsValue existingEntity = null;
+				UUID materialId = UUID.fromString(dto.getMaterialFkId());
+				Optional<ShutdownNormsValue> existingEntity = shutdownNormsRepository.findByPlantFkIdAndMaterialFkIdAndFinancialYear(plantId, materialId, year);
+	            ShutdownNormsValue shutdownNormsValue = null;
 
-	            if (dto.getId() != null && !dto.getId().isEmpty()) {
-	                existingEntity = shutdownNormsRepository.findById(UUID.fromString(dto.getId())).orElse(null);
+	            if (existingEntity.isPresent()) {
+	                shutdownNormsValue = existingEntity.get();
+					shutdownNormsValue.setModifiedOn(new Date());
+
+					// remark validation
+					boolean isRemarkValid = isRemarkValidForShutdownNorms(shutdownNormsValue, dto);
+					if (!isRemarkValid) {
+						dto.setSaveStatus("Failed");
+						dto.setErrDescription("Please update remark");
+						failedList.add(dto);
+						continue;
+					}
 	            } else {
-	                UUID siteId = dto.getSiteFkId() != null ? UUID.fromString(dto.getSiteFkId()) : null;
-	                UUID verticalId = dto.getVerticalFkId() != null ? UUID.fromString(dto.getVerticalFkId()) : null;
-	                UUID materialId = dto.getMaterialFkId() != null ? UUID.fromString(dto.getMaterialFkId()) : null;
-	                UUID foundId = shutdownNormsRepository.findIdByFilters(plantId, siteId, verticalId, materialId, year);
-	                if (foundId != null) {
-	                    existingEntity = shutdownNormsRepository.findById(foundId).orElse(null);
-	                }
+	              
+	                  shutdownNormsValue = new ShutdownNormsValue();
+					  shutdownNormsValue.setCreatedOn(new Date());
+					  shutdownNormsValue.setFinancialYear(year);
+					  if (dto.getSiteFkId() != null) shutdownNormsValue.setSiteFkId(UUID.fromString(dto.getSiteFkId()));
+					  if (dto.getPlantFkId() != null) shutdownNormsValue.setPlantFkId(UUID.fromString(dto.getPlantFkId()));
+					  if (dto.getVerticalFkId() != null) shutdownNormsValue.setVerticalFkId(UUID.fromString(dto.getVerticalFkId()));
+					  if (dto.getMaterialFkId() != null) shutdownNormsValue.setMaterialFkId(UUID.fromString(dto.getMaterialFkId()));
+					  if (dto.getNormParameterTypeId() != null) {
+						  shutdownNormsValue.setNormParameterTypeFkId(UUID.fromString(dto.getNormParameterTypeId()));
 	            }
-
-	            if (existingEntity != null) {
-	                boolean monthChanged = false;
-	                if (!Objects.equals(existingEntity.getApril(), Optional.ofNullable(dto.getApril()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getMay(), Optional.ofNullable(dto.getMay()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getJune(), Optional.ofNullable(dto.getJune()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getJuly(), Optional.ofNullable(dto.getJuly()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getAugust(), Optional.ofNullable(dto.getAugust()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getSeptember(), Optional.ofNullable(dto.getSeptember()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getOctober(), Optional.ofNullable(dto.getOctober()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getNovember(), Optional.ofNullable(dto.getNovember()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getDecember(), Optional.ofNullable(dto.getDecember()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getJanuary(), Optional.ofNullable(dto.getJanuary()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getFebruary(), Optional.ofNullable(dto.getFebruary()).orElse(0.0))) monthChanged = true;
-	                if (!Objects.equals(existingEntity.getMarch(), Optional.ofNullable(dto.getMarch()).orElse(0.0))) monthChanged = true;
-
-	                boolean remarkChanged = !Objects.equals(existingEntity.getRemarks(), dto.getRemarks());
-
-	                if (monthChanged && !remarkChanged) {
-	                    dto.setSaveStatus("Failed");
-	                    dto.setErrDescription("Please update remark");
-	                    failedList.add(dto);
-	                    continue; 
-	                }
-	            }
-
-	            ShutdownNormsValue shutdownNormsValue = (existingEntity != null) ? existingEntity : new ShutdownNormsValue();
+			}
 	            
 	            try {
 	                shutdownNormsValue.setApril(Optional.ofNullable(dto.getApril()).orElse(0.0));
@@ -1023,26 +1017,12 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	                failedList.add(dto);
 	                continue;
 	            }
-	            if (existingEntity != null) {
-	                shutdownNormsValue.setModifiedOn(new Date());
-	            } else {
-	                shutdownNormsValue.setCreatedOn(new Date());
-	                if (dto.getSiteFkId() != null) shutdownNormsValue.setSiteFkId(UUID.fromString(dto.getSiteFkId()));
-	                if (dto.getPlantFkId() != null) shutdownNormsValue.setPlantFkId(UUID.fromString(dto.getPlantFkId()));
-	                if (dto.getVerticalFkId() != null) shutdownNormsValue.setVerticalFkId(UUID.fromString(dto.getVerticalFkId()));
-	                if (dto.getMaterialFkId() != null) shutdownNormsValue.setMaterialFkId(UUID.fromString(dto.getMaterialFkId()));
-	                if (dto.getNormParameterTypeId() != null) {
-	                    shutdownNormsValue.setNormParameterTypeFkId(UUID.fromString(dto.getNormParameterTypeId()));
-	                }
-	            }
 
-	            shutdownNormsValue.setFinancialYear(year);
-	            shutdownNormsValue.setRemarks(dto.getRemarks());
+				shutdownNormsValue.setRemarks(dto.getRemarks());
 	            shutdownNormsValue.setMcuVersion("V1");
 	            shutdownNormsValue.setUpdatedBy(Utility.getUserName());
 
-	            shutdownNormsValueList.add(shutdownNormsRepository.save(shutdownNormsValue));
-	            System.out.println("Data Saved Successfully");
+				shutdownNormsRepository.save(shutdownNormsValue);
 	        }
 
 			if(refineryUtility) { 
@@ -1080,6 +1060,31 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	        ex.printStackTrace();
 	        throw new RuntimeException("Failed to save data", ex);
 	    }
+	}
+
+	private boolean isRemarkValidForShutdownNorms(ShutdownNormsValue existingEntity, ShutdownNormsValueDTO dto) {  
+
+		boolean monthChanged = false;
+		if (!Objects.equals(existingEntity.getApril(), Optional.ofNullable(dto.getApril()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getMay(), Optional.ofNullable(dto.getMay()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getJune(), Optional.ofNullable(dto.getJune()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getJuly(), Optional.ofNullable(dto.getJuly()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getAugust(), Optional.ofNullable(dto.getAugust()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getSeptember(), Optional.ofNullable(dto.getSeptember()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getOctober(), Optional.ofNullable(dto.getOctober()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getNovember(), Optional.ofNullable(dto.getNovember()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getDecember(), Optional.ofNullable(dto.getDecember()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getJanuary(), Optional.ofNullable(dto.getJanuary()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getFebruary(), Optional.ofNullable(dto.getFebruary()).orElse(0.0))) monthChanged = true;
+		if (!Objects.equals(existingEntity.getMarch(), Optional.ofNullable(dto.getMarch()).orElse(0.0))) monthChanged = true;
+
+		boolean remarkChanged = !Objects.equals(existingEntity.getRemarks(), dto.getRemarks());
+
+		if (monthChanged && !remarkChanged) {
+			return false; 
+		}
+
+		return true;
 	}
 
 
@@ -1204,16 +1209,18 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 		
 		String year=null;
 		UUID plantId=null;
+		UUID gradeId=null;
 		List<ShutdownNormsValueDTO> failedList = new ArrayList<>();
 		try {
 
 			for (ShutdownNormsValueDTO shutdownNormsValueDTO : shutdownNormsValueDTOList) {
 
+				UUID recordGradeId = null;
+
 				year=shutdownNormsValueDTO.getFinancialYear();
 				plantId=UUID.fromString(shutdownNormsValueDTO.getPlantFkId());
 
 		List<GradeShutdownNormsValue> gradeShutdownNormsValueList=new ArrayList<>();
-		UUID gradeId=null;
 
 				if (shutdownNormsValueDTO.getSaveStatus() != null
 						&& shutdownNormsValueDTO.getSaveStatus().equalsIgnoreCase("Failed")) {
@@ -1225,6 +1232,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				if (shutdownNormsValueDTO.getGradeFkId() != null && !shutdownNormsValueDTO.getGradeFkId().trim().isEmpty()) {
 				    try {
 				        gradeId = UUID.fromString(shutdownNormsValueDTO.getGradeFkId());
+						recordGradeId = gradeId;
 				    } catch (IllegalArgumentException e) {
 				        // Handle case where the string is not a valid UUID format
 				        shutdownNormsValueDTO.setSaveStatus("Failed");
@@ -1237,16 +1245,13 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				if (shutdownNormsValueDTO.getMaterialFkId() != null && !shutdownNormsValueDTO.getMaterialFkId().trim().isEmpty()) {
 					materialId = UUID.fromString(shutdownNormsValueDTO.getMaterialFkId());
 				}
-				UUID recordGradeId = null;
-				if (shutdownNormsValueDTO.getGradeFkId() != null && !shutdownNormsValueDTO.getGradeFkId().trim().isEmpty()) {
-					recordGradeId = gradeId;
-				}
+				
 
 				GradeShutdownNormsValue existingRecord = null;
-				if (materialId != null && recordGradeId != null) {
+				
 					existingRecord = gradeShutdownNormsValueRepository.findByMaterialGradePlantAndYear(materialId,
 							recordGradeId, plantId, shutdownNormsValueDTO.getFinancialYear());
-				}
+				
 
 				GradeShutdownNormsValue gradeShutdownNormsValue;
 
@@ -1313,16 +1318,16 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				gradeShutdownNormsValueList.add(gradeShutdownNormsValueRepository.save(gradeShutdownNormsValue));
 			}
 
-			// String name=normParametersRepository.findNormParameterName(gradeId);
-			// if(name!=null && name.equalsIgnoreCase("All Grade")) {
-			// 	Plants plant = plantsRepository.findById(plantId).get();
-			// 	// Sites site = siteRepository.findById(plant.getSiteFkId()).get();
-			// 	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
-			// 	String verticalName = plantsRepository.findVerticalNameByPlantId(plantId);
-			// 	Sites site = siteRepository.findById(plant.getSiteFkId()).get();
-			// 	String procedureName=verticalName+"_"+site.getName()+"_DistributeShutdownGrades";
-			// 	distributeShutdownGrades( procedureName,  year,  plantId.toString());
-			// }
+			String name=normParametersRepository.findNormParameterName(gradeId);
+			if(name!=null && name.equalsIgnoreCase("All Grade")) {
+				Plants plant = plantsRepository.findById(plantId).get();
+				// Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+				Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+				String verticalName = plantsRepository.findVerticalNameByPlantId(plantId);
+				Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+				String procedureName=verticalName+"_"+site.getName()+"_DistributeShutdownGrades";
+				distributeShutdownGrades( procedureName,  year,  plantId.toString());
+			}
 
 			List<ScreenMapping> screenMappingList= screenMappingRepository.findByDependentScreen("shutdown-norms");
 			for(ScreenMapping screenMapping:screenMappingList) {
