@@ -1204,18 +1204,18 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 		
 		String year=null;
 		UUID plantId=null;
+		UUID gradeId=null;
 		List<ShutdownNormsValueDTO> failedList = new ArrayList<>();
 		try {
 
 			for (ShutdownNormsValueDTO shutdownNormsValueDTO : shutdownNormsValueDTOList) {
 
-
+				UUID recordGradeId = null;
 
 				year=shutdownNormsValueDTO.getFinancialYear();
 				plantId=UUID.fromString(shutdownNormsValueDTO.getPlantFkId());
 
 		List<GradeShutdownNormsValue> gradeShutdownNormsValueList=new ArrayList<>();
-		UUID gradeId=null;
 
 				if (shutdownNormsValueDTO.getSaveStatus() != null
 						&& shutdownNormsValueDTO.getSaveStatus().equalsIgnoreCase("Failed")) {
@@ -1227,6 +1227,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				if (shutdownNormsValueDTO.getGradeFkId() != null && !shutdownNormsValueDTO.getGradeFkId().trim().isEmpty()) {
 				    try {
 				        gradeId = UUID.fromString(shutdownNormsValueDTO.getGradeFkId());
+						recordGradeId = gradeId;
 				    } catch (IllegalArgumentException e) {
 				        // Handle case where the string is not a valid UUID format
 				        shutdownNormsValueDTO.setSaveStatus("Failed");
@@ -1239,10 +1240,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				if (shutdownNormsValueDTO.getMaterialFkId() != null && !shutdownNormsValueDTO.getMaterialFkId().trim().isEmpty()) {
 					materialId = UUID.fromString(shutdownNormsValueDTO.getMaterialFkId());
 				}
-				UUID recordGradeId = null;
-				if (shutdownNormsValueDTO.getGradeFkId() != null && !shutdownNormsValueDTO.getGradeFkId().trim().isEmpty()) {
-					recordGradeId = gradeId;
-				}
+				
 
 				GradeShutdownNormsValue existingRecord = null;
 				
@@ -1315,16 +1313,16 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				gradeShutdownNormsValueList.add(gradeShutdownNormsValueRepository.save(gradeShutdownNormsValue));
 			}
 
-			// String name=normParametersRepository.findNormParameterName(gradeId);
-			// if(name!=null && name.equalsIgnoreCase("All Grade")) {
-			// 	Plants plant = plantsRepository.findById(plantId).get();
-			// 	// Sites site = siteRepository.findById(plant.getSiteFkId()).get();
-			// 	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
-			// 	String verticalName = plantsRepository.findVerticalNameByPlantId(plantId);
-			// 	Sites site = siteRepository.findById(plant.getSiteFkId()).get();
-			// 	String procedureName=verticalName+"_"+site.getName()+"_DistributeShutdownGrades";
-			// 	distributeShutdownGrades( procedureName,  year,  plantId.toString());
-			// }
+			String name=normParametersRepository.findNormParameterName(gradeId);
+			if(name!=null && name.equalsIgnoreCase("All Grade")) {
+				Plants plant = plantsRepository.findById(plantId).get();
+				// Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+				Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+				String verticalName = plantsRepository.findVerticalNameByPlantId(plantId);
+				Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+				String procedureName=verticalName+"_"+site.getName()+"_DistributeShutdownGrades";
+				distributeShutdownGrades( procedureName,  year,  plantId.toString());
+			}
 
 			List<ScreenMapping> screenMappingList= screenMappingRepository.findByDependentScreen("shutdown-norms");
 			for(ScreenMapping screenMapping:screenMappingList) {
