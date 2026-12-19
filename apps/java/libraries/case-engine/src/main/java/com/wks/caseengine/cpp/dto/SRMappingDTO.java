@@ -56,4 +56,12 @@ public class SRMappingDTO {
     private String receiverCostCenterCode;
 
     private String remarks;
+
+    /**
+     * Distinguishes SR mapping records created by import power flow
+     * from manual SR mapping screen records.
+     * NULL = manual SR mapping screen record (shown in SR mapping grid)
+     * 'IMPORT_POWER' = created by JMD import power add-source flow (hidden from SR mapping grid)
+     */
+    private String recordType;
 }

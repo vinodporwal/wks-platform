@@ -30,7 +30,7 @@ async function getProposedAOPNormsGrades(keycloak, PLANT_ID, AOP_YEAR) {
   }
 }
 async function getProposedAOPWithGrade(keycloak, plantId, aopYear, gradeId) {
-  const url = `${Config.CaseEngineUrl}/task/proposed-aop?year=${aopYear}&plantId=${plantId}&gradeId=${gradeId}`
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise?year=${aopYear}&plantId=${plantId}&gradeId=${gradeId}`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -44,8 +44,8 @@ async function getProposedAOPWithGrade(keycloak, plantId, aopYear, gradeId) {
     return await Promise.reject(e)
   }
 }
-async function saveProposedAOPWithGrade(keycloak, payload) {
-  const url = `${Config.CaseEngineUrl}/task/save-proposed-aop`
+async function saveProposedAOPWithGrade(keycloak, payload, plantId, year) {
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(year)}`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -70,7 +70,7 @@ async function exportProposedAOPWithGrade(
   year,
   EXCEL_EXPORT_TITLE,
 ) {
-  const url = `${Config.CaseEngineUrl}/task/proposed-aop-export?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(year)}`
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise-export?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(year)}`
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -99,8 +99,8 @@ async function exportProposedAOPWithGrade(
   }
 }
 
-async function importProposedAOPWithGrade(file, keycloak) {
-  const url = `${Config.CaseEngineUrl}/task/proposed-aop-import`
+async function importProposedAOPWithGrade(file, keycloak, plantId, year) {
+  const url = `${Config.CaseEngineUrl}/task/proposed-steady-state-grade-wise-import?plantId=${encodeURIComponent(plantId)}&year=${encodeURIComponent(year)}`
   const formData = new FormData()
   formData.append('file', file)
 

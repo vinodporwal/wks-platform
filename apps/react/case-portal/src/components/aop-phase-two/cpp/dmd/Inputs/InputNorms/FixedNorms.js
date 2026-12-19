@@ -334,6 +334,7 @@ const FixedNorms = () => {
           AOP_YEAR,
           startDate,
           endDate,
+          siteObject?.name,
         )
 
         const normsList = res?.data?.list || []
@@ -355,7 +356,6 @@ const FixedNorms = () => {
           return
         }
         let tempRes = normsList
-          ?.filter((item) => item.issuingUom !== 'MMBTU')
           ?.map((item, index) => {
             const actualNormValue =
               item.actualNorm !== null && item.actualNorm !== undefined
@@ -416,7 +416,7 @@ const FixedNorms = () => {
         setFetchLoading(false)
       }
     },
-    [keycloak, PLANT_ID_LIST, AOP_YEAR],
+    [keycloak, PLANT_ID_LIST, AOP_YEAR, siteObject?.name],
   )
 
   useDebounce(
@@ -690,6 +690,7 @@ const FixedNorms = () => {
         AOP_YEAR,
         formattedStartDate,
         formattedEndDate,
+        siteObject?.name,
       )
       setSnackbarData({
         message: 'Excel download completed successfully!',

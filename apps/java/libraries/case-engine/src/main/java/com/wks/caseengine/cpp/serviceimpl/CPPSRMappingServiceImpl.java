@@ -2,6 +2,7 @@ package com.wks.caseengine.cpp.serviceimpl;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -35,7 +36,12 @@ import com.wks.caseengine.cpp.dto.CPPSRMappingImportDTO;
 import com.wks.caseengine.cpp.dto.SRMappingDTO;
 import com.wks.caseengine.cpp.dto.SRMappingQtyDTO;
 import com.wks.caseengine.cpp.dto.norm.NormParameterDTO;
+import com.wks.caseengine.cpp.entity.CPPImportPower;
+import com.wks.caseengine.cpp.entity.CPPProcessUnitAllocation;
 import com.wks.caseengine.cpp.entity.CPPSRMapping;
+import com.wks.caseengine.cpp.repository.CPPImportPowerRepository;
+import com.wks.caseengine.cpp.repository.CPPProcessUnitAllocationRepository;
+import com.wks.caseengine.cpp.repository.CPPPowerSourceOperationHoursRepository;
 import com.wks.caseengine.cpp.repository.CPPSRMappingRepository;
 import com.wks.caseengine.cpp.service.CPPCarryForwardService;
 import com.wks.caseengine.cpp.service.CPPSRMappingService;
@@ -76,6 +82,15 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
 
     @Autowired
     private CPPCarryForwardService carryForwardService;
+
+    @Autowired
+    private CPPImportPowerRepository cppImportPowerRepository;
+
+    @Autowired
+    private CPPPowerSourceOperationHoursRepository powerSourceOperationHoursRepository;
+
+    @Autowired
+    private CPPProcessUnitAllocationRepository processUnitAllocationRepository;
 
     public CPPSRMappingServiceImpl(CPPSRMappingRepository repository) {
         this.repository = repository;
@@ -782,12 +797,28 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                 boolean existingMasterFound = false;
 
                 if (resolvedSenderUtilityId != null && resolvedReceiverUtilityId != null) {
+                    // Only reuse an existing master that has the same recordType.
+                    // Manual SR mapping screen records have recordType IS NULL;
+                    // import power records have recordType = 'IMPORT_POWER'.
+                    // This prevents cross-flow reuse (e.g. import power overwriting
+                    // a manual record's recordType or vice versa).
+                    String recordTypeFilter;
+                    Object recordTypeParam;
+                    if (dto.getRecordType() != null) {
+                        recordTypeFilter = "AND recordType = ?";
+                        recordTypeParam = dto.getRecordType();
+                    } else {
+                        recordTypeFilter = "AND recordType IS NULL";
+                        recordTypeParam = null;
+                    }
                     List<String> existingMaster = db1JdbcTemplate.queryForList(
                             "SELECT TOP 1 ID FROM CPP_SR_Mapping_Master WITH(NOLOCK) " +
-                            "WHERE Utility_NormParameter_FK_Id = ? AND Generation_NormParameter_FK_Id = ?",
+                            "WHERE Utility_NormParameter_FK_Id = ? AND Generation_NormParameter_FK_Id = ? " +
+                            recordTypeFilter,
                             String.class,
                             resolvedSenderUtilityId.toString(),
-                            resolvedReceiverUtilityId.toString());
+                            resolvedReceiverUtilityId.toString(),
+                            recordTypeParam);
                     if (!existingMaster.isEmpty()) {
                         srMappingId = UUID.fromString(existingMaster.get(0));
                         existingMasterFound = true;
@@ -802,12 +833,14 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                                 "Utility_CostCenter_FK_Id = ?, " +
                                 "Generation_CostCenter_FK_Id = ?, " +
                                 "Remarks = ?, " +
+                                "recordType = ?, " +
                                 "UpdatedDate = GETDATE() " +
                                 "WHERE ID = ?",
                                 dto.getReceiverPlantId()       != null ? dto.getReceiverPlantId().toString()    : null,
                                 dto.getSenderCostCenterId()     != null ? dto.getSenderCostCenterId().toString()   : null,
                                 dto.getReceiverCostCenterId()   != null ? dto.getReceiverCostCenterId().toString() : null,
                                 dto.getRemarks(),
+                                dto.getRecordType(),
                                 srMappingId.toString());
                         logger.info("updateSRMappingsByPlant: refreshed mutable fields on existing CPP_SR_Mapping_Master ID={}", srMappingId);
                     }
@@ -820,8 +853,8 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                         srMappingId = UUID.randomUUID();
                         String insertSql = "INSERT INTO CPP_SR_Mapping_Master " +
                                 "(ID, CPP_Plant_FK_Id, Utility_NormParameter_FK_Id, Utility_CostCenter_FK_Id, " +
-                                " Generation_NormParameter_FK_Id, Generation_CostCenter_FK_Id, Remarks, IsActive, CreatedDate, UpdatedDate) " +
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, 1, GETDATE(), GETDATE())";
+                                " Generation_NormParameter_FK_Id, Generation_CostCenter_FK_Id, Remarks, recordType, IsActive, CreatedDate, UpdatedDate) " +
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, GETDATE(), GETDATE())";
                         db1JdbcTemplate.update(insertSql,
                                 srMappingId.toString(),
                                 dto.getReceiverPlantId()       != null ? dto.getReceiverPlantId().toString()    : null,
@@ -829,7 +862,8 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                                 dto.getSenderCostCenterId()     != null ? dto.getSenderCostCenterId().toString()   : null,
                                 resolvedReceiverUtilityId      != null ? resolvedReceiverUtilityId.toString()    : null,
                                 dto.getReceiverCostCenterId()   != null ? dto.getReceiverCostCenterId().toString() : null,
-                                dto.getRemarks()
+                                dto.getRemarks(),
+                                dto.getRecordType()
                         );
                         logger.info("updateSRMappingsByPlant: inserted new CPP_SR_Mapping_Master ID={}", srMappingId);
 
@@ -843,6 +877,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                                 "Generation_NormParameter_FK_Id = ?, " +
                                 "Generation_CostCenter_FK_Id = ?, " +
                                 "Remarks = ?, " +
+                                "recordType = ?, " +
                                 "UpdatedDate = GETDATE() " +
                                 "WHERE ID = ?";
                         db1JdbcTemplate.update(updateSql,
@@ -852,6 +887,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                                 resolvedReceiverUtilityId      != null ? resolvedReceiverUtilityId.toString()    : null,
                                 dto.getReceiverCostCenterId()   != null ? dto.getReceiverCostCenterId().toString() : null,
                                 dto.getRemarks(),
+                                dto.getRecordType(),
                                 srMappingId.toString()
                         );
                         logger.info("updateSRMappingsByPlant: updated CPP_SR_Mapping_Master ID={}", srMappingId);
@@ -1006,6 +1042,9 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                 if (rows > 0) {
                     updatedCount++;
                     logger.info("updateSRMappingCostCenters: updated cost centers for ID={}", dto.getId());
+                    // If this is an import power record, sync cost centers to linked CPPImportPower rows
+                    syncImportPowerCostCentersForSrMapping(dto.getId(),
+                            dto.getSenderCostCenterId(), dto.getReceiverCostCenterId());
                 } else {
                     skippedCount++;
                     logger.warn("updateSRMappingCostCenters: no row found for ID={}", dto.getId());
@@ -1059,6 +1098,13 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                 response.setMessage("SR Mapping record not found for id: " + id);
                 return response;
             }
+
+            // ── Step 1b: If recordType='IMPORT_POWER', also soft-delete the linked
+            //    CPPImportPower source(s) so they don't remain orphaned in the grid.
+            //    The SR mapping master stores material norm in Utility_NormParameter_FK_Id
+            //    and utility norm in Generation_NormParameter_FK_Id — these map to
+            //    CPPImportPower.NormParameter_FK_Id and CPPImportPower.Utility_NormParameter_FK_Id.
+            cleanupImportPowerForSrMapping(id, financialYear);
 
             // ── Step 2: Fetch all NormsHeader IDs linked to this SR Mapping ────────────
             List<String> normsHeaderIds = db1JdbcTemplate.queryForList(
@@ -1135,6 +1181,187 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
             response.setMessage("Error: " + e.getMessage());
         }
         return response;
+    }
+
+    /**
+     * When an SR mapping master record has recordType='IMPORT_POWER', this method
+     * finds the linked CPPImportPower source(s) by norm pair + AOP year and
+     * soft-deletes them (sets IsDeleted=true), along with their child records
+     * (CPPPowerSourceOperationHours and CPPProcessUnitAllocation).
+     *
+     * This ensures that deleting an import-power SR mapping record from the
+     * SR mapping screen also removes the corresponding import power source
+     * from the import power grid, preventing orphaned records.
+     *
+     * Norm pair mapping:
+     *   SR mapping Utility_NormParameter_FK_Id    → CPPImportPower.NormParameter_FK_Id (material norm)
+     *   SR mapping Generation_NormParameter_FK_Id → CPPImportPower.Utility_NormParameter_FK_Id (utility norm)
+     */
+    private void cleanupImportPowerForSrMapping(UUID srMappingId, String financialYear) {
+        try {
+            // Fetch the SR mapping master's recordType and norm pair
+            List<Map<String, Object>> masterInfo = db1JdbcTemplate.queryForList(
+                    "SELECT recordType, " +
+                    "Utility_NormParameter_FK_Id AS materialNormId, " +
+                    "Generation_NormParameter_FK_Id AS utilityNormId " +
+                    "FROM CPP_SR_Mapping_Master WITH(NOLOCK) WHERE ID = ?",
+                    srMappingId.toString());
+
+            if (masterInfo.isEmpty()) {
+                return;
+            }
+
+            Map<String, Object> master = masterInfo.get(0);
+            String recordType = master.get("recordType") != null
+                    ? master.get("recordType").toString() : null;
+
+            if (!"IMPORT_POWER".equals(recordType)) {
+                return; // not an import power record — nothing to clean up
+            }
+
+            String materialNormIdStr = master.get("materialNormId") != null
+                    ? master.get("materialNormId").toString() : null;
+            String utilityNormIdStr = master.get("utilityNormId") != null
+                    ? master.get("utilityNormId").toString() : null;
+
+            if (materialNormIdStr == null || utilityNormIdStr == null) {
+                logger.warn("deleteSRMapping: IMPORT_POWER record {} has null norm pair — skipping import power cleanup", srMappingId);
+                return;
+            }
+
+            UUID materialNormId = UUID.fromString(materialNormIdStr);
+            UUID utilityNormId = UUID.fromString(utilityNormIdStr);
+
+            // Find linked CPPImportPower rows for this norm pair + AOP year
+            List<CPPImportPower> importPowers = cppImportPowerRepository.findByNormPairAndAopYear(
+                    materialNormId, utilityNormId, financialYear);
+
+            if (importPowers.isEmpty()) {
+                logger.info("deleteSRMapping: no CPPImportPower rows found for norm pair material={} utility={} aopYear={} — nothing to clean up",
+                        materialNormId, utilityNormId, financialYear);
+                return;
+            }
+
+            logger.info("deleteSRMapping: found {} CPPImportPower row(s) for IMPORT_POWER SR mapping {} — soft-deleting",
+                    importPowers.size(), srMappingId);
+
+            for (CPPImportPower importPower : importPowers) {
+                // Delete operation hours
+                powerSourceOperationHoursRepository.deleteByAssetFkId(importPower.getId());
+                logger.info("deleteSRMapping: CPPPowerSourceOperationHours deleted for PowerSource_FK_Id: {}", importPower.getId());
+
+                // Delete process unit allocations
+                List<CPPProcessUnitAllocation> allocations =
+                        processUnitAllocationRepository.findAllocationsBySourceAndYear(
+                                importPower.getId(), materialNormId, financialYear);
+                if (!allocations.isEmpty()) {
+                    processUnitAllocationRepository.deleteAllocationsBySourceAndYear(
+                            importPower.getId(), materialNormId, financialYear);
+                    logger.info("deleteSRMapping: deleted {} CPPProcessUnitAllocation row(s) for PowerSource_FK_Id: {}, aopYear={}",
+                            allocations.size(), importPower.getId(), financialYear);
+                }
+
+                // Soft-delete the CPPImportPower row
+                importPower.setIsDeleted(true);
+                importPower.setUpdatedDate(LocalDateTime.now());
+                cppImportPowerRepository.save(importPower);
+                logger.info("deleteSRMapping: CPPImportPower {} soft-deleted for aopYear={}", importPower.getId(), financialYear);
+            }
+
+        } catch (Exception e) {
+            // Cleanup failure must not roll back the SR mapping delete
+            logger.error("deleteSRMapping: import power cleanup failed for srMappingId={}: {}",
+                    srMappingId, e.getMessage(), e);
+        }
+    }
+
+    /**
+     * When an SR mapping master record has recordType='IMPORT_POWER' and its cost
+     * centers are updated via the SR mapping screen, this method propagates the
+     * change to all linked CPPImportPower rows (across all AOP years) so the
+     * import power grid stays in sync.
+     *
+     * Cost center mapping:
+     *   SR mapping Utility_CostCenter_FK_Id    (sender/material) → CPPImportPower.Material_CostCenter_FK_Id
+     *   SR mapping Generation_CostCenter_FK_Id (receiver/utility) → CPPImportPower.Utility_CostCenter_FK_Id
+     */
+    private void syncImportPowerCostCentersForSrMapping(UUID srMappingId,
+                                                        UUID senderCostCenterId,
+                                                        UUID receiverCostCenterId) {
+        try {
+            // Fetch the SR mapping master's recordType and norm pair
+            List<Map<String, Object>> masterInfo = db1JdbcTemplate.queryForList(
+                    "SELECT recordType, " +
+                    "Utility_NormParameter_FK_Id AS materialNormId, " +
+                    "Generation_NormParameter_FK_Id AS utilityNormId " +
+                    "FROM CPP_SR_Mapping_Master WITH(NOLOCK) WHERE ID = ?",
+                    srMappingId.toString());
+
+            if (masterInfo.isEmpty()) {
+                return;
+            }
+
+            Map<String, Object> master = masterInfo.get(0);
+            String recordType = master.get("recordType") != null
+                    ? master.get("recordType").toString() : null;
+
+            if (!"IMPORT_POWER".equals(recordType)) {
+                return; // not an import power record — nothing to sync
+            }
+
+            String materialNormIdStr = master.get("materialNormId") != null
+                    ? master.get("materialNormId").toString() : null;
+            String utilityNormIdStr = master.get("utilityNormId") != null
+                    ? master.get("utilityNormId").toString() : null;
+
+            if (materialNormIdStr == null || utilityNormIdStr == null) {
+                logger.warn("updateSRMappingCostCenters: IMPORT_POWER record {} has null norm pair — skipping import power sync", srMappingId);
+                return;
+            }
+
+            UUID materialNormId = UUID.fromString(materialNormIdStr);
+            UUID utilityNormId = UUID.fromString(utilityNormIdStr);
+
+            // Find ALL CPPImportPower rows for this norm pair (all years)
+            List<CPPImportPower> importPowers = cppImportPowerRepository.findByNormPairAllYears(
+                    materialNormId, utilityNormId);
+
+            if (importPowers.isEmpty()) {
+                logger.info("updateSRMappingCostCenters: no CPPImportPower rows found for norm pair material={} utility={} — nothing to sync",
+                        materialNormId, utilityNormId);
+                return;
+            }
+
+            logger.info("updateSRMappingCostCenters: syncing cost centers to {} CPPImportPower row(s) for IMPORT_POWER SR mapping {}",
+                    importPowers.size(), srMappingId);
+
+            for (CPPImportPower importPower : importPowers) {
+                boolean changed = false;
+                // sender/material CC → Material_CostCenter_FK_Id
+                if (senderCostCenterId != null
+                        && !senderCostCenterId.equals(importPower.getMaterialCostCenterFkId())) {
+                    importPower.setMaterialCostCenterFkId(senderCostCenterId);
+                    changed = true;
+                }
+                // receiver/utility CC → Utility_CostCenter_FK_Id
+                if (receiverCostCenterId != null
+                        && !receiverCostCenterId.equals(importPower.getUtilityCostCenterFkId())) {
+                    importPower.setUtilityCostCenterFkId(receiverCostCenterId);
+                    changed = true;
+                }
+                if (changed) {
+                    importPower.setUpdatedDate(LocalDateTime.now());
+                    cppImportPowerRepository.save(importPower);
+                    logger.info("updateSRMappingCostCenters: CPPImportPower {} cost centers synced (materialCC={}, utilityCC={})",
+                            importPower.getId(), senderCostCenterId, receiverCostCenterId);
+                }
+            }
+
+        } catch (Exception e) {
+            // Sync failure must not roll back the SR mapping cost center update
+            logger.error("updateSRMappingCostCenters: import power cost center sync failed for srMappingId={}: {}",
+                    srMappingId, e.getMessage(), e);
+        }
     }
 
 
