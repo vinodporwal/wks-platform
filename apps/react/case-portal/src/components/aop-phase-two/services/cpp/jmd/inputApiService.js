@@ -30,6 +30,8 @@ export const InputApiService = {
   addSource,
   updateSource,
   deleteSource,
+  addSourceV2,
+  updateSourceV2,
 
   // Used in: Inputs/AssetCapacity/PowerAssetCapacity.js & SteamAssetCapacity.js
   getAssetCapacities,
@@ -512,6 +514,60 @@ async function deleteSource(keycloak, normParameterId, procurementPlant, aopYear
     return text ? JSON.parse(text) : { success: true }
   } catch (e) {
     console.error('Error deleting source:', e)
+    return await Promise.reject(e)
+  }
+}
+
+// POST /task/jmd/imported-power-plans/source-v2
+// V2: Add source with user-selected utility norm (no hardcoded SAP code)
+async function addSourceV2(keycloak, sourceData) {
+  const url = `${Config.CaseEngineUrl}/task/jmd/imported-power-plans/source-v2`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  const body = JSON.stringify(sourceData)
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers,
+      body,
+    })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    const result = await json(keycloak, resp)
+    return result || { success: true }
+  } catch (e) {
+    console.error('Error adding source V2:', e)
+    return await Promise.reject(e)
+  }
+}
+
+// PUT /task/jmd/imported-power-plans/source-v2/{normParameterId}
+// V2: Update source with user-selected utility norm (no hardcoded SAP code)
+async function updateSourceV2(keycloak, normParameterId, updateData) {
+  const url = `${Config.CaseEngineUrl}/task/jmd/imported-power-plans/source-v2/${normParameterId}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  const body = JSON.stringify(updateData)
+  try {
+    const resp = await fetch(url, {
+      method: 'PUT',
+      headers,
+      body,
+    })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    const result = await json(keycloak, resp)
+    return result || { success: true }
+  } catch (e) {
+    console.error('Error updating source V2:', e)
     return await Promise.reject(e)
   }
 }
