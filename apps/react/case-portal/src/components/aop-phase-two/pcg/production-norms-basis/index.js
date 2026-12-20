@@ -52,7 +52,8 @@ const ProductionNormsBasisPCG = () => {
   const plant = plantObject?.name?.toLowerCase()?.trim()
   const vertical = verticalObject?.name?.toLowerCase()?.trim()
   const isUnitConfigurationPCG =
-    vertical === 'pcg' && ['agr shifted', 'agr unshifted'].includes(plant)
+    vertical === 'pcg' &&
+    ['agr shifted', 'agr unshifted', 'ssh_dea', 'ssh & dea'].includes(plant)
 
   const isDisplayConstantToManualEntry = useMemo(() => {
     if (site === 'sez' && ['gasifier'].includes(plant)) return true
