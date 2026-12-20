@@ -96,9 +96,11 @@ const UnitConfigurationPCG = () => {
     let name = 'TGC Online/Offline'
     if (['dta', 'sez'].includes(SITE_NAME) && ['sru'].includes(PLANT_NAME)) {
       name = 'AGR Inline/Bypass'
+    } else if (['ssh_dea', 'ssh & dea'].includes(PLANT_NAME?.trim())) {
+      name = plantObject?.name?.toUpperCase() || name
     }
     return name
-  }, [SITE_NAME, PLANT_NAME])
+  }, [SITE_NAME, PLANT_NAME, plantObject?.name])
 
   const getOptionsForRow = useCallback(
     (dataItem) => {
