@@ -691,6 +691,7 @@ const ShutdownNorms = () => {
         IS_ELASTOMER_JMD_IIR ||
         IS_AROMATICS_HMD ||
         IS_AROMATICS_PMD ||
+        IS_CRACKER ||
         lowerVertName === 'meg'
       ) {
         // Use shutdownNormsExportNonGrade for VCM
@@ -720,7 +721,6 @@ const ShutdownNorms = () => {
         IS_ELASTOMER_JMD_HIIR ||
         IS_PVC_VMD ||
         IS_PVC_DMD ||
-        IS_CRACKER ||
         IS_PVC_HMD
       ) {
         // Use shutdownNormsExport for PE/PP/Elastomer
@@ -765,6 +765,7 @@ const ShutdownNorms = () => {
         IS_ELASTOMER_JMD_IIR ||
         IS_AROMATICS_HMD ||
         IS_AROMATICS_PMD ||
+        IS_CRACKER ||
         lowerVertName === 'meg'
       ) {
         // Use saveShutdownNormsExcelNonGrade for VCM

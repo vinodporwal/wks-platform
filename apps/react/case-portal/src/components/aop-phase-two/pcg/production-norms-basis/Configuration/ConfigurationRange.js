@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box } from '@mui/material'
+import { ExcelExport, ExcelExportColumn } from '@progress/kendo-react-excel-export'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
@@ -36,7 +37,7 @@ const FILTER_CONFIG = [
 
 const PERMISSIONS = {
   showAction: true, addButton: false, deleteButton: false, editButton: true, saveBtn: true,
-  allAction: true, downloadExcelBtnFromUI: true, ExcelName: 'Production_Norms_Configuration',
+  allAction: true, downloadExcelBtnFromUI: false, showExport: true, ExcelName: 'Production_Norms_Configuration',
   showImport: false, showTitleNameBusiness: true, showTitle: true, titleName: 'Configuration',
 }
 
@@ -547,10 +548,41 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
     }
   }
 
-  const handleExport = async () => {
+  const excelExportRef = useRef(null)
+
+  const exportRows = useMemo(
+    () =>
+      rows.map((row) => ({
+        ...row,
+        selection: row.hideCheckbox ? 'N/A' : 'Yes',
+      })),
+    [rows],
+  )
+
+  const handleExport = () => {
+    if (!excelExportRef.current) return
     showSnackbar('Excel download started!')
     try {
-      await ProductionNormsApiService.exportConfigurationExcel(keycloak, PLANT_ID, AOP_YEAR)
+      const options = excelExportRef.current.workbookOptions()
+      const border = { size: 1, color: '#000000' }
+      options?.sheets?.forEach((sheet) => {
+        sheet.columns = COLUMNS.map((c) => ({ width: c.widthT || c.minWidth || 120 }))
+        sheet.rows?.forEach((row, rIdx) => {
+          row.cells?.forEach((cell) => {
+            cell.borderTop = border
+            cell.borderBottom = border
+            cell.borderLeft = border
+            cell.borderRight = border
+            if (rIdx === 0 || row.type === 'header') {
+              cell.bold = true
+              cell.background = '#DFDFDF'
+              cell.color = '#000000'
+              cell.textAlign = 'center'
+            }
+          })
+        })
+      })
+      excelExportRef.current.save(options)
       showSnackbar('Excel download completed successfully!', 'success')
     } catch (error) {
       showSnackbar('Excel download failed. Please try again.', 'error')
@@ -577,6 +609,15 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
   return (
     <Box>
       <LoaderBackdrop open={loading} />
+      <ExcelExport
+        data={exportRows}
+        fileName={`${PERMISSIONS.ExcelName}_${AOP_YEAR}.xlsx`}
+        ref={excelExportRef}
+      >
+        {COLUMNS.map((col) => (
+          <ExcelExportColumn key={col.field} field={col.field} title={col.title} />
+        ))}
+      </ExcelExport>
       <RowBasedKendoTable
         columns={COLUMNS}
         rows={rows}
