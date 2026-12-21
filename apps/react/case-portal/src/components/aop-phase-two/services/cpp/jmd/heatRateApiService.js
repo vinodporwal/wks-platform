@@ -674,4 +674,132 @@ export const HeatRateApiService = {
   saveCcppHeatRateData: ccppApi.saveHeatRateData,
   saveCcppHeatRateExcel: ccppApi.saveHeatRateExcel,
   exportCcppHeatRateExcel: ccppApi.exportHeatRateExcel,
+
+  // Steam asset-level summary (HRSG + AUXBOILER — one row per asset)
+  getSteamAssetHeatRateSummary: async (keycloak, aopYear, plantIds) => {
+    const queryParams = new URLSearchParams()
+    queryParams.append('year', aopYear)
+    if (plantIds && plantIds.length > 0) {
+      queryParams.append(
+        'plantIds',
+        Array.isArray(plantIds) ? plantIds.join(',') : plantIds,
+      )
+    }
+
+    const url = `${Config.CaseEngineUrl}/task/jmd/steam-heat-rate/asset-summary?${queryParams.toString()}`
+    try {
+      const resp = await fetch(url, {
+        method: 'GET',
+        headers: buildHeaders(keycloak),
+      })
+      if (!resp.ok) {
+        throw new Error(`HTTP error! Status: ${resp.status}`)
+      }
+      return await json(keycloak, resp)
+    } catch (e) {
+      console.error('Error fetching steam asset heat rate summary:', e)
+      return await Promise.reject(e)
+    }
+  },
+
+  updateSteamAssetHeatRateSummary: async (keycloak, aopYear, payload) => {
+    const url = `${Config.CaseEngineUrl}/task/jmd/steam-heat-rate/asset-summary/${aopYear}`
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: buildHeaders(keycloak),
+        body: JSON.stringify(payload),
+      })
+      if (!resp.ok) {
+        throw new Error(`HTTP error! Status: ${resp.status}`)
+      }
+      const result = await json(keycloak, resp)
+      return result || { success: true }
+    } catch (e) {
+      console.error('Error saving steam asset heat rate summary:', e)
+      return await Promise.reject(e)
+    }
+  },
+
+  exportSteamAssetHeatRateExcel: async (keycloak, aopYear, plantIds) => {
+    const queryParams = new URLSearchParams()
+    queryParams.append('year', aopYear)
+    if (plantIds && plantIds.length > 0) {
+      queryParams.append(
+        'plantIds',
+        Array.isArray(plantIds) ? plantIds.join(',') : plantIds,
+      )
+    }
+
+    const url = `${Config.CaseEngineUrl}/task/jmd/steam-heat-rate/asset-summary/export?${queryParams.toString()}`
+    const headers = {
+      Accept:
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      Authorization: `Bearer ${keycloak.token}`,
+    }
+
+    try {
+      const resp = await fetch(url, { method: 'GET', headers })
+      if (!resp.ok) {
+        throw new Error(
+          `Failed to export Excel: ${resp.status} ${resp.statusText}`,
+        )
+      }
+      const blob = await resp.blob()
+      const urlBlob = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = urlBlob
+      a.download = `Steam_Asset_Heat_Rate_${aopYear}.xlsx`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(urlBlob)
+
+      return { success: true, message: 'Excel exported successfully' }
+    } catch (e) {
+      console.error('Error exporting steam asset heat rate Excel:', e)
+      return Promise.reject(e)
+    }
+  },
+
+  importSteamAssetHeatRateExcel: async (
+    file,
+    keycloak,
+    aopYear,
+    plantIds,
+  ) => {
+    const queryParams = new URLSearchParams()
+    queryParams.append('year', aopYear)
+    if (plantIds && plantIds.length > 0) {
+      queryParams.append(
+        'plantIds',
+        Array.isArray(plantIds) ? plantIds.join(',') : plantIds,
+      )
+    }
+
+    const url = `${Config.CaseEngineUrl}/task/jmd/steam-heat-rate/asset-summary/import?${queryParams.toString()}`
+    const formData = new FormData()
+    formData.append('file', file)
+    const headers = {
+      Accept: 'application/json',
+      Authorization: `Bearer ${keycloak.token}`,
+    }
+
+    try {
+      const resp = await fetch(url, { method: 'POST', headers, body: formData })
+      const responseData = await json(keycloak, resp)
+      if (resp.status === 400 || resp.status === 200) {
+        return responseData
+      }
+      if (!resp.ok) {
+        throw new Error(
+          `Failed to import steam asset heat rate data: ${resp.status} ${resp.statusText}`,
+        )
+      }
+      return responseData
+    } catch (e) {
+      console.error('Error importing steam asset Heat Rate Excel:', e)
+      return Promise.reject(e)
+    }
+  },
 }

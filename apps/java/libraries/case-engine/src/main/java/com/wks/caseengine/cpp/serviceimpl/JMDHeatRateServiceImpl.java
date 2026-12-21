@@ -4,6 +4,7 @@ import com.wks.caseengine.cpp.dto.heatrate.CppAuxBoilerHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppCcppHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppGtHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppHrsgHeatRateDto;
+import com.wks.caseengine.cpp.dto.heatrate.CppSteamAssetHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppSteamGenerationAssetDto;
 import com.wks.caseengine.cpp.dto.heatrate.HRSGHeatRateLookupDTO;
 import com.wks.caseengine.cpp.dto.heatrate.HeatRateDTO;
@@ -54,6 +55,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -700,6 +702,617 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
         
         return vm;
     }
+    // ============================================================
+    // ASSET-LEVEL HEAT RATE SUMMARY (HRSG + AUXBOILER)
+    // One row per asset — HR is identical across all load rows.
+    // ============================================================
+
+    @Override
+    public AOPMessageVM getSteamAssetHeatRateSummary(String year, List<UUID> plantIds) {
+        logger.info("[JMDHeatRate] getSteamAssetHeatRateSummary - year: {}, plantIds: {}", year, plantIds);
+        AOPMessageVM vm = new AOPMessageVM();
+
+        try {
+            ensureHeatRateCarryForward(plantIds, year);
+
+            // Resolve plant name + site name once per request
+            Map<UUID, Plants> plantMap = new HashMap<>();
+            Map<UUID, String> siteNameById = new HashMap<>();
+            if (plantIds != null) {
+                for (Plants plant : plantsRepository.findAllById(plantIds)) {
+                    if (plant == null || plant.getId() == null) continue;
+                    plantMap.put(plant.getId(), plant);
+                    if (plant.getSiteFkId() != null && !siteNameById.containsKey(plant.getSiteFkId())) {
+                        siteNameById.put(plant.getSiteFkId(),
+                                siteRepository.findById(plant.getSiteFkId())
+                                        .map(site -> site.getName())
+                                        .orElse(null));
+                    }
+                }
+            }
+
+            List<CppSteamAssetHeatRateDto> result = new ArrayList<>();
+            for (String assetType : new String[]{"HRSG", "AUXBOILER"}) {
+                List<CppSteamGenerationAsset> assets = cppSteamGenerationAssetRepository
+                        .findByPlantIdsAndAssetType(plantIds, assetType);
+                if (assets == null) continue;
+
+                // Same SHP/HP steam filter as the dropdown
+                List<CppSteamGenerationAsset> filteredAssets = assets.stream()
+                        .filter(a -> a != null && a.getAssetId() != null)
+                        .filter(a -> a.getSteamType() != null
+                                && ("SHP".equalsIgnoreCase(a.getSteamType().trim())
+                                    || "HP".equalsIgnoreCase(a.getSteamType().trim())))
+                        .collect(Collectors.toList());
+                if (filteredAssets.isEmpty()) continue;
+
+                // One batch query per asset type — rows grouped by asset,
+                // ordered by load so the first row per asset is representative
+                List<UUID> assetIds = filteredAssets.stream()
+                        .map(CppSteamGenerationAsset::getAssetId)
+                        .collect(Collectors.toList());
+
+                Map<UUID, List<CppHrsgHeatRate>> hrsgByAsset = "HRSG".equals(assetType)
+                        ? cppHrsgHeatRateRepository.findByAssetFkIdInAndFinancialYearNative(assetIds, year)
+                                .stream()
+                                .filter(e -> e.getAssetFkId() != null)
+                                .collect(Collectors.groupingBy(CppHrsgHeatRate::getAssetFkId))
+                        : null;
+                Map<UUID, List<CppAuxBoilerHeatRate>> auxByAsset = "HRSG".equals(assetType)
+                        ? null
+                        : cppAuxBoilerHeatRateRepository.findByAssetFkIdInAndFinancialYearNative(assetIds, year)
+                                .stream()
+                                .filter(e -> e.getAssetFkId() != null)
+                                .collect(Collectors.groupingBy(CppAuxBoilerHeatRate::getAssetFkId));
+
+                for (CppSteamGenerationAsset asset : filteredAssets) {
+                    result.add(buildSteamAssetHeatRateRow(
+                            asset, assetType, year, plantMap, siteNameById,
+                            hrsgByAsset != null ? hrsgByAsset.get(asset.getAssetId()) : null,
+                            auxByAsset != null ? auxByAsset.get(asset.getAssetId()) : null));
+                }
+            }
+
+            result.sort(Comparator
+                    .comparing(CppSteamAssetHeatRateDto::getSiteName, Comparator.nullsLast(String::compareTo))
+                    .thenComparing(CppSteamAssetHeatRateDto::getCppPlantName, Comparator.nullsLast(String::compareTo))
+                    .thenComparing(CppSteamAssetHeatRateDto::getAssetName, Comparator.nullsLast(String::compareTo))
+                    .thenComparing(CppSteamAssetHeatRateDto::getAssetType, Comparator.nullsLast(String::compareTo)));
+
+            logger.info("[JMDHeatRate] getSteamAssetHeatRateSummary - found {} assets", result.size());
+            vm.setCode(200);
+            vm.setMessage("Success");
+            vm.setData(result);
+
+        } catch (Exception e) {
+            logger.error("[JMDHeatRate] getSteamAssetHeatRateSummary error: {}", e.getMessage(), e);
+            vm.setCode(500);
+            vm.setMessage("Failed to fetch steam asset heat rate summary: " + e.getMessage());
+            vm.setData(null);
+        }
+
+        return vm;
+    }
+
+    private CppSteamAssetHeatRateDto buildSteamAssetHeatRateRow(
+            CppSteamGenerationAsset asset, String assetType, String year,
+            Map<UUID, Plants> plantMap, Map<UUID, String> siteNameById,
+            List<CppHrsgHeatRate> hrsgEntities, List<CppAuxBoilerHeatRate> auxEntities) {
+
+        CppSteamAssetHeatRateDto dto = new CppSteamAssetHeatRateDto();
+        dto.setAssetId(asset.getAssetId() != null ? asset.getAssetId().toString() : null);
+        dto.setAssetName(asset.getAssetName());
+        dto.setAssetType(assetType);
+        dto.setCppPlantFkId(asset.getCppPlantFkId() != null ? asset.getCppPlantFkId().toString() : null);
+        dto.setPlantCode(asset.getPlantCode());
+        dto.setSteamType(asset.getSteamType());
+        dto.setFinancialYear(year);
+
+        Plants plant = asset.getCppPlantFkId() != null ? plantMap.get(asset.getCppPlantFkId()) : null;
+        if (plant != null) {
+            dto.setCppPlantName(plant.getName());
+            if (plant.getSiteFkId() != null) {
+                dto.setSiteName(siteNameById.get(plant.getSiteFkId()));
+            }
+        }
+
+        // Shared values are identical across load rows — first row is representative
+        if ("HRSG".equals(assetType) && hrsgEntities != null && !hrsgEntities.isEmpty()) {
+            CppHrsgHeatRate first = hrsgEntities.get(0);
+            dto.setFinalHeatRate(first.getFinalHeatRate());
+            dto.setRemarks(first.getRemarks());
+            dto.setCppUtility(first.getUtilityId());
+        } else if ("AUXBOILER".equals(assetType) && auxEntities != null && !auxEntities.isEmpty()) {
+            CppAuxBoilerHeatRate first = auxEntities.get(0);
+            dto.setFinalHeatRate(first.getFinalHeatRate());
+            dto.setRemarks(first.getRemarks());
+            dto.setCppUtility(first.getUtilityId());
+        }
+        // Asset with no heat-rate rows yet is still listed with blank values
+
+        return dto;
+    }
+
+    @Override
+    @Transactional
+    public AOPMessageVM updateSteamAssetHeatRateSummary(List<CppSteamAssetHeatRateDto> dtoList, String year) {
+        logger.info("[JMDHeatRate] updateSteamAssetHeatRateSummary - processing {} records for year: {}",
+                dtoList != null ? dtoList.size() : 0, year);
+        AOPMessageVM vm = new AOPMessageVM();
+
+        try {
+            if (dtoList == null || dtoList.isEmpty()) {
+                vm.setCode(400);
+                vm.setMessage("Request body cannot be empty");
+                return vm;
+            }
+
+            List<CppSteamAssetHeatRateDto> failedList = new ArrayList<>();
+            List<CppSteamAssetHeatRateDto> validList = new ArrayList<>();
+
+            // ---- Pass 1: basic validation, collect asset ids per type ----
+            for (CppSteamAssetHeatRateDto dto : dtoList) {
+                if (dto == null) continue;
+
+                try {
+                    UUID.fromString(dto.getAssetId());
+                } catch (Exception e) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrDescription("Invalid asset id");
+                    failedList.add(dto);
+                    continue;
+                }
+
+                String assetType = dto.getAssetType() != null ? dto.getAssetType().trim().toUpperCase() : "";
+                if (!"HRSG".equals(assetType) && !"AUXBOILER".equals(assetType)) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrDescription("Asset type must be HRSG or AUXBOILER");
+                    failedList.add(dto);
+                    continue;
+                }
+
+                if (dto.getFinalHeatRate() == null) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrDescription("Final Heat Rate is required");
+                    failedList.add(dto);
+                    continue;
+                }
+
+                validList.add(dto);
+            }
+
+            if (validList.isEmpty()) {
+                vm.setCode(400);
+                vm.setMessage("No valid records to update");
+                vm.setData(failedList);
+                return vm;
+            }
+
+            // ---- Batch fetch all load rows for submitted assets (one query per table) ----
+            List<UUID> hrsgAssetIds = validList.stream()
+                    .filter(d -> "HRSG".equalsIgnoreCase(d.getAssetType()))
+                    .map(d -> UUID.fromString(d.getAssetId()))
+                    .distinct()
+                    .collect(Collectors.toList());
+            List<UUID> auxAssetIds = validList.stream()
+                    .filter(d -> "AUXBOILER".equalsIgnoreCase(d.getAssetType()))
+                    .map(d -> UUID.fromString(d.getAssetId()))
+                    .distinct()
+                    .collect(Collectors.toList());
+
+            Map<UUID, List<CppHrsgHeatRate>> hrsgRowsByAsset = hrsgAssetIds.isEmpty()
+                    ? new HashMap<>()
+                    : cppHrsgHeatRateRepository.findByAssetFkIdInAndFinancialYearNative(hrsgAssetIds, year)
+                            .stream()
+                            .filter(e -> e.getAssetFkId() != null)
+                            .collect(Collectors.groupingBy(CppHrsgHeatRate::getAssetFkId));
+            Map<UUID, List<CppAuxBoilerHeatRate>> auxRowsByAsset = auxAssetIds.isEmpty()
+                    ? new HashMap<>()
+                    : cppAuxBoilerHeatRateRepository.findByAssetFkIdInAndFinancialYearNative(auxAssetIds, year)
+                            .stream()
+                            .filter(e -> e.getAssetFkId() != null)
+                            .collect(Collectors.groupingBy(CppAuxBoilerHeatRate::getAssetFkId));
+
+            int updatedRowCount = 0;
+
+            // ---- Pass 2: remarks validation + one bulk UPDATE per asset ----
+            for (CppSteamAssetHeatRateDto dto : validList) {
+                UUID assetUuid = UUID.fromString(dto.getAssetId());
+                boolean isHrsg = "HRSG".equalsIgnoreCase(dto.getAssetType());
+
+                List<CppHrsgHeatRate> hrsgEntities = isHrsg ? hrsgRowsByAsset.get(assetUuid) : null;
+                List<CppAuxBoilerHeatRate> auxEntities = isHrsg ? null : auxRowsByAsset.get(assetUuid);
+
+                boolean hasRows = isHrsg
+                        ? (hrsgEntities != null && !hrsgEntities.isEmpty())
+                        : (auxEntities != null && !auxEntities.isEmpty());
+                if (!hasRows) {
+                    dto.setSaveStatus("Failed");
+                    dto.setErrDescription("No heat rate records found for this asset and year");
+                    failedList.add(dto);
+                    continue;
+                }
+
+                String incomingRemarks = dto.getRemarks() != null ? dto.getRemarks().trim() : "";
+                String existingRemarks = isHrsg
+                        ? (hrsgEntities.get(0).getRemarks() != null ? hrsgEntities.get(0).getRemarks().trim() : "")
+                        : (auxEntities.get(0).getRemarks() != null ? auxEntities.get(0).getRemarks().trim() : "");
+
+                boolean changed = isHrsg
+                        ? hrsgEntities.stream().anyMatch(e -> isDoubleChanged(e.getFinalHeatRate(), dto.getFinalHeatRate()))
+                        : auxEntities.stream().anyMatch(e -> isDoubleChanged(e.getFinalHeatRate(), dto.getFinalHeatRate()));
+
+                if (changed) {
+                    if (incomingRemarks.isEmpty()) {
+                        dto.setSaveStatus("Failed");
+                        dto.setErrDescription("Remarks are mandatory when Final Heat Rate is updated");
+                        failedList.add(dto);
+                        continue;
+                    }
+                    if (incomingRemarks.equalsIgnoreCase(existingRemarks)) {
+                        dto.setSaveStatus("Failed");
+                        dto.setErrDescription("Remarks must be updated because Final Heat Rate changed");
+                        failedList.add(dto);
+                        continue;
+                    }
+                } else if (incomingRemarks.isEmpty() || incomingRemarks.equalsIgnoreCase(existingRemarks)) {
+                    // Nothing changed — skip silently
+                    continue;
+                }
+
+                // Asset-level entry is always a manual value — bulk update
+                // every load row of the asset in one statement.
+                String tableName = isHrsg ? "dbo.CPP_HRSGHeatRate" : "dbo.CPP_AUXBoilerHeatRate";
+                if (changed) {
+                    updatedRowCount += jdbcTemplate.update(
+                            "UPDATE " + tableName +
+                                    " SET FinalHeatRate = ?, Remarks = ?, SelectedHeatRate = ?, UpdatedDate = GETDATE()" +
+                                    " WHERE Asset_FK_Id = ? AND FinancialYear = ?",
+                            dto.getFinalHeatRate(), dto.getRemarks(),
+                            SelectedHeatRateType.OTHER.getValue(), assetUuid, year);
+                } else {
+                    updatedRowCount += jdbcTemplate.update(
+                            "UPDATE " + tableName +
+                                    " SET Remarks = ?, UpdatedDate = GETDATE()" +
+                                    " WHERE Asset_FK_Id = ? AND FinancialYear = ?",
+                            dto.getRemarks(), assetUuid, year);
+                }
+            }
+
+            int savedCount = updatedRowCount;
+
+            if (savedCount > 0) {
+                if (!failedList.isEmpty()) {
+                    vm.setCode(400);
+                    vm.setMessage("Partial data saved with validation exceptions");
+                } else {
+                    vm.setCode(200);
+                    vm.setMessage("Data updated successfully");
+                }
+                vm.setData(failedList);
+            } else {
+                vm.setCode(400);
+                vm.setMessage(failedList.isEmpty()
+                        ? "No valid records met conditions to update"
+                        : "No records could be updated");
+                vm.setData(failedList);
+            }
+
+        } catch (Exception e) {
+            logger.error("[JMDHeatRate] updateSteamAssetHeatRateSummary error: {}", e.getMessage(), e);
+            vm.setCode(500);
+            vm.setMessage("Failed to update steam asset heat rate data: " + e.getMessage());
+            vm.setData(null);
+        }
+
+        return vm;
+    }
+
+    // ============================================================
+    // STEAM ASSET-LEVEL HEAT RATE — EXPORT / IMPORT
+    // ============================================================
+
+    @Override
+    public byte[] exportSteamAssetHeatRateExcelData(String year, List<UUID> plantIds) {
+        logger.info("[JMDHeatRate] exportSteamAssetHeatRateExcelData - year: {}, plantIds: {}", year, plantIds);
+        try {
+            AOPMessageVM vm = getSteamAssetHeatRateSummary(year, plantIds);
+            List<CppSteamAssetHeatRateDto> data = new ArrayList<>();
+            if (vm.getData() instanceof List) {
+                for (Object o : (List<?>) vm.getData()) {
+                    if (o instanceof CppSteamAssetHeatRateDto) {
+                        data.add((CppSteamAssetHeatRateDto) o);
+                    }
+                }
+            }
+            return buildSteamAssetHeatRateExcel(data, false);
+        } catch (Exception e) {
+            logger.error("[JMDHeatRate] exportSteamAssetHeatRateExcelData error: {}", e.getMessage(), e);
+            return null;
+        }
+    }
+
+    @Override
+    public AOPMessageVM importSteamAssetHeatRateExcel(String year, List<UUID> plantIds, MultipartFile file) {
+        logger.info("[JMDHeatRate] importSteamAssetHeatRateExcel - year: {}, file: {}", year, file.getOriginalFilename());
+        AOPMessageVM vm = new AOPMessageVM();
+
+        try {
+            // Asset lookup context — one row per asset from the summary endpoint
+            AOPMessageVM summary = getSteamAssetHeatRateSummary(year, plantIds);
+            List<CppSteamAssetHeatRateDto> assets = new ArrayList<>();
+            if (summary.getData() instanceof List) {
+                for (Object o : (List<?>) summary.getData()) {
+                    if (o instanceof CppSteamAssetHeatRateDto) {
+                        assets.add((CppSteamAssetHeatRateDto) o);
+                    }
+                }
+            }
+
+            Map<String, CppSteamAssetHeatRateDto> byAssetId = new HashMap<>();
+            Map<String, CppSteamAssetHeatRateDto> byTypePlantName = new HashMap<>();
+            Map<String, List<CppSteamAssetHeatRateDto>> byTypeName = new HashMap<>();
+            for (CppSteamAssetHeatRateDto a : assets) {
+                if (a.getAssetId() != null) {
+                    byAssetId.put(a.getAssetId().trim().toLowerCase(), a);
+                }
+                String type = a.getAssetType() != null ? a.getAssetType().trim().toUpperCase() : "";
+                String name = a.getAssetName() != null ? a.getAssetName().trim().toLowerCase() : null;
+                if (type.isEmpty() || name == null) continue;
+                byTypeName.computeIfAbsent(type + "|" + name, k -> new ArrayList<>()).add(a);
+                String plant = a.getCppPlantName() != null ? a.getCppPlantName().trim().toLowerCase() : "";
+                byTypePlantName.put(type + "|" + plant + "|" + name, a);
+            }
+
+            List<CppSteamAssetHeatRateDto> dtos = new ArrayList<>();
+
+            try (Workbook workbook = new XSSFWorkbook(file.getInputStream())) {
+                Sheet sheet = workbook.getSheetAt(0);
+                Iterator<Row> rowIterator = sheet.iterator();
+                if (rowIterator.hasNext()) rowIterator.next(); // header
+
+                while (rowIterator.hasNext()) {
+                    Row row = rowIterator.next();
+                    if (row == null) continue;
+
+                    CppSteamAssetHeatRateDto dto = new CppSteamAssetHeatRateDto();
+                    dto.setFinancialYear(year);
+                    try {
+                        String cppPlantName = steamAssetCellString(row.getCell(0));
+                        String assetName = steamAssetCellString(row.getCell(1));
+                        String assetType = steamAssetCellString(row.getCell(2));
+                        dto.setFinalHeatRate(steamAssetCellDouble(row.getCell(5), dto));
+                        dto.setRemarks(steamAssetCellString(row.getCell(6)));
+                        String assetIdCol = steamAssetCellString(row.getCell(7));
+                        dto.setRowHash(steamAssetCellString(row.getCell(8)));
+
+                        dto.setCppPlantName(cppPlantName);
+                        dto.setAssetName(assetName);
+                        dto.setAssetType(assetType);
+
+                        CppSteamAssetHeatRateDto match = null;
+                        if (assetIdCol != null) {
+                            match = byAssetId.get(assetIdCol.toLowerCase());
+                        }
+                        if (match == null && assetType != null && assetName != null) {
+                            String typeKey = assetType.trim().toUpperCase();
+                            String nameKey = assetName.trim().toLowerCase();
+                            if (cppPlantName != null) {
+                                match = byTypePlantName.get(
+                                        typeKey + "|" + cppPlantName.trim().toLowerCase() + "|" + nameKey);
+                            }
+                            if (match == null) {
+                                List<CppSteamAssetHeatRateDto> candidates =
+                                        byTypeName.getOrDefault(typeKey + "|" + nameKey, new ArrayList<>());
+                                if (candidates.size() == 1) {
+                                    match = candidates.get(0);
+                                } else if (candidates.size() > 1) {
+                                    dto.setSaveStatus("Failed");
+                                    dto.setErrDescription(
+                                            "Ambiguous asset name — use Asset Id or CPP Plant column to identify");
+                                }
+                            }
+                        }
+
+                        if (match == null && dto.getSaveStatus() == null) {
+                            dto.setSaveStatus("Failed");
+                            dto.setErrDescription("Asset not found for the selected plants/year");
+                        }
+                        if (match != null) {
+                            dto.setAssetId(match.getAssetId());
+                            dto.setAssetType(match.getAssetType());
+                            dto.setAssetName(match.getAssetName());
+                            dto.setCppPlantName(match.getCppPlantName() != null
+                                    ? match.getCppPlantName() : cppPlantName);
+                            dto.setSteamType(match.getSteamType());
+                            dto.setCppUtility(match.getCppUtility());
+                        }
+                    } catch (Exception e) {
+                        dto.setSaveStatus("Failed");
+                        dto.setErrDescription(e.getMessage());
+                    }
+                    dtos.add(dto);
+                }
+            }
+
+            // Rows that failed at parse/resolve stage go straight to failures;
+            // the rest go through the same validation + bulk update as the UI save.
+            List<CppSteamAssetHeatRateDto> toSave = new ArrayList<>();
+            List<CppSteamAssetHeatRateDto> preFailed = new ArrayList<>();
+            for (CppSteamAssetHeatRateDto d : dtos) {
+                if ("Failed".equalsIgnoreCase(d.getSaveStatus())) {
+                    preFailed.add(d);
+                } else if (d.getRowHash() != null && d.getRowHash().equals(computeSteamAssetRowHash(d))) {
+                    // Row unchanged since export — skip (hash-based change detection)
+                } else {
+                    toSave.add(d);
+                }
+            }
+
+            AOPMessageVM saveResult = toSave.isEmpty()
+                    ? null
+                    : updateSteamAssetHeatRateSummary(toSave, year);
+
+            List<CppSteamAssetHeatRateDto> failedList = new ArrayList<>(preFailed);
+            if (saveResult != null && saveResult.getData() instanceof List) {
+                for (Object o : (List<?>) saveResult.getData()) {
+                    if (o instanceof CppSteamAssetHeatRateDto) {
+                        failedList.add((CppSteamAssetHeatRateDto) o);
+                    }
+                }
+            }
+
+            if (saveResult != null && saveResult.getCode() == 500) {
+                vm.setCode(500);
+                vm.setMessage(saveResult.getMessage());
+                vm.setData(null);
+                return vm;
+            }
+
+            if (!failedList.isEmpty()) {
+                byte[] errorBytes = buildSteamAssetHeatRateExcel(failedList, true);
+                if (errorBytes != null && errorBytes.length > 0) {
+                    vm.setData(Base64.getEncoder().encodeToString(errorBytes));
+                    vm.setCode(400);
+                    vm.setMessage("Partial data has been saved. Please check the attached error details.");
+                } else {
+                    vm.setCode(400);
+                    vm.setMessage("Partial data has been saved but the error file could not be generated.");
+                    vm.setData(null);
+                }
+            } else {
+                vm.setCode(200);
+                vm.setMessage("All data has been saved successfully.");
+                vm.setData(null);
+            }
+
+        } catch (Exception e) {
+            logger.error("[JMDHeatRate] importSteamAssetHeatRateExcel error: {}", e.getMessage(), e);
+            vm.setCode(500);
+            vm.setMessage("Failed to process file import: " + e.getMessage());
+            vm.setData(null);
+        }
+
+        return vm;
+    }
+
+    /**
+     * Builds the asset-level heat rate Excel. Column layout (round-trips with import):
+     * CPP Plant | Asset Name | Asset Type | Steam Type | CPP Utility | Final HR | Remarks | Asset Id [| Error Description]
+     * Asset Id is written for import matching but hidden, same as other heat rate exports.
+     */
+    private byte[] buildSteamAssetHeatRateExcel(List<CppSteamAssetHeatRateDto> rows, boolean withError) {
+        try (Workbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+
+            Sheet sheet = workbook.createSheet("Heat Rate");
+            CellStyle headerStyle = createHeaderStyle(workbook);
+            CellStyle dataStyle = createDataStyle(workbook);
+            CellStyle remarksStyle = createRemarksStyle(workbook);
+
+            String[] headers = withError
+                    ? new String[]{"CPP Plant", "Asset Name", "Asset Type", "Steam Type", "CPP Utility",
+                            "Final HR", "Remarks", "Asset Id", "_hash", "Status", "Error Description"}
+                    : new String[]{"CPP Plant", "Asset Name", "Asset Type", "Steam Type", "CPP Utility",
+                            "Final HR", "Remarks", "Asset Id", "_hash"};
+
+            int remarkCol = 6;
+            int assetIdCol = 7;
+            int hashCol = 8;
+
+            Row headerRow = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                Cell cell = headerRow.createCell(i);
+                cell.setCellValue(headers[i]);
+                cell.setCellStyle(headerStyle);
+            }
+            sheet.setColumnHidden(assetIdCol, true);
+            sheet.setColumnHidden(hashCol, true);
+
+            int r = 1;
+            for (CppSteamAssetHeatRateDto d : rows) {
+                if (d == null) continue;
+                Row row = sheet.createRow(r++);
+                int colNum = 0;
+
+                row.createCell(colNum++).setCellValue(d.getCppPlantName() != null ? d.getCppPlantName() : "");
+                row.createCell(colNum++).setCellValue(d.getAssetName() != null ? d.getAssetName() : "");
+                row.createCell(colNum++).setCellValue(d.getAssetType() != null ? d.getAssetType() : "");
+                row.createCell(colNum++).setCellValue(d.getSteamType() != null ? d.getSteamType() : "");
+                row.createCell(colNum++).setCellValue(d.getCppUtility() != null ? d.getCppUtility() : "");
+
+                Cell hrCell = row.createCell(colNum++);
+                if (d.getFinalHeatRate() != null) {
+                    hrCell.setCellValue(d.getFinalHeatRate());
+                }
+
+                Cell remarkCell = row.createCell(colNum++);
+                remarkCell.setCellValue(d.getRemarks() != null ? d.getRemarks() : "");
+                remarkCell.setCellStyle(remarksStyle);
+
+                row.createCell(colNum++).setCellValue(d.getAssetId() != null ? d.getAssetId() : "");
+
+                String rowHash = d.getRowHash() != null ? d.getRowHash() : computeSteamAssetRowHash(d);
+                row.createCell(colNum++).setCellValue(rowHash != null ? rowHash : "");
+
+                if (withError) {
+                    row.createCell(colNum++).setCellValue(d.getSaveStatus() != null ? d.getSaveStatus() : "");
+                    row.createCell(colNum++).setCellValue(d.getErrDescription() != null ? d.getErrDescription() : "");
+                }
+
+                for (int c = 0; c < colNum; c++) {
+                    if (c != remarkCol) {
+                        row.getCell(c).setCellStyle(dataStyle);
+                    }
+                }
+            }
+
+            for (int i = 0; i < headers.length; i++) {
+                if (i == assetIdCol || i == hashCol) {
+                    continue;
+                }
+                if (i == remarkCol) {
+                    sheet.setColumnWidth(i, 8000);
+                    continue;
+                }
+                sheet.autoSizeColumn(i);
+                applyHeaderMinWidth(sheet, i, headers[i]);
+            }
+
+            workbook.write(bos);
+            return bos.toByteArray();
+        } catch (Exception e) {
+            logger.error("[JMDHeatRate] buildSteamAssetHeatRateExcel error: {}", e.getMessage(), e);
+            return null;
+        }
+    }
+
+    private static String steamAssetCellString(Cell cell) {
+        if (cell == null) return null;
+        String val = new DataFormatter().formatCellValue(cell).trim();
+        return val.isEmpty() ? null : val;
+    }
+
+    private static Double steamAssetCellDouble(Cell cell, CppSteamAssetHeatRateDto dto) {
+        if (cell == null || cell.getCellType() == CellType.BLANK) {
+            return null;
+        }
+        if (cell.getCellType() == CellType.NUMERIC) {
+            return cell.getNumericCellValue();
+        }
+        String val = cell.getStringCellValue().trim();
+        if (val.isEmpty()) {
+            return null;
+        }
+        try {
+            return Double.parseDouble(val);
+        } catch (NumberFormatException e) {
+            dto.setSaveStatus("Failed");
+            dto.setErrDescription("Please enter numeric values");
+            return null;
+        }
+    }
+
     @Override
     public AOPMessageVM getCcppHeatRateData(UUID assetId, String year, String startDate, String endDate, List<UUID> plantIds) {
         logger.info("[JMDHeatRate] getAuxBoilerHeatRateData - assetId: {}, year: {}, startDate: {}, endDate: {}, plantIds: {}", 
@@ -3782,7 +4395,19 @@ public class JMDHeatRateServiceImpl implements JMDHeatRateService {
                 fmtHashString(dto.getSelectedHeatRate()));
         return md5Hex(raw);
     }
-    
+
+    private String computeSteamAssetRowHash(CppSteamAssetHeatRateDto dto) {
+        String raw = String.join("|",
+                fmtHashString(dto.getCppPlantName()),
+                fmtHashString(dto.getAssetName()),
+                fmtHashString(dto.getAssetType()),
+                fmtHashString(dto.getSteamType()),
+                fmtHashString(dto.getCppUtility()),
+                fmtHashDouble(dto.getFinalHeatRate()),
+                fmtHashString(dto.getRemarks()));
+        return md5Hex(raw);
+    }
+
     @Override
     public byte[] exportGTHeatRateExcelData(UUID assetId, String year, String startDate, String endDate, 
                                             List<UUID> plantIds, boolean isAfterSave, List<CppGtHeatRateDto> dtoList) {

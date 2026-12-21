@@ -20,6 +20,12 @@ public interface CppAuxBoilerHeatRateRepository extends JpaRepository<CppAuxBoil
         @Param("financialYear") String financialYear
     );
     
+    @Query(value = "SELECT * FROM CPP_AUXBoilerHeatRate WHERE Asset_FK_Id IN (:assetFkIds) AND FinancialYear = :financialYear ORDER BY AUXBoilerLoad", nativeQuery = true)
+    List<CppAuxBoilerHeatRate> findByAssetFkIdInAndFinancialYearNative(
+        @Param("assetFkIds") List<UUID> assetFkIds,
+        @Param("financialYear") String financialYear
+    );
+
     @Query(value = "EXEC [dbo].[CPP_CalculateCommonAUXBoilerHeatRate_ByDateRange] " +
             "@StartDate = :startDate, " +
             "@EndDate = :endDate, " +
