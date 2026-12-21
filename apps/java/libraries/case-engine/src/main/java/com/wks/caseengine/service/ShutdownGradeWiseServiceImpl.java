@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
@@ -142,7 +143,6 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 
 				year = dto.getAudityear();
 				PlantMaintenanceTransaction entity;
-				boolean isUpdate = false;
 
 				if (dto.getId() == null || dto.getId().isEmpty()) {
 					entity = new PlantMaintenanceTransaction();
@@ -159,7 +159,13 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 						failedList.add(dto);
 						continue;
 					}
-					isUpdate = true;
+					// reamrk validation 
+					if(!isRemarkValidForshutdownGradeWise(entity, dto)) {
+						fail(dto, "Please Update Remarks.");
+						failedList.add(dto);
+						continue;
+					}
+					
 				}
 
 				entity.setDiscription(dto.getDiscription());
@@ -210,6 +216,11 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 
 	// --------------------------------------------------------------- EXPORT
 
+	/** Maximum visible column width expressed in characters (Excel units: 1 char = 256 POI units). */
+	private static final int MAX_COL_WIDTH_CHARS = 50;
+	/** Padding added on top of the longest cell content to avoid a cramped look. */
+	private static final int COL_WIDTH_PADDING = 4;
+
 	@Override
 	public byte[] exportShutdownGradeWise(String year, String plantId, String maintenanceTypeName, boolean isAfterSave,
 			List<ShutdownGradeWiseDTO> dtoList) {
@@ -219,11 +230,39 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 			}
 
 			Workbook workbook = new XSSFWorkbook();
+
+			// ── Styles ────────────────────────────────────────────────────────────────
+			// Header: bold + all borders
+			CellStyle boldStyle = Utility.createBoldBorderedStyle(workbook);
+
+			// Plain data cells: all borders
+			CellStyle dataStyle = workbook.createCellStyle();
+			dataStyle.setBorderTop(BorderStyle.THIN);
+			dataStyle.setBorderBottom(BorderStyle.THIN);
+			dataStyle.setBorderLeft(BorderStyle.THIN);
+			dataStyle.setBorderRight(BorderStyle.THIN);
+
+			// Numeric (duration) cells: 2-decimal format + all borders
 			CellStyle decimalStyle = workbook.createCellStyle();
 			decimalStyle.setDataFormat(workbook.createDataFormat().getFormat("0.00"));
-			CellStyle boldStyle = Utility.createBoldBorderedStyle(workbook);
-			Sheet sheet = workbook.createSheet("Sheet1");
+			decimalStyle.setBorderTop(BorderStyle.THIN);
+			decimalStyle.setBorderBottom(BorderStyle.THIN);
+			decimalStyle.setBorderLeft(BorderStyle.THIN);
+			decimalStyle.setBorderRight(BorderStyle.THIN);
 
+			// Visible columns are editable; only hidden columns (Id, Product) stay locked.
+			
+			dataStyle.setLocked(false);
+			decimalStyle.setLocked(false);
+
+			CellStyle lockedStyle = workbook.createCellStyle();
+			lockedStyle.cloneStyleFrom(dataStyle);
+			lockedStyle.setLocked(true);
+
+			Sheet sheet = workbook.createSheet("Sheet1");
+			sheet.protectSheet("shutdown-grade-wise");
+
+			// ── Headers ───────────────────────────────────────────────────────────────
 			List<String> headers = new ArrayList<>(
 					Arrays.asList("Slowdown Desc", "Particulars", "Month", "Duration (hrs)", "Remarks", "Id", "Product"));
 			if (isAfterSave) {
@@ -231,22 +270,33 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 				headers.add("Error Description");
 			}
 
+			// Track the longest content length in each column to drive column widths.
+			int[] maxLen = new int[headers.size()];
+
 			Row headerRow = sheet.createRow(0);
 			for (int i = 0; i < headers.size(); i++) {
 				Cell cell = headerRow.createCell(i);
 				cell.setCellValue(headers.get(i));
 				cell.setCellStyle(boldStyle);
+				maxLen[i] = headers.get(i).length();
 			}
 
+			// ── Data rows ─────────────────────────────────────────────────────────────
 			int rowNum = 1;
 			for (ShutdownGradeWiseDTO dto : dtoList) {
 				List<Object> values = new ArrayList<>();
 				values.add(dto.getDiscription());
 				values.add(resolveParticulars(dto));
 				String month = dto.getMonth();
-				if (dto.getMaintStartDateTime() != null) {
-					month = monthNameOf(dto.getMaintStartDateTime());
-				}
+		
+					try {
+						// DB stores month as an integer (e.g. "4") – convert to full name
+						month = Month.of(Integer.parseInt(month.trim()))
+								.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+					} catch (NumberFormatException ignored) {
+						// Already a name (e.g. "APRIL") – leave as-is
+					}
+				
 				values.add(month);
 				values.add(dto.getDurationInHrs());
 				values.add(dto.getRemark());
@@ -261,23 +311,45 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 				for (int col = 0; col < values.size(); col++) {
 					Cell cell = row.createCell(col);
 					Object value = values.get(col);
+					boolean hiddenCol = col == COL_ID || col == COL_PRODUCT;
+					CellStyle textStyle = hiddenCol ? lockedStyle : dataStyle;
 					if (value instanceof Number) {
 						cell.setCellValue(((Number) value).doubleValue());
-						if (col == COL_DURATION) {
-							cell.setCellStyle(decimalStyle);
-						}
+						cell.setCellStyle(col == COL_DURATION ? decimalStyle : textStyle);
+						String rendered = String.format("%.2f", ((Number) value).doubleValue());
+						maxLen[col] = Math.max(maxLen[col], rendered.length());
 					} else if (value != null) {
 						cell.setCellValue(value.toString());
+						cell.setCellStyle(textStyle);
+						maxLen[col] = Math.max(maxLen[col], value.toString().length());
 					} else {
 						cell.setCellValue("");
+						cell.setCellStyle(textStyle);
 					}
 				}
 			}
 
-			sheet.setColumnHidden(COL_ID, true);
-			sheet.setColumnHidden(COL_PRODUCT, true);
+			// ── Hide sensitive columns & lock their width to 0 ────────────────────────
+			// Setting width = 0 on hidden columns removes the resize handle, so users
+			// cannot drag the column border to reveal the hidden content.
+			// Unlocked default style for visible columns so empty/new rows are editable too.
 			for (int i = 0; i < headers.size(); i++) {
-				sheet.autoSizeColumn(i);
+				if (i != COL_ID && i != COL_PRODUCT) {
+					sheet.setDefaultColumnStyle(i, dataStyle);
+				}
+			}
+			sheet.setColumnHidden(COL_ID, true);
+		//	sheet.setColumnWidth(COL_ID, 0);
+			sheet.setColumnHidden(COL_PRODUCT, true);
+		//	sheet.setColumnWidth(COL_PRODUCT, 0);
+
+			// ── Dynamic widths for visible columns ────────────────────────────────────
+			for (int i = 0; i < headers.size(); i++) {
+				if (i == COL_ID || i == COL_PRODUCT) {
+					continue; // already zeroed above
+				}
+				int charWidth = Math.min(maxLen[i] + COL_WIDTH_PADDING, MAX_COL_WIDTH_CHARS);
+				sheet.setColumnWidth(i, charWidth * 256); // POI unit: 1/256th of one character width
 			}
 
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -370,8 +442,24 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 
 					String month = cellText(row.getCell(COL_MONTH), formatter, evaluator);
 					dto.setMonth(month);
-					if (dto.getSaveStatus() == null && month == null) {
-						fail(dto, "Please enter month");
+					if (dto.getSaveStatus() == null) {
+						if (month == null) {
+							fail(dto, "Please enter month");
+						} else {
+							Month validMonth = null;
+							for (Month m : Month.values()) {
+								if (m.getDisplayName(TextStyle.FULL, Locale.ENGLISH).equalsIgnoreCase(month)) {
+									validMonth = m;
+									break;
+								}
+							}
+							if (validMonth == null) {
+								fail(dto, "Invalid month '" + month + "'. Please enter a valid month name e.g. April, June");
+							} else {
+								// normalize to proper case, e.g. "april" -> "April"
+								dto.setMonth(validMonth.getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+							}
+						}
 					}
 
 					String duration = cellText(row.getCell(COL_DURATION), formatter, evaluator);
