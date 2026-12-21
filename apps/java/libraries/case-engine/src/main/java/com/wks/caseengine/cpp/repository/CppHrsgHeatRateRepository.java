@@ -28,6 +28,12 @@ public interface CppHrsgHeatRateRepository extends JpaRepository<CppHrsgHeatRate
         @Param("financialYear") String financialYear
     );
     
+    @Query(value = "SELECT * FROM CPP_HRSGHeatRate WHERE Asset_FK_Id IN (:assetFkIds) AND FinancialYear = :financialYear ORDER BY HRSGLoad", nativeQuery = true)
+    List<CppHrsgHeatRate> findByAssetFkIdInAndFinancialYearNative(
+        @Param("assetFkIds") List<UUID> assetFkIds,
+        @Param("financialYear") String financialYear
+    );
+
     @Query(value = "EXEC [dbo].[CPP_CalculateCommonHRSGHeatRate_ByDateRange] " +
             "@StartDate = :startDate, " +
             "@EndDate = :endDate, " +

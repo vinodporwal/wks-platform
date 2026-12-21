@@ -4,6 +4,7 @@ import com.wks.caseengine.cpp.dto.heatrate.CppAuxBoilerHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppCcppHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppGtHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppHrsgHeatRateDto;
+import com.wks.caseengine.cpp.dto.heatrate.CppSteamAssetHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.HRSGHeatRateLookupDTO;
 import com.wks.caseengine.cpp.dto.heatrate.HeatRateDTO;
 import com.wks.caseengine.cpp.dto.heatrate.STGExtractionLookupDTO;
@@ -28,6 +29,15 @@ public interface JMDHeatRateService {
     AOPMessageVM getHRSGHeatRateData(UUID assetId, String year,  String startDate,  String endDate,   List<UUID> plantIds);
     
     AOPMessageVM getAuxboilerHeatRateData(UUID assetId, String year,  String startDate,  String endDate,   List<UUID> plantIds);
+
+    // Asset-level summary for HRSG + AUXBOILER (one row per asset)
+    AOPMessageVM getSteamAssetHeatRateSummary(String year, List<UUID> plantIds);
+
+    AOPMessageVM updateSteamAssetHeatRateSummary(List<CppSteamAssetHeatRateDto> dtoList, String year);
+
+    byte[] exportSteamAssetHeatRateExcelData(String year, List<UUID> plantIds);
+
+    AOPMessageVM importSteamAssetHeatRateExcel(String year, List<UUID> plantIds, MultipartFile file);
    
     AOPMessageVM getCcppHeatRateData(UUID assetId, String year,  String startDate,  String endDate,   List<UUID> plantIds);
     
