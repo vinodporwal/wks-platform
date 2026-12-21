@@ -2,8 +2,10 @@ package com.wks.caseengine.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -12,6 +14,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import jakarta.transaction.Transactional;
 
+import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
@@ -244,8 +247,11 @@ public class AOPConsumptionNormServiceImpl implements AOPConsumptionNormService 
 			List<Object[]> resultList =null;
 			String procedureName = vertical.getName()+"_"+site.getName()+"_"+"AOPConsumptionNorms";
 			
-			resultList= findByYearAndPlantId(year, UUID.fromString(plantId) ,  procedureName);
-			
+			if(gradeId!=null && !gradeId.isEmpty()) {
+				resultList= findByYearAndPlantIdAndGradeId(year, UUID.fromString(plantId), gradeId, procedureName);
+			} else {
+				resultList= findByYearAndPlantId(year, UUID.fromString(plantId) ,  procedureName);
+			}
 			 
 			List<AOPConsumptionNormDTO> aOPConsumptionNormDTOList = new ArrayList<>();
 
@@ -316,6 +322,24 @@ public class AOPConsumptionNormServiceImpl implements AOPConsumptionNormService 
 			query.setParameter("plantId", plantId);
 			query.setParameter("aopYear", aopYear);
 
+			return query.getResultList();
+		} catch (IllegalArgumentException e) {
+			throw new RestInvalidArgumentException("Invalid UUID format for Plant ID", e);
+		} catch (Exception ex) {
+			throw new RuntimeException("Failed to fetch data", ex);
+		}
+	}
+
+	public List<Object[]> findByYearAndPlantIdAndGradeId(String aopYear, UUID plantId, String gradeId, String procedureName) {
+		try {
+
+			String sql = "EXEC " + "[" + procedureName + "]"
+					+ " @PlantId = :plantId, @FinYear = :aopYear, @GradeId = :gradeId";
+
+			Query query = entityManager.createNativeQuery(sql);
+			query.setParameter("plantId", plantId);
+			query.setParameter("aopYear", aopYear);
+			query.setParameter("gradeId", gradeId);
 			return query.getResultList();
 		} catch (IllegalArgumentException e) {
 			throw new RestInvalidArgumentException("Invalid UUID format for Plant ID", e);
@@ -871,6 +895,150 @@ public class AOPConsumptionNormServiceImpl implements AOPConsumptionNormService 
 				e.printStackTrace();
 			}
 
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		return null;
+	}
+
+	// ref: exportOverallConsumptionWithYTD | grade wise export, one tab per grade
+	@Override
+	@SuppressWarnings("unchecked")
+	public byte[] exportGradeWiseConsumptionWithYTD(String year, UUID plantFKId) {
+		try (Workbook workbook = new XSSFWorkbook()) {
+			Plants plants = plantsRepository.findById(plantFKId).get();
+			Verticals verticals = verticalRepository.findById(plants.getVerticalFKId()).get();
+			boolean includeSapCode = "Filament".equals(verticals.getName()) || "Staple".equals(verticals.getName());
+
+			CellStyle lockedStyle = Utility.createLockedStyle(workbook);
+			CellStyle unlockedStyle = Utility.createUnlockedStyle(workbook);
+			CellStyle headerStyle = Utility.createBoldBorderedStyle(workbook);
+			// ensure thin borders on all four sides for data and header cells
+			for (CellStyle s : new CellStyle[] { lockedStyle, unlockedStyle, headerStyle }) {
+				s.setBorderTop(BorderStyle.THIN);
+				s.setBorderBottom(BorderStyle.THIN);
+				s.setBorderLeft(BorderStyle.THIN);
+				s.setBorderRight(BorderStyle.THIN);
+			}
+
+			AOPMessageVM gradesVM = getProposedAOPGrades(year, plantFKId.toString());
+			List<Map<String, Object>> gradeList = new ArrayList<>();
+			if (gradesVM != null && gradesVM.getData() instanceof List) {
+				gradeList = (List<Map<String, Object>>) gradesVM.getData();
+			}
+
+			Set<String> usedSheetNames = new HashSet<>();
+			for (Map<String, Object> grade : gradeList) {
+				String gradeId = String.valueOf(grade.get("gradeId"));
+				String displayName = grade.get("DisplayName") != null ? grade.get("DisplayName").toString() : gradeId;
+
+				// unique, valid excel sheet name (max 31 chars)
+				String baseName = Utility.sanitizeSheetName(displayName);
+				String sheetName = baseName;
+				int suffix = 1;
+				while (!usedSheetNames.add(sheetName.toLowerCase())) {
+					String suffixStr = "_" + suffix++;
+					int maxBase = Math.max(0, 31 - suffixStr.length());
+					sheetName = (baseName.length() > maxBase ? baseName.substring(0, maxBase) : baseName) + suffixStr;
+				}
+
+				List<AOPConsumptionNormDTO> currentDtoList = new ArrayList<>();
+				AOPMessageVM vm = getAOPConsumptionNormWithYTD(plantFKId.toString(), year, gradeId);
+				if (vm != null && vm.getData() != null) {
+					Map<String, Object> responseMap = (Map<String, Object>) vm.getData();
+					List<AOPConsumptionNormDTO> fetched = (List<AOPConsumptionNormDTO>) responseMap
+							.get("aopConsumptionNormDTOList");
+					if (fetched != null) {
+						currentDtoList = fetched;
+					}
+				}
+
+				Sheet sheet = workbook.createSheet(sheetName);
+
+				List<String> headers = new ArrayList<>();
+				headers.add("Type");
+				if (includeSapCode) {
+					headers.add("SAP MAT Code");
+				}
+				headers.add("Particulars");
+				headers.add(includeSapCode ? "UOM / MT" : "UOM");
+				headers.addAll(Utility.getAcademicYearMonths(year));
+				headers.add("YTD");
+				headers.add("Id");
+
+				int[] maxLen = new int[headers.size()];
+				Row headerRow = sheet.createRow(0);
+				for (int col = 0; col < headers.size(); col++) {
+					Cell cell = headerRow.createCell(col);
+					cell.setCellValue(headers.get(col));
+					cell.setCellStyle(headerStyle);
+					// bold header text is slightly wider
+					maxLen[col] = headers.get(col).length() + 2;
+				}
+
+				int currentRow = 1;
+				for (AOPConsumptionNormDTO dto : currentDtoList) {
+					List<Object> rowData = new ArrayList<>();
+					rowData.add(dto.getNormParameterTypeDisplayName());
+					if (includeSapCode) {
+						rowData.add(dto.getSapCode());
+					}
+					rowData.add(dto.getProductName());
+					rowData.add(dto.getUOM());
+					rowData.add(dto.getApril());
+					rowData.add(dto.getMay());
+					rowData.add(dto.getJune());
+					rowData.add(dto.getJuly());
+					rowData.add(dto.getAug());
+					rowData.add(dto.getSep());
+					rowData.add(dto.getOct());
+					rowData.add(dto.getNov());
+					rowData.add(dto.getDec());
+					rowData.add(dto.getJan());
+					rowData.add(dto.getFeb());
+					rowData.add(dto.getMarch());
+					rowData.add(dto.getYtd());
+					rowData.add(dto.getId());
+
+					boolean isRowEditable = dto.getIsEditable() == null || dto.getIsEditable();
+					Row row = sheet.createRow(currentRow++);
+					for (int col = 0; col < rowData.size(); col++) {
+						Cell cell = row.createCell(col);
+						Object value = rowData.get(col);
+						if (value instanceof Number) {
+							cell.setCellValue(((Number) value).doubleValue());
+							maxLen[col] = Math.max(maxLen[col],
+									new java.math.BigDecimal(value.toString()).toPlainString().length());
+						} else if (value instanceof Boolean) {
+							cell.setCellValue((Boolean) value);
+							maxLen[col] = Math.max(maxLen[col], value.toString().length());
+						} else if (value != null) {
+							cell.setCellValue(value.toString());
+							for (String line : value.toString().split("\\R", -1)) {
+								maxLen[col] = Math.max(maxLen[col], line.length());
+							}
+						} else {
+							cell.setCellValue("");
+						}
+						cell.setCellStyle(isRowEditable ? unlockedStyle : lockedStyle);
+					}
+				}
+				// dynamic column width: longest value (incl. header) + padding, capped at Excel's 255 limit
+				for (int col = 0; col < headers.size(); col++) {
+					int width = Math.min(255, maxLen[col] + 2) * 256;
+					sheet.setColumnWidth(col, width);
+				}
+				// hide the Id column (last column)
+				sheet.setColumnHidden(headers.size() - 1, true);
+			}
+
+			if (workbook.getNumberOfSheets() == 0) {
+				workbook.createSheet("No Grades");
+			}
+
+			ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+			workbook.write(outputStream);
+			return outputStream.toByteArray();
 		} catch (Exception e) {
 			e.printStackTrace();
 		}
