@@ -57,6 +57,7 @@ import ConsumptionNormsHistorianBasis from 'components/data-tables/Reports/Consu
 import SlodownBasis from 'components/data-tables/Reports/SlodownBasis'
 import BestAchievedIndividualNorms from 'components/data-tables/Reports/BestAchievedIndividualNorms'
 import RunLengthDataSet from 'components/data-tables/Reports/RunLengthDataSet'
+import CrackerExpressionNormsDataSet from 'components/data-tables/Reports/CrackerExpressionNormsDataSet'
 import MaintenanceSummary from 'components/kendo-data-tables/MaintenanceSummary'
 import PlantBudgetSummary from 'components/kendo-data-tables/PlantBudgetSummary'
 import SiteAOPReport from 'components/kendo-data-tables/SiteAOPReport'
@@ -1499,6 +1500,14 @@ export const MainRoutes = (
             element: (
               <PrivateRoute routeId='best-achieved-basis'>
                 <BestAchievedNorms />
+              </PrivateRoute>
+            ),
+          },
+          {
+            path: 'cracker-expression-norms-dataset',
+            element: (
+              <PrivateRoute routeId='cracker-expression-norms-dataset'>
+                <CrackerExpressionNormsDataSet />
               </PrivateRoute>
             ),
           },

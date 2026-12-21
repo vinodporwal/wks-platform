@@ -4,6 +4,7 @@ import com.wks.caseengine.cpp.dto.heatrate.CppAuxBoilerHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppCcppHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppGtHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.CppHrsgHeatRateDto;
+import com.wks.caseengine.cpp.dto.heatrate.CppSteamAssetHeatRateDto;
 import com.wks.caseengine.cpp.dto.heatrate.STGHeatRateDTO;
 import com.wks.caseengine.cpp.service.JMDHeatRateService;
 import com.wks.caseengine.message.vm.AOPMessageVM;
@@ -587,6 +588,83 @@ public class JMDHeatRateController {
             @RequestParam("file") MultipartFile file) {
         logger.info("[JMDHeatRateController] POST /jmd/auxboiler-heat-rate/all/import - year: {}, file: {}", year, file.getOriginalFilename());
         return jmdHeatRateService.importAuxboilerHeatRateAllData(year, startDate, endDate, plantIds, file);
+    }
+
+    // ============================================================
+    // STEAM ASSET-LEVEL HEAT RATE (HRSG + AUXBOILER, one row per asset)
+    // ============================================================
+
+    /**
+     * [HRSG + AUXBOILER] GET asset-level heat rate summary.
+     * Returns one row per asset with Site / CPP Plant / Asset info and the
+     * shared Final Heat Rate value.
+     * Endpoint: GET /task/jmd/steam-heat-rate/asset-summary?year=...&plantIds=...
+     */
+    @GetMapping("/jmd/steam-heat-rate/asset-summary")
+    public ResponseEntity<AOPMessageVM> getSteamAssetHeatRateSummary(
+            @RequestParam String year,
+            @RequestParam List<UUID> plantIds) {
+        logger.info("[JMDHeatRateController] GET /jmd/steam-heat-rate/asset-summary - year: {}, plantIds: {}", year, plantIds);
+        AOPMessageVM response = jmdHeatRateService.getSteamAssetHeatRateSummary(year, plantIds);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * [HRSG + AUXBOILER] SAVE asset-level heat rate.
+     * Applies the given Final Heat Rate + Remarks to EVERY load row of each asset.
+     * Endpoint: POST /task/jmd/steam-heat-rate/asset-summary/{year}
+     */
+    @PostMapping("/jmd/steam-heat-rate/asset-summary/{year}")
+    public ResponseEntity<AOPMessageVM> updateSteamAssetHeatRateSummary(
+            @RequestBody List<CppSteamAssetHeatRateDto> dtoList,
+            @PathVariable String year) {
+        logger.info("[JMDHeatRateController] POST /jmd/steam-heat-rate/asset-summary/{} - {} records", year, dtoList != null ? dtoList.size() : 0);
+        AOPMessageVM response = jmdHeatRateService.updateSteamAssetHeatRateSummary(dtoList, year);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * [HRSG + AUXBOILER] EXPORT asset-level heat rate Excel.
+     * One row per asset: CPP Plant | Asset Name | Asset Type | Steam Type |
+     * CPP Utility | Final HR | Remarks | Asset Id
+     * Endpoint: GET /task/jmd/steam-heat-rate/asset-summary/export?year=...&plantIds=...
+     */
+    @GetMapping(value = "/jmd/steam-heat-rate/asset-summary/export")
+    public ResponseEntity<byte[]> exportSteamAssetHeatRate(
+            @RequestParam("year") String year,
+            @RequestParam("plantIds") List<UUID> plantIds) {
+        try {
+            byte[] excelBytes = jmdHeatRateService.exportSteamAssetHeatRateExcelData(year, plantIds);
+
+            if (excelBytes == null || excelBytes.length == 0) {
+                return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+            }
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+            headers.setContentDisposition(ContentDisposition.builder("attachment").filename("Steam_Asset_Heat_Rate.xlsx").build());
+            headers.setContentLength(excelBytes.length);
+
+            return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            logger.error("Error exporting steam asset heat rate: ", e);
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * [HRSG + AUXBOILER] IMPORT asset-level heat rate Excel.
+     * Rows are resolved to assets via the Asset Id column, or
+     * Asset Type + Asset Name (+ CPP Plant when the name is ambiguous).
+     * Endpoint: POST /task/jmd/steam-heat-rate/asset-summary/import?year=...&plantIds=...
+     */
+    @PostMapping(value = "/jmd/steam-heat-rate/asset-summary/import", consumes = "multipart/form-data")
+    public AOPMessageVM importSteamAssetHeatRate(
+            @RequestParam("year") String year,
+            @RequestParam(value = "plantIds", required = false) List<UUID> plantIds,
+            @RequestParam("file") MultipartFile file) {
+        logger.info("[JMDHeatRateController] POST /jmd/steam-heat-rate/asset-summary/import - year: {}, file: {}", year, file.getOriginalFilename());
+        return jmdHeatRateService.importSteamAssetHeatRateExcel(year, plantIds, file);
     }
 
       // ============================================================

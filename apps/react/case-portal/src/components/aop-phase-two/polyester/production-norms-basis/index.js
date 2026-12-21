@@ -11,6 +11,7 @@ import Configuration from './Configuration'
 import ProductionRange from './ProductionRange'
 import ReportManualEntry from './ReportManualEntry/index'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
+import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()
@@ -182,6 +183,8 @@ const ProductionNormsBasis = () => {
             refreshData={refreshData}
           />
         )
+      case 'Job Work Avg Norms':
+        return <JWAvgNorms />
       default:
         return null
     }

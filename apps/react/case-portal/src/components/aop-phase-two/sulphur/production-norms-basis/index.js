@@ -15,6 +15,7 @@ import Notification from 'components/aop-phase-two/common/utilities/Notification
 import ManualEntry from './ManualEntry'
 import TargetGasifierOperation from './TargetGasifierOperation'
 import GasifierOperation from './gasifierOperation'
+import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 
 const ProductionNormsBasisPCG = () => {
   const keycloak = useSession()
@@ -253,6 +254,8 @@ const ProductionNormsBasisPCG = () => {
       case 'Target Gasifier Filter':
       case 'Historical Data Filter':
         return <GasifierOperation />
+      case 'Job Work Avg Norms':
+        return <JWAvgNorms />
       default:
         return null
     }

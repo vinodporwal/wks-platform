@@ -39,6 +39,12 @@ public class BasisReportController {
 		AOPMessageVM response=basisReportService.getOptimizerInputOutputReport(plantId,year);
 		return ResponseEntity.status(response.getCode()).body(response);
 	}
+
+	@GetMapping(value="/cracker-expression-norms-dataset")
+	public ResponseEntity<AOPMessageVM> getCrackerExpressionNorms(@RequestParam String plantId,@RequestParam String year){
+		AOPMessageVM response=basisReportService.getCrackerExpressionNorms(plantId,year);
+		return ResponseEntity.status(response.getCode()).body(response);
+	}
 	
 	
 	@GetMapping(value = "/data-set-norms-historian-export")

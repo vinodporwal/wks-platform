@@ -14,6 +14,10 @@ export const ShutdownPlanApiService = {
   exportShutdownPlanWithValue,
   dropdownValuesShutdownDesc,
   importShutdownPlanForNonProduct,
+  getShutdownGradeWise,
+  saveShutdownGradeWise,
+  exportShutdownGradeWise,
+  importShutdownGradeWise,
 }
 
 // ========================|| PE Shutdown Plan APIs ||=====================================//
@@ -403,6 +407,181 @@ async function importShutdownPlanForNonProduct(file, keycloak, plantId, year) {
     return resp.json()
   } catch (e) {
     console.error('Error importing shutdown plan:', e)
+    return Promise.reject(e)
+  }
+}
+
+// ========================|| PE BMD Grade-Wise Shutdown Plan APIs ||========================//
+
+/** Trigger a browser download for a fetched Excel Blob response */
+async function downloadExcelFromResponse(resp, fileName) {
+  if (!resp.ok) throw new Error(`Export failed: ${resp.status}`)
+  const blob = await resp.blob()
+  const blobUrl = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = blobUrl
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(blobUrl)
+}
+
+/**
+ * Fetch grade-wise shutdown activities for BMD PE plants
+ * GET /task/shutdown-grade-wise?plantId=&maintenanceTypeName=&year=
+ *
+ * @param {Object} keycloak            - Keycloak session
+ * @param {string} plantId             - Plant UUID
+ * @param {string} year                - AOP year (e.g. "2026-27")
+ * @param {string} maintenanceTypeName - Maintenance type (default "Shutdown")
+ * @returns {Promise<Array>}           - List of ShutdownGradeWiseDTO
+ */
+async function getShutdownGradeWise(
+  keycloak,
+  plantId,
+  year,
+  maintenanceTypeName = 'Shutdown',
+) {
+  const url =
+    `${Config.CaseEngineUrl}/task/shutdown-grade-wise` +
+    `?plantId=${encodeURIComponent(plantId)}` +
+    `&maintenanceTypeName=${encodeURIComponent(maintenanceTypeName)}` +
+    `&year=${encodeURIComponent(year)}`
+
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) throw new Error(`HTTP error! Status: ${resp.status}`)
+    return json(keycloak, resp)
+  } catch (e) {
+    console.error('Error fetching grade-wise shutdown plan:', e)
+    return Promise.reject(e)
+  }
+}
+
+/**
+ * Save (create / update) grade-wise shutdown activities for BMD PE plants
+ * POST /task/shutdown-grade-wise/:plantId
+ *
+ * @param {Object} keycloak                  - Keycloak session
+ * @param {string} plantId                   - Plant UUID
+ * @param {Array}  shutdownGradeWiseDetails  - Array of ShutdownGradeWiseDTO
+ * @returns {Promise<Array>}                 - Saved DTO list
+ */
+async function saveShutdownGradeWise(
+  keycloak,
+  plantId,
+  shutdownGradeWiseDetails,
+  maintenanceTypeName = 'Shutdown',
+) {
+  const url = `${Config.CaseEngineUrl}/task/shutdown-grade-wise/${encodeURIComponent(plantId)}/${encodeURIComponent(maintenanceTypeName)}`
+
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(shutdownGradeWiseDetails),
+    })
+    if (!resp.ok) throw new Error(`HTTP error! Status: ${resp.status}`)
+    return json(keycloak, resp)
+  } catch (e) {
+    console.error('Error saving grade-wise shutdown plan:', e)
+    return Promise.reject(e)
+  }
+}
+
+/**
+ * Export grade-wise shutdown activities for BMD PE plants as Excel
+ * GET /task/shutdown-grade-wise-export?year=&plantId=&maintenanceTypeName=
+ *
+ * @param {Object} keycloak            - Keycloak session
+ * @param {string} plantId             - Plant UUID
+ * @param {string} year                - AOP year
+ * @param {string} excelTitle          - Filename prefix
+ * @param {string} maintenanceTypeName - Maintenance type (default "Shutdown")
+ * @returns {Promise<void>}
+ */
+async function exportShutdownGradeWise(
+  keycloak,
+  plantId,
+  year,
+  excelTitle,
+  maintenanceTypeName = 'Shutdown',
+) {
+  const url =
+    `${Config.CaseEngineUrl}/task/shutdown-grade-wise-export` +
+    `?year=${encodeURIComponent(year)}` +
+    `&plantId=${encodeURIComponent(plantId)}` +
+    `&maintenanceTypeName=${encodeURIComponent(maintenanceTypeName)}`
+
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    await downloadExcelFromResponse(
+      resp,
+      `${excelTitle}_Shutdown Activities.xlsx`,
+    )
+  } catch (e) {
+    console.error('Error exporting grade-wise shutdown plan:', e)
+    return Promise.reject(e)
+  }
+}
+
+/**
+ * Import grade-wise shutdown activities for BMD PE plants from Excel
+ * POST /task/shutdown-grade-wise-import?plantId=&year=&maintenanceTypeName=
+ *
+ * @param {File}   file                - Excel file to upload
+ * @param {Object} keycloak            - Keycloak session
+ * @param {string} plantId             - Plant UUID
+ * @param {string} year                - AOP year
+ * @param {string} maintenanceTypeName - Maintenance type (default "Shutdown")
+ * @returns {Promise<{code, message, data}>}
+ */
+async function importShutdownGradeWise(
+  file,
+  keycloak,
+  plantId,
+  year,
+  maintenanceTypeName = 'Shutdown',
+) {
+  const url =
+    `${Config.CaseEngineUrl}/task/shutdown-grade-wise-import` +
+    `?plantId=${encodeURIComponent(plantId)}` +
+    `&year=${encodeURIComponent(year)}` +
+    `&maintenanceTypeName=${encodeURIComponent(maintenanceTypeName)}`
+
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const headers = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'POST', headers, body: formData })
+    const contentType = resp.headers.get('content-type') || ''
+    if (contentType.includes('application/json')) {
+      return resp.json()
+    }
+    if (!resp.ok) throw new Error(`Import failed: ${resp.status}`)
+    return resp.json()
+  } catch (e) {
+    console.error('Error importing grade-wise shutdown plan:', e)
     return Promise.reject(e)
   }
 }

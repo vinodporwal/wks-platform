@@ -6,6 +6,7 @@ import NormsQtyCostReportMonthly from './NormsQtyCostReportMonthly'
 import NormsQtyCostReportAnnual from './NormsQtyCostReportAnnual'
 import QtyCostReportJMD from '../Outputs/qty-cost-report/index'
 import QtyCostReportDMD from '../Outputs/qty-cost-report/index'
+import QtyCostReportBMD from '../bmd/qty-cost-report'
 
 const QtyCostReport = () => {
   const dataGridStore = useSelector((state) => state.dataGridStore)
@@ -18,11 +19,13 @@ const QtyCostReport = () => {
   const renderBySite = () => {
     switch (lowerSiteName) {
       case 'jmd':
-        return <QtyCostReportJMD />
       case 'dmd':
       case 'hmd':
       case 'vmd':
-        return <QtyCostReportDMD />
+      case 'pmd':
+        return null
+      case 'bmd':
+        return <QtyCostReportBMD />
       case 'nmd':
       default:
         return (

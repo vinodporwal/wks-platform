@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box } from '@mui/material'
+import { ExcelExport, ExcelExportColumn } from '@progress/kendo-react-excel-export'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
@@ -19,11 +20,11 @@ const COLUMNS = [
 
 const FILTER_CONFIG = [
   { id: 1, displayName: 'Sulphur Production', uom: '', targetValue: 'PIMS Sulphur Production (auto fetch from PIMS throughput tab)', range: '+/- 5%', selection: false, remarks: '', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: ['targetValue'], type: 'formula-text' },
-  { id: 2, displayName: 'AGR C003 Inline/Bypass', uom: '', targetValue: 'Bypass', range: '', selection: false, remarks: '', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: ['range'], type: 'dropdown', options: ['Inline', 'Bypass'] },
-  { id: 3, displayName: 'AGR C003 Inline (G330PI400340 A/B/C)', uom: 'kg/cm2g', targetValue: '1.2', range: '', selection: false, remarks: 'Less than target value', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: ['range'], type: 'number1', hideCheckbox: true },
-  { id: 4, displayName: 'AGR C003 Inline ( G330FIC400305)', uom: '%', targetValue: '10', range: '', selection: false, remarks: 'more than target value', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: ['range'], type: 'number1', hideCheckbox: true },
-  { id: 5, displayName: 'AGR C003 Bypass (G330PI400340 A/B/C)', uom: 'kg/cm2g', targetValue: '1.6', range: '', selection: false, remarks: 'more than target value', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: ['range'], type: 'number1', hideCheckbox: true },
-  { id: 6, displayName: 'AGR C003 Bypass (G330FIC400305)', uom: '%', targetValue: '2', range: '', selection: false, remarks: 'Less than target value', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: ['range'], type: 'number1', hideCheckbox: true },
+  { id: 2, displayName: 'AGR C003 Inline/Bypass', uom: '', targetValue: 'Bypass', range: '', selection: false, remarks: '', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: [''], type: 'dropdown', options: ['Inline', 'Bypass'] },
+  { id: 3, displayName: 'AGR C003 Inline (G330PI400340 A/B/C)', uom: 'kg/cm2g', targetValue: '1.2', range: '', selection: false, remarks: 'Less than target value', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: [''], type: 'number1', hideCheckbox: true },
+  { id: 4, displayName: 'AGR C003 Inline ( G330FIC400305)', uom: '%', targetValue: '10', range: '', selection: false, remarks: 'more than target value', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: [''], type: 'number1', hideCheckbox: true },
+  { id: 5, displayName: 'AGR C003 Bypass (G330PI400340 A/B/C)', uom: 'kg/cm2g', targetValue: '1.6', range: '', selection: false, remarks: 'more than target value', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: [''], type: 'number1', hideCheckbox: true },
+  { id: 6, displayName: 'AGR C003 Bypass (G330FIC400305)', uom: '%', targetValue: '2', range: '', selection: false, remarks: 'Less than target value', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: [''], type: 'number1', hideCheckbox: true },
   { id: 7, displayName: 'J1 Acid Gas Flow', uom: 'Nm3/Hr', targetValue: 'Manual input', range: '+/- 500', selection: false, remarks: '', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: [], type: 'formula-text' },
   { id: 8, displayName: 'Average J3 Acid Gas H2S Concentration', uom: '%', targetValue: 'Manual input', range: '+/- 2%', selection: false, remarks: '', utilities: 'Fuel, HP Stam, LP Steam, Oxygen, Power, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: [], type: 'formula-text' },
   { id: 9, displayName: 'Incinerator Temperature (G360TIC000157)', uom: 'Deg C', targetValue: '740', range: '', selection: false, remarks: 'more than target value', utilities: 'Fuel, HP Stam, LP Steam, Return Steam Condensate, BFW', isEditable: true, nonEditableFields: ['range'], type: 'number1' },
@@ -36,7 +37,7 @@ const FILTER_CONFIG = [
 
 const PERMISSIONS = {
   showAction: true, addButton: false, deleteButton: false, editButton: true, saveBtn: true,
-  allAction: true, downloadExcelBtnFromUI: true, ExcelName: 'Production_Norms_Configuration',
+  allAction: true, downloadExcelBtnFromUI: false, showExport: true, ExcelName: 'Production_Norms_Configuration',
   showImport: false, showTitleNameBusiness: true, showTitle: true, titleName: 'Configuration',
 }
 
@@ -78,8 +79,8 @@ const normalizeOptionList = (arr) =>
       return true
     })
 
-const extractBracketedOptionsString = (str) => {
-  const keyMatch = /["']?options["']?\s*:\s*/i.exec(str)
+const extractBracketedArrayByKey = (str, keyName) => {
+  const keyMatch = new RegExp(`["']?${keyName}["']?\\s*:\\s*`, 'i').exec(str)
   if (!keyMatch) return null
 
   const startIdx = keyMatch.index + keyMatch[0].length
@@ -200,9 +201,9 @@ const coercePseudoJsonToJson = (raw) => {
   return quotedKeys
 }
 
-const parseOptionsArray = (rawArray) => {
+const parseRawArray = (rawArray) => {
   if (Array.isArray(rawArray)) {
-    return normalizeOptionList(rawArray)
+    return rawArray
   }
   if (typeof rawArray !== 'string') return null
 
@@ -211,18 +212,70 @@ const parseOptionsArray = (rawArray) => {
 
   try {
     const parsed = JSON.parse(trimmed)
-    if (Array.isArray(parsed)) return normalizeOptionList(parsed)
+    if (Array.isArray(parsed)) return parsed
   } catch {
     try {
       const coerced = JSON.parse(coercePseudoJsonToJson(trimmed))
-      if (Array.isArray(coerced)) return normalizeOptionList(coerced)
+      if (Array.isArray(coerced)) return coerced
     } catch {
       // Fallback for unquoted plain string lists like [Inline, Bypass]
       const inner = trimmed.slice(1, -1).trim()
       if (!inner) return []
-      return normalizeOptionList(
-        inner.split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, '').trim()),
-      )
+      return inner.split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, '').trim())
+    }
+  }
+
+  return null
+}
+
+const parseOptionsArray = (rawArray) => {
+  const parsed = parseRawArray(rawArray)
+  return parsed ? normalizeOptionList(parsed) : null
+}
+
+const normalizeFieldList = (arr) =>
+  Array.isArray(arr)
+    ? arr.map((field) => String(field ?? '').trim()).filter(Boolean)
+    : []
+
+const parseStringFieldArray = (rawArray) => {
+  const parsed = parseRawArray(rawArray)
+  return parsed ? normalizeFieldList(parsed) : null
+}
+
+const resolveArrayFromDependentConfig = (dependentAttributeConfig, keyNames, arrayParser) => {
+  if (!dependentAttributeConfig) return null
+
+  if (typeof dependentAttributeConfig === 'string') {
+    const trimmed = dependentAttributeConfig.trim()
+    if (!trimmed) return null
+
+    try {
+      const parsedJson = JSON.parse(trimmed)
+      if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+        for (const key of keyNames) {
+          const parsedArr = arrayParser(parsedJson[key])
+          if (parsedArr) return parsedArr
+        }
+      }
+    } catch {
+      // Pseudo-JSON string like "[IsCheckBoxVisible:false,\"options\":[\"option1\" , \"option2\"], nonEditableFields: [\"range\"]]"
+    }
+
+    for (const key of keyNames) {
+      const rawArrayStr = extractBracketedArrayByKey(trimmed, key)
+      if (rawArrayStr) {
+        const parsedArr = arrayParser(rawArrayStr)
+        if (parsedArr) return parsedArr
+      }
+    }
+    return null
+  }
+
+  if (typeof dependentAttributeConfig === 'object') {
+    for (const key of keyNames) {
+      const parsedArr = arrayParser(dependentAttributeConfig[key])
+      if (parsedArr) return parsedArr
     }
   }
 
@@ -230,35 +283,25 @@ const parseOptionsArray = (rawArray) => {
 }
 
 const resolveDropdownOptions = (dependentAttributeConfig, fallbackOptions = []) => {
-  if (dependentAttributeConfig) {
-    if (typeof dependentAttributeConfig === 'string') {
-      const trimmed = dependentAttributeConfig.trim()
-      if (trimmed) {
-        try {
-          const parsedJson = JSON.parse(trimmed)
-          if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
-            const jsonOpts = parseOptionsArray(parsedJson.options ?? parsedJson.Options)
-            if (jsonOpts) return jsonOpts
-          }
-        } catch {
-          // Pseudo-JSON string like "[IsCheckBoxVisible:true,\"options\":[\"option1\" , \"option2\"]]"
-        }
-
-        const rawArrayStr = extractBracketedOptionsString(trimmed)
-        if (rawArrayStr) {
-          const parsedOpts = parseOptionsArray(rawArrayStr)
-          if (parsedOpts) return parsedOpts
-        }
-      }
-    } else if (typeof dependentAttributeConfig === 'object') {
-      const objOpts = parseOptionsArray(
-        dependentAttributeConfig.options ?? dependentAttributeConfig.Options,
-      )
-      if (objOpts) return objOpts
-    }
-  }
+  const resolved = resolveArrayFromDependentConfig(
+    dependentAttributeConfig,
+    ['options', 'Options'],
+    parseOptionsArray,
+  )
+  if (resolved) return resolved
 
   return Array.isArray(fallbackOptions) ? normalizeOptionList(fallbackOptions) : []
+}
+
+const resolveNonEditableFields = (dependentAttributeConfig, fallbackFields = []) => {
+  const resolved = resolveArrayFromDependentConfig(
+    dependentAttributeConfig,
+    ['nonEditableFields', 'noneditableFields', 'NonEditableFields'],
+    parseStringFieldArray,
+  )
+  if (resolved) return resolved
+
+  return normalizeFieldList(fallbackFields)
 }
 
 const resolveHideCheckbox = (dependentAttributeConfig, fallbackHideCheckbox) => {
@@ -289,7 +332,7 @@ const formatDate = (val) => {
 
 const Configuration = ({ startDate, endDate, refreshData }) => {
   const keycloak = useSession()
-  const { plantObject, year } = useSelector((state) => state.dataGridStore)
+  const { plantObject, year, siteObject } = useSelector((state) => state.dataGridStore)
 
   const PLANT_ID = plantObject?.id
   const AOP_YEAR = year?.selectedYear
@@ -306,6 +349,15 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
   const [currentRowId, setCurrentRowId] = useState(null)
+  const PLANT_NAME = plantObject?.name?.toLowerCase()
+  const SITE_NAME = siteObject?.name?.toLowerCase()
+
+  const isDropdownDisable = useMemo(() => {
+    if (['dta', 'sez'].includes(SITE_NAME) && ['sru'].includes(PLANT_NAME)) {
+      return true;
+    }
+    return false;
+  }, [SITE_NAME, PLANT_NAME])
 
   const showSnackbar = (message, severity = 'info', autoHide = true) => {
     setSnackbarOpen(true)
@@ -336,17 +388,23 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
             ? apiItem.options
             : (configItem.options || [])
         const resolvedOptions = resolveDropdownOptions(apiItem.dependentAttributeConfig, fallbackOptions)
+        const apiNonEditableFields = resolveNonEditableFields(
+          apiItem.dependentAttributeConfig,
+          Array.isArray(apiItem.nonEditableFields) ? apiItem.nonEditableFields : [],
+        )
+        const isApiNonEditable =
+          apiItem.isEditable === false || apiItem.isEditable === 'false' || apiItem.isEditable === 0
 
         return {
           ...configItem, ...apiItem,
           hideCheckbox,
           hideCheckBox: hideCheckbox,
           isEditable: true,
-          isApiEditable: apiItem.isEditable !== false && apiItem.isEditable !== 'false' && apiItem.isEditable !== 0,
-          nonEditableFields: (apiItem.isEditable === false || apiItem.isEditable === 'false' || apiItem.isEditable === 0)
-            ? Array.from(new Set([...(configItem.nonEditableFields || []), 'targetValue', 'range', 'remarks']))
-            : (configItem.nonEditableFields || []),
-          editableFields: (apiItem.isEditable === false || apiItem.isEditable === 'false' || apiItem.isEditable === 0)
+          isApiEditable: !isApiNonEditable,
+          nonEditableFields: isApiNonEditable
+            ? Array.from(new Set([...apiNonEditableFields, 'targetValue', 'range', 'remarks']))
+            : apiNonEditableFields,
+          editableFields: isApiNonEditable
             ? ['selection']
             : undefined,
           type: configItem.type || 'number1',
@@ -386,7 +444,7 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
       })
 
       const inlineBypassRow = formattedData.find(row => row.displayName === 'AGR C003 Inline/Bypass')
-      if (inlineBypassRow) {
+      if (inlineBypassRow && !isDropdownDisable) {
         const value = inlineBypassRow.targetValue
         formattedData = formattedData.map(row => {
           if (row.displayName !== 'AGR C003 Inline/Bypass') {
@@ -490,10 +548,41 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
     }
   }
 
-  const handleExport = async () => {
+  const excelExportRef = useRef(null)
+
+  const exportRows = useMemo(
+    () =>
+      rows.map((row) => ({
+        ...row,
+        selection: row.hideCheckbox ? 'N/A' : 'Yes',
+      })),
+    [rows],
+  )
+
+  const handleExport = () => {
+    if (!excelExportRef.current) return
     showSnackbar('Excel download started!')
     try {
-      await ProductionNormsApiService.exportConfigurationExcel(keycloak, PLANT_ID, AOP_YEAR)
+      const options = excelExportRef.current.workbookOptions()
+      const border = { size: 1, color: '#000000' }
+      options?.sheets?.forEach((sheet) => {
+        sheet.columns = COLUMNS.map((c) => ({ width: c.widthT || c.minWidth || 120 }))
+        sheet.rows?.forEach((row, rIdx) => {
+          row.cells?.forEach((cell) => {
+            cell.borderTop = border
+            cell.borderBottom = border
+            cell.borderLeft = border
+            cell.borderRight = border
+            if (rIdx === 0 || row.type === 'header') {
+              cell.bold = true
+              cell.background = '#DFDFDF'
+              cell.color = '#000000'
+              cell.textAlign = 'center'
+            }
+          })
+        })
+      })
+      excelExportRef.current.save(options)
       showSnackbar('Excel download completed successfully!', 'success')
     } catch (error) {
       showSnackbar('Excel download failed. Please try again.', 'error')
@@ -501,6 +590,7 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
   }
 
   const handleCustomItemChange = ({ dataItem, field, value }, setRowsCallback) => {
+    if (isDropdownDisable) return
     if (!['targetValue', 'range'].includes(field)) return
 
     if (dataItem.displayName === 'AGR C003 Inline/Bypass' && field === 'targetValue') {
@@ -519,6 +609,15 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
   return (
     <Box>
       <LoaderBackdrop open={loading} />
+      <ExcelExport
+        data={exportRows}
+        fileName={`${PERMISSIONS.ExcelName}_${AOP_YEAR}.xlsx`}
+        ref={excelExportRef}
+      >
+        {COLUMNS.map((col) => (
+          <ExcelExportColumn key={col.field} field={col.field} title={col.title} />
+        ))}
+      </ExcelExport>
       <RowBasedKendoTable
         columns={COLUMNS}
         rows={rows}

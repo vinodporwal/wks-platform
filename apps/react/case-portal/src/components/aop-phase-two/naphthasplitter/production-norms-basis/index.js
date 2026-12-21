@@ -16,6 +16,7 @@ import ManualEntry from './ManualEntry'
 import DataFilters from 'components/aop-phase-two/naphthasplitter/production-norms-basis/DataFilter'
 import EnergyFactor from './EnergyFactor'
 import NormsRationalizationFactor from './NormsRationalizationFactor'
+import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()
@@ -258,6 +259,8 @@ const ProductionNormsBasis = () => {
         return <EnergyFactor />
       case 'Norms Rationalization Factor':
         return <NormsRationalizationFactor/>
+      case 'Job Work Avg Norms':
+        return <JWAvgNorms />
       default:
         return null
     }
