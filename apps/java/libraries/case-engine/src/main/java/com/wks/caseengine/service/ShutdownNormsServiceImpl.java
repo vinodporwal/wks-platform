@@ -572,6 +572,11 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 					continue;
 				}
 
+				// Error file (after save): only create tabs for grades that have failed records
+				if (isAfterSave && (currentDtoList == null || currentDtoList.isEmpty())) {
+					continue;
+				}
+
 				Set<Integer> activeMonths = getActiveMonthsForExport(plantFKId, year, currentGradeId, plant.getName());
 
 				Sheet sheet = workbook.createSheet(sheetName);
