@@ -225,7 +225,7 @@ public class JMDNormBasedUtilityBudgetController {
         return ResponseEntity.ok(result);
     }
 
-    @PostMapping("/jmd-run-full-year")
+    @PostMapping("/jmd/run-full-year")
     public ResponseEntity<Map<String, Object>> runFullYear(@RequestBody Map<String, Object> request) {
         logger.info("Received runFullYear request: financialYear={},   cpp_ids={},  saveToDb={}, saveLogs={}, pythonExePath={}, pythonScriptFolder={}", 
             request.get("financial_year"),
