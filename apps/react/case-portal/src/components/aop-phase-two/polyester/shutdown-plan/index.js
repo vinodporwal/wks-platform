@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Box } from '@mui/material'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
@@ -9,6 +9,7 @@ import { generateExcelName } from '../../common/utilities/excelNameUtil'
 import { downloadBase64Excel } from '../../common/utilities/downloadBase64Excel'
 import { calculateMonthDuration } from 'components/aop-phase-two/common/utilities/durationHelpers'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
+import { ProposedAopApiService } from 'components/aop-phase-two/services/polyester/proposed-aop-api-service'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const MAINTENANCE_TYPE = 'Shutdown'
@@ -105,7 +106,17 @@ const formatMinutesToDuration = (totalMins) => {
   return `${hrs}.${mins.toString().padStart(2, '0')}`
 }
 
-// ─── Column definitions (mirrors ShutDownPeColumnsldpe12) ────────────────────
+// ─── Column definitions ────────────────────
+const BMD_PARTICULARS_COLUMN = {
+  // Particulars / Grade — select input dropdown
+  field: 'productName1',
+  title: 'Particulars',
+  type: 'select',
+  editable: true,
+  widthT: 160,
+  minWidth: 160,
+}
+
 const columns = [
   {
     field: 'discription',
@@ -151,6 +162,7 @@ const columns = [
 const initialFieldValues = {
   discription: '',
   maintenanceId: null,
+  productName1: '',
   maintStartDateTime: null,
   maintEndDateTime: null,
   durationInHrs: '',
@@ -207,18 +219,46 @@ const ShutdownPlan = () => {
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
   const [currentRowId, setCurrentRowId] = useState(null)
+  const [products, setProducts] = useState([])
+  const productsRef = useRef([])
+
+  const IS_BMD = SITE_NAME === 'BMD'
 
   // ─── Dynamic column options (month + product) ─────────────────────────────
 
-  const columnsWithOptions = columns.map((col) => {
-    if (col.field === 'monthly') {
-      return {
-        ...col,
-        options: MONTH_OPTIONS.map((m) => ({ value: m, label: m })),
+  const activeColumns = useMemo(() => {
+    if (!IS_BMD) return columns
+    const maintenanceIdx = columns.findIndex(
+      (col) => col.field === 'maintenanceId',
+    )
+    if (maintenanceIdx === -1) return [...columns, BMD_PARTICULARS_COLUMN]
+    return [
+      ...columns.slice(0, maintenanceIdx + 1),
+      BMD_PARTICULARS_COLUMN,
+      ...columns.slice(maintenanceIdx + 1),
+    ]
+  }, [IS_BMD])
+
+  const columnsWithOptions = useMemo(() => {
+    return activeColumns.map((col) => {
+      if (col.field === 'monthly') {
+        return {
+          ...col,
+          options: MONTH_OPTIONS.map((m) => ({ value: m, label: m })),
+        }
       }
-    }
-    return col
-  })
+      if (col.field === 'productName1') {
+        return {
+          ...col,
+          options: products.map((p) => ({
+            value: p.displayName,
+            label: p.displayName,
+          })),
+        }
+      }
+      return col
+    })
+  }, [activeColumns, products])
 
   // ─── Fetch ───────────────────────────────────────────────────────────────────
 
@@ -227,11 +267,18 @@ const ShutdownPlan = () => {
     setLoading(true)
     setModifiedCells({})
     try {
-      const data = await ShutdownPlanApiService.getShutdownPlan(
-        keycloak,
-        PLANT_ID,
-        AOP_YEAR,
-      )
+      const data = IS_BMD
+        ? await ShutdownPlanApiService.getShutdownGradeWise(
+            keycloak,
+            PLANT_ID,
+            AOP_YEAR,
+            MAINTENANCE_TYPE,
+          )
+        : await ShutdownPlanApiService.getShutdownPlan(
+            keycloak,
+            PLANT_ID,
+            AOP_YEAR,
+          )
       // API returns a plain array (not {code, data})
       const arr = Array.isArray(data) ? data : data?.data || []
 
@@ -258,6 +305,15 @@ const ShutdownPlan = () => {
         const endDate = item?.maintEndDateTime
           ? new Date(item.maintEndDateTime)
           : null
+        const matchedProduct = IS_BMD
+          ? productsRef.current.find(
+              (p) =>
+                p.realId &&
+                item?.product &&
+                String(p.realId).toLowerCase() ===
+                  String(item.product).toLowerCase(),
+            )
+          : null
 
         return {
           ...item,
@@ -268,9 +324,14 @@ const ShutdownPlan = () => {
           maintStartDateTime: startDate,
           maintEndDateTime: endDate,
           discription: item.discription,
+          productName1:
+            item.productName ||
+            item.productName1 ||
+            matchedProduct?.displayName ||
+            '',
           monthly:
             item?.monthly ||
-            item?.month ||
+            item?.month && CALENDAR_MONTH_NAMES[item?.month - 1] ||
             (startDate && !isNaN(startDate.getTime())
               ? CALENDAR_MONTH_NAMES[startDate.getMonth()]
               : ''),
@@ -286,23 +347,72 @@ const ShutdownPlan = () => {
     } finally {
       setLoading(false)
     }
+  }, [PLANT_ID, AOP_YEAR, IS_BMD, keycloak])
+
+  const fetchProducts = useCallback(async () => {
+    if (!PLANT_ID || !AOP_YEAR) return []
+    try {
+      const res = await ProposedAopApiService.getProposedAOPNormsGrades(
+        keycloak,
+        PLANT_ID,
+        AOP_YEAR,
+      )
+      const list = Array.isArray(res) ? res : res?.data || []
+      const productList = list
+        .map((product) => {
+          const displayName =
+            product.displayName ||
+            product.DisplayName ||
+            product.name ||
+            product.Name ||
+            ''
+          const realId = product.gradeId || product.id || null
+          return {
+            id: displayName,
+            displayName,
+            realId,
+          }
+        })
+        .filter((p) => p.displayName)
+      productsRef.current = productList
+      setProducts(productList)
+      return productList
+    } catch (error) {
+      console.error('Error fetching grades:', error)
+      productsRef.current = []
+      setProducts([])
+      return []
+    }
   }, [PLANT_ID, AOP_YEAR, keycloak])
 
   // ─── Initial load ────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    if (PLANT_ID && AOP_YEAR) {
-      setRows([])
-      fetchData()
+    if (!PLANT_ID || !AOP_YEAR) return
+    let isCancelled = false
+    setRows([])
+    const loadInitialData = async () => {
+      if (IS_BMD) {
+        await fetchProducts()
+      } else {
+        productsRef.current = []
+        setProducts([])
+      }
+      if (!isCancelled) {
+        await fetchData()
+      }
     }
-  }, [PLANT_ID, AOP_YEAR])
+    loadInitialData()
+    return () => {
+      isCancelled = true
+    }
+  }, [PLANT_ID, AOP_YEAR, IS_BMD])
 
   // ─── Save ─────────────────────────────────────────────────────────────────────
 
   const saveChanges = useCallback(async () => {
     const data = Object.values(modifiedCells)
 
-    console.log('dat ', data)
     // 1. No records
     if (data.length === 0) {
       setSnackbarOpen(true)
@@ -364,8 +474,10 @@ const ShutdownPlan = () => {
       }
     }
 
-    // 4. Required fields: discription, monthly and remark
-    const fieldsToCheck = ['discription', 'monthly', 'durationInHrs']
+    // 4. Required fields: discription, (productName1 for BMD), monthly and remark
+    const fieldsToCheck = IS_BMD
+      ? ['discription', 'productName1', 'monthly', 'durationInHrs']
+      : ['discription', 'monthly', 'durationInHrs']
     const validationError = validateRowDataWithRemarks(
       data,
       originalRows,
@@ -388,6 +500,18 @@ const ShutdownPlan = () => {
         setSnackbarOpen(true)
         setSnackbarData({
           message: 'Shutdown Desc is required for all records.',
+          severity: 'error',
+        })
+        return
+      }
+      if (
+        IS_BMD &&
+        (!record.productName1 || String(record.productName1).trim() === '')
+      ) {
+        record.isError = true
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: 'Particulars is required for all records.',
           severity: 'error',
         })
         return
@@ -417,47 +541,113 @@ const ShutdownPlan = () => {
     }
 
     // 5. Duplicate description check across all rows
-    const allDescriptions = rows.map((r) =>
-      (r.discription || '').trim().toLowerCase(),
-    )
-    const duplicate = allDescriptions.find(
-      (d, i) => d && allDescriptions.indexOf(d) !== i,
-    )
-    if (duplicate) {
-      rows.forEach((row) => {
-        row.isError = (row.discription || '').trim().toLowerCase() === duplicate
-      })
-      setSnackbarOpen(true)
-      setSnackbarData({
-        message: `The description "${duplicate}" already exists. Please enter a unique description.`,
-        severity: 'error',
-      })
-      return
+    // For BMD sites, allow the same description across different Particulars (productName1)
+    if (IS_BMD) {
+      const seenKeys = new Set()
+      let duplicatePair = null
+      for (const r of allRowsMerged) {
+        const desc = (r.discription || '').trim().toLowerCase()
+        if (!desc) continue
+        const part = (r.productName1 || '').trim().toLowerCase()
+        const key = `${desc}||${part}`
+        if (seenKeys.has(key)) {
+          duplicatePair = {
+            desc,
+            part,
+            rawDesc: (r.discription || '').trim(),
+            rawPart: (r.productName1 || '').trim(),
+          }
+          break
+        }
+        seenKeys.add(key)
+      }
+      if (duplicatePair) {
+        rows.forEach((row) => {
+          row.isError =
+            (row.discription || '').trim().toLowerCase() === duplicatePair.desc &&
+            (row.productName1 || '').trim().toLowerCase() === duplicatePair.part
+        })
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: `The description "${duplicatePair.rawDesc}" with particulars "${duplicatePair.rawPart}" already exists. Please enter a unique combination.`,
+          severity: 'error',
+        })
+        return
+      }
+    } else {
+      const allDescriptions = allRowsMerged.map((r) =>
+        (r.discription || '').trim().toLowerCase(),
+      )
+      const duplicate = allDescriptions.find(
+        (d, i) => d && allDescriptions.indexOf(d) !== i,
+      )
+      if (duplicate) {
+        rows.forEach((row) => {
+          row.isError = (row.discription || '').trim().toLowerCase() === duplicate
+        })
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message: `The description "${duplicate}" already exists. Please enter a unique description.`,
+          severity: 'error',
+        })
+        return
+      }
     }
 
     // 6. Build payload
-    const shutdownDetails = data.map((row) => ({
-      discription: row.discription || row.discriptionDrpdwn,
-      rate: row.rate,
-      durationInHrs: (() => {
-        const v = findDuration(row)
-        if (!v) return null
-        const [h = '00', m = '00'] = String(v).split('.')
-        return `${h.padStart(2, '0')}.${m.padStart(2, '0')}`
-      })(),
-      month: row.monthly || row.month, // Use month field
-      audityear: AOP_YEAR,
-      id: row.idFromApi || null,
-      remark: row.remark || 'null',
-    }))
+    const shutdownDetails = data.map((row) => {
+      const matchedProduct = IS_BMD
+        ? products.find((p) => p.displayName === row.productName1)
+        : null
+      return {
+        discription: row.discription || row.discriptionDrpdwn,
+        rate: row.rate,
+        durationInHrs: (() => {
+          const v = findDuration(row)
+          if (!v) return null
+          const [h = '00', m = '00'] = String(v).split('.')
+          return `${h.padStart(2, '0')}.${m.padStart(2, '0')}`
+        })(),
+        month: row.monthly || row.month, // Use month field
+        audityear: AOP_YEAR,
+        id: row.idFromApi || null,
+        remark: row.remark || 'null',
+        ...(IS_BMD && {
+          productId: matchedProduct?.realId || null,
+          productName: row.productName1 || null,
+        }),
+      }
+    })
 
     setLoading(true)
     try {
-      await ShutdownPlanApiService.saveShutdownPlan(
-        keycloak,
-        PLANT_ID,
-        shutdownDetails,
-      )
+      const response = IS_BMD
+        ? await ShutdownPlanApiService.saveShutdownGradeWise(
+            keycloak,
+            PLANT_ID,
+            shutdownDetails,
+          )
+        : await ShutdownPlanApiService.saveShutdownPlan(
+            keycloak,
+            PLANT_ID,
+            shutdownDetails,
+          )
+      const failedRecords = Array.isArray(response)
+        ? response.filter(
+            (item) => item?.saveStatus?.toLowerCase() === 'failed',
+          )
+        : []
+      if (failedRecords.length > 0) {
+        setSnackbarOpen(true)
+        setSnackbarData({
+          message:
+            failedRecords[0]?.errDescription ||
+            'Some records failed to save. Please review.',
+          severity: 'error',
+        })
+        await fetchData()
+        return
+      }
       setSnackbarOpen(true)
       setSnackbarData({ message: 'Saved Successfully!', severity: 'success' })
       await fetchData()
@@ -471,7 +661,17 @@ const ShutdownPlan = () => {
     } finally {
       setLoading(false)
     }
-  }, [modifiedCells, rows, AOP_YEAR, PLANT_ID, keycloak, fetchData])
+  }, [
+    modifiedCells,
+    rows,
+    originalRows,
+    AOP_YEAR,
+    PLANT_ID,
+    IS_BMD,
+    products,
+    keycloak,
+    fetchData,
+  ])
 
   // ─── Delete ───────────────────────────────────────────────────────────────────
 
@@ -525,12 +725,20 @@ const ShutdownPlan = () => {
       if (!file) return
       setLoading(true)
       try {
-        const response = await ShutdownPlanApiService.importShutdownPlan(
-          file,
-          keycloak,
-          PLANT_ID,
-          AOP_YEAR,
-        )
+        const response = IS_BMD
+          ? await ShutdownPlanApiService.importShutdownGradeWise(
+              file,
+              keycloak,
+              PLANT_ID,
+              AOP_YEAR,
+              MAINTENANCE_TYPE,
+            )
+          : await ShutdownPlanApiService.importShutdownPlan(
+              file,
+              keycloak,
+              PLANT_ID,
+              AOP_YEAR,
+            )
 
         if (response?.code === 200) {
           setSnackbarOpen(true)
@@ -571,7 +779,7 @@ const ShutdownPlan = () => {
         setLoading(false)
       }
     },
-    [keycloak, PLANT_ID, AOP_YEAR, fetchData],
+    [keycloak, PLANT_ID, AOP_YEAR, IS_BMD, fetchData],
   )
 
   // ─── Delete Selected ───────────────────────────────────────────────────────────────────
@@ -610,12 +818,22 @@ const ShutdownPlan = () => {
     setSnackbarOpen(true)
     setSnackbarData({ message: 'Excel download started!', severity: 'info' })
     try {
-      await ShutdownPlanApiService.exportShutdownPlan(
-        keycloak,
-        PLANT_ID,
-        AOP_YEAR,
-        EXCEL_EXPORT_TITLE,
-      )
+      if (IS_BMD) {
+        await ShutdownPlanApiService.exportShutdownGradeWise(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          EXCEL_EXPORT_TITLE,
+          MAINTENANCE_TYPE,
+        )
+      } else {
+        await ShutdownPlanApiService.exportShutdownPlan(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          EXCEL_EXPORT_TITLE,
+        )
+      }
       setSnackbarOpen(true)
       setSnackbarData({
         message: 'Excel downloaded successfully!',
@@ -629,7 +847,7 @@ const ShutdownPlan = () => {
         severity: 'error',
       })
     }
-  }, [keycloak, PLANT_ID, AOP_YEAR, EXCEL_EXPORT_TITLE])
+  }, [keycloak, PLANT_ID, AOP_YEAR, EXCEL_EXPORT_TITLE, IS_BMD])
 
   // ─── Remark dialog ────────────────────────────────────────────────────────────
 
