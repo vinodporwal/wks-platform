@@ -97,7 +97,7 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 
 	@Override
 	public List<ShutdownGradeWiseDTO> getShutdownGradeWise(UUID plantId, String maintenanceTypeName, String year) {
-		List<Object[]> rows = slowdownPlanRepository.findSlowdownPlanDetailsByPlantIdAndType(maintenanceTypeName,
+		List<Object[]> rows = slowdownPlanRepository.getShutdownGradeWiseData(maintenanceTypeName,
 				plantId.toString(), year);
 		List<ShutdownGradeWiseDTO> result = new ArrayList<>();
 		if (rows == null) {
@@ -113,17 +113,13 @@ public class ShutdownGradeWiseServiceImpl implements ShutdownGradeWiseService {
 				dto.setDurationInMins(totalMinutes);
 				dto.setDurationInHrs(minutesToHrsMin(totalMinutes));
 			}
-			dto.setId(r[5] != null ? r[5].toString() : null);
-			dto.setProduct(r[6] != null ? r[6].toString() : null);
-			dto.setRemark((String) r[7]);
-			dto.setDisplayOrder(r[8] != null ? ((Number) r[8]).intValue() : null);
-			dto.setRate(r[9] != null ? ((Number) r[9]).doubleValue() : null);
-			dto.setProductName(r[10] != null ? r[10].toString() : null);
-			dto.setLineId(r[15] != null ? r[15].toString() : null);
+			dto.setId(r[4] != null ? r[4].toString() : null);
+			dto.setProduct(r[5] != null ? r[5].toString() : null);
+			dto.setRemark(r[6] != null ? r[6].toString() : null);
+			dto.setDisplayOrder(r[7] != null ? ((Number) r[7]).intValue() : null);
+			dto.setProductName(r[8] != null ? r[8].toString() : null);
+			dto.setMonth(r[9] != null ? r[9].toString() : null);
 			dto.setAudityear(year);
-			if (dto.getMaintStartDateTime() != null) {
-				dto.setMonth(monthNameOf(dto.getMaintStartDateTime()));
-			}
 			result.add(dto);
 		}
 		return result;
