@@ -13,6 +13,7 @@ import Notification from 'components/aop-phase-two/common/utilities/Notification
 import Constants from './Constants'
 import PIMSThroughput from './PIMSThroughput'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
+import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 import ProductionDemands from './ProductionDemand'
 import UtilityConsumption from './UtilityConsumption'
 import CatChemConsumption from './CatChemConsumption'
@@ -272,6 +273,8 @@ const ProductionNormsBasis = () => {
         return <AntiFoam />
       case 'Resign Required':
         return <ResignRequired />
+      case 'Job Work Avg Norms':
+        return <JWAvgNorms />
       default:
         return null
     }

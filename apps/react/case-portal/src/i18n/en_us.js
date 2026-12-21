@@ -88,6 +88,7 @@ const defs = {
     valueHistory: 'Value History',
     rawData: 'Steam Norms Basis',
     runlengthData: 'Furnace Run Length ',
+    crackerExpressionNormsDataSet: 'Expression Norms',
     functionalAop: 'CES',
     manufacturingDivision: 'Manufacturing Division',
     reliabilityPerformance: 'Site Reliability Performance',
