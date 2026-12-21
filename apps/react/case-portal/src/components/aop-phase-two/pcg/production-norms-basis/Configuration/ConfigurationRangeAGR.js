@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box } from '@mui/material'
+import { ExcelExport, ExcelExportColumn } from '@progress/kendo-react-excel-export'
+import {
+  exportConfigurationGridExcel,
+  mapSelectionForExport,
+} from './configurationExportHelper'
 import { useSelector } from 'react-redux'
 import { useSession } from 'SessionStoreContext'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
@@ -36,7 +41,7 @@ const FILTER_CONFIG = [
 
 const PERMISSIONS = {
   showAction: true, addButton: false, deleteButton: false, editButton: true, saveBtn: true,
-  allAction: true, downloadExcelBtnFromUI: true, ExcelName: 'Production_Norms_Configuration',
+  allAction: true, downloadExcelBtnFromUI: false, showExport: true, ExcelName: 'Production_Norms_Configuration',
   showImport: false, showTitleNameBusiness: true, showTitle: true, titleName: 'Configuration',
 }
 
@@ -477,14 +482,16 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
     }
   }
 
-  const handleExport = async () => {
-    showSnackbar('Excel download started!')
-    try {
-      await ProductionNormsApiService.exportConfigurationExcel(keycloak, PLANT_ID, AOP_YEAR)
-      showSnackbar('Excel download completed successfully!', 'success')
-    } catch (error) {
-      showSnackbar('Excel download failed. Please try again.', 'error')
-    }
+  const excelExportRef = useRef(null)
+
+  const exportRows = useMemo(() => mapSelectionForExport(rows), [rows])
+
+  const handleExport = () => {
+    exportConfigurationGridExcel({
+      excelExportRef,
+      columns: COLUMNS,
+      showSnackbar,
+    })
   }
 
   const handleCustomItemChange = ({ dataItem, field, value }, setRowsCallback) => {
@@ -506,6 +513,15 @@ const Configuration = ({ startDate, endDate, refreshData }) => {
   return (
     <Box>
       <LoaderBackdrop open={loading} />
+      <ExcelExport
+        data={exportRows}
+        fileName={`${PERMISSIONS.ExcelName}_${AOP_YEAR}.xlsx`}
+        ref={excelExportRef}
+      >
+        {COLUMNS.map((col) => (
+          <ExcelExportColumn key={col.field} field={col.field} title={col.title} />
+        ))}
+      </ExcelExport>
       <RowBasedKendoTable
         columns={COLUMNS}
         rows={rows}

@@ -13,6 +13,7 @@ import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norm
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/alkylation/productionNormsApiService'
 import Notification from 'components/aop-phase-two/common/utilities/Notification'
 import ManualEntry from './ManualEntry'
+import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 import { COMMON_TABS_REGISTRY } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasisAlkylation = () => {
@@ -227,6 +228,8 @@ const ProductionNormsBasisAlkylation = () => {
         return <PIMSMontlyThroughput startDate={startDate} endDate={endDate} />
       case 'Manual Entry':
         return <ManualEntry startDate={startDate} endDate={endDate} />
+      case 'Job Work Avg Norms':
+        return <JWAvgNorms />
       default: {
         const SharedTab = COMMON_TABS_REGISTRY[currentTabName]
         if (SharedTab) {

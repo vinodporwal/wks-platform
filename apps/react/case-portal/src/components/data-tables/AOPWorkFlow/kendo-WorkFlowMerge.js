@@ -253,8 +253,8 @@ const WorkFlowMerge = () => {
           message: 'Data refreshed successfully!',
           severity: 'success',
         })
+        await fetchData()
         setLoadingCalculate(false)
-        fetchData()
       } else {
         setSnackbarOpen(true)
         setSnackbarData({
@@ -305,8 +305,8 @@ const WorkFlowMerge = () => {
           message: 'Data refreshed successfully!',
           severity: 'success',
         })
+        await fetchData()
         setLoadingCalculate(false)
-        fetchData()
       } else {
         setSnackbarOpen(true)
         setSnackbarData({

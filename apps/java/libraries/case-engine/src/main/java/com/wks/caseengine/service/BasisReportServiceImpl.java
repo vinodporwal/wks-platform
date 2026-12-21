@@ -229,18 +229,26 @@ public class BasisReportServiceImpl implements BasisReportService {
 	public AOPMessageVM getOptimizerInputOutputReport(
 	    String plantId, String aopYear) {
 
-	    AOPMessageVM aopMessageVM = new AOPMessageVM();
-	    
 	    Plants plant = plantsRepository.findById(UUID.fromString(plantId))
 	                .orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
 	    Sites site = siteRepository.findById(plant.getSiteFkId())
 	                .orElseThrow(() -> new IllegalArgumentException("Invalid site ID"));
 	    Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
 	                .orElseThrow(() -> new IllegalArgumentException("Invalid vertical ID"));
-	    
-				String storedProcedure = vertical.getName() + "_" + site.getName() + "_GetOptimizerInputOutputReport";
-	
-	    
+
+	    String storedProcedure = vertical.getName() + "_" + site.getName() + "_GetOptimizerInputOutputReport";
+	    return executeTwoParamDynamicReport(plantId, aopYear, storedProcedure);
+	}
+
+	@Override
+	public AOPMessageVM getCrackerExpressionNorms(String plantId, String aopYear) {
+	    return executeTwoParamDynamicReport(plantId, aopYear, "CRACKER_DataSet_ExpressionNorms");
+	}
+
+	private AOPMessageVM executeTwoParamDynamicReport(
+	    String plantId, String aopYear, String storedProcedure) {
+
+	    AOPMessageVM aopMessageVM = new AOPMessageVM();
 	    try {
 	        // 1. Fetch ALL column metadata (List of Lists of Maps) - NEW
 	        List<List<Map<String, Object>>> allColMetadata = getAllColumnMetadataForOptimizerInputOutput(

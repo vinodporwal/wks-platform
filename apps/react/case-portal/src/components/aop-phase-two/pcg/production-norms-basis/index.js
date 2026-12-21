@@ -18,6 +18,7 @@ import GasifierOperation from './gasifierOperation'
 import TcgOnlineOffline from './TcgOnlineOffline'
 import UnitConfigurationPCG from './unitConfigurationPCG'
 import OtherMonthlyInputs from './OtherMonthlyInputs'
+import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 
 const ProductionNormsBasisPCG = () => {
   const keycloak = useSession()
@@ -285,6 +286,8 @@ const ProductionNormsBasisPCG = () => {
         ) : (
           <TcgOnlineOffline />
         )
+      case 'Job Work Avg Norms':
+        return <JWAvgNorms />
       default:
         return null
     }

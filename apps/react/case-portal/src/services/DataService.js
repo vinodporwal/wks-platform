@@ -91,6 +91,7 @@ export const DataService = {
   savePlantContributionData,
   savePlantContributionlastfourData,
   getProductionVolDataBasisPe,
+  getCrackerExpressionNormsDataSet,
   getBestAchievedNorms,
   getProductionVolDataBasisMode,
   saveSlowdownConfigData,
@@ -629,6 +630,27 @@ async function getProductionVolDataBasisPe(
     url += `&mode=${mode}`
   }
 
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return Promise.reject(e)
+  }
+}
+
+async function getCrackerExpressionNormsDataSet(
+  keycloak,
+  PLANT_ID,
+  AOP_YEAR,
+) {
+  const url = `${Config.CaseEngineUrl}/task/cracker-expression-norms-dataset?plantId=${PLANT_ID}&year=${AOP_YEAR}`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
