@@ -196,10 +196,10 @@ const ProductionAopView = ({
       setLoading(false)
     }
   }
-  const handlecalcualteWithRefreshAll = () => {
-    handleCalculate()
-    fetchSecondGridData()
-    fetchData()
+  const handlecalcualteWithRefreshAll = async () => {
+    await handleCalculate()
+    await fetchSecondGridData()
+    await fetchData()
   }
 
   useEffect(() => {
