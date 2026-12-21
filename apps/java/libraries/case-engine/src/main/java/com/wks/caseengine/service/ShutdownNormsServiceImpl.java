@@ -740,6 +740,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
 		
 	    Map<String, String> gradeMap = getGradeNameIdMap(year, plantFKId);
+		Map<String, String> gradeDisplayNameMap = getGradeDisplayNameIdMap(year, plantFKId);
 	    Set<Integer> activeMonths = new HashSet<>();
 	    try (Workbook workbook = new XSSFWorkbook(inputStream)) {
 	    	for (int i = 0; i < workbook.getNumberOfSheets(); i++) {
@@ -749,6 +750,10 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	            }
 	            String sheetName = sheet.getSheetName();
 	            String gradeId = gradeMap.get(Utility.sanitizeSheetName(sheetName));
+				// if gradeId is not found by name, then try to get it by displayName
+				if(gradeId == null) {
+					gradeId = gradeDisplayNameMap.get(Utility.sanitizeSheetName(sheetName));
+				}
 	            List<Integer> shutdown = plantService.getShutdownMonths(plantFKId, "Shutdown",year,gradeId);
                 List<Integer> slowdown = slowdownNormsService.getSlowdownMonthsImport(plantFKId, "Slowdown",year);
                 if (shutdown != null) activeMonths.addAll(shutdown);
@@ -768,6 +773,9 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	            }
 	            String sheetName = sheet.getSheetName();
 	            String gradeId = gradeMap.get(Utility.sanitizeSheetName(sheetName));
+				if(gradeId == null) {
+					gradeId = gradeDisplayNameMap.get(Utility.sanitizeSheetName(sheetName));
+				}
 	            Iterator<Row> rowIterator = sheet.iterator();
 	            if (rowIterator.hasNext()) {
 	                rowIterator.next(); 
@@ -826,6 +834,18 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	    Map<String, String> nameIdMap = new HashMap<>();
 	    for (Map<String, String> info : gradeInfoList) {
 			String sanitizedName = Utility.sanitizeSheetName(info.get("name"));
+	        nameIdMap.put(sanitizedName, info.get("gradeId"));
+	    }
+	    return nameIdMap;
+	}
+
+	private Map<String, String> getGradeDisplayNameIdMap(String year, UUID plantFKId) {
+	    AOPMessageVM gradesVM = getUniqueGrades(year, plantFKId.toString());
+	    List<Map<String, String>> gradeInfoList = extractGradeInfo(gradesVM); // The method you modified earlier
+
+	    Map<String, String> nameIdMap = new HashMap<>();
+	    for (Map<String, String> info : gradeInfoList) {
+			String sanitizedName = Utility.sanitizeSheetName(info.get("displayName"));
 	        nameIdMap.put(sanitizedName, info.get("gradeId"));
 	    }
 	    return nameIdMap;
