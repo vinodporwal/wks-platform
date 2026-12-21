@@ -17,6 +17,7 @@ import {
 } from 'utils/CustomAccrodian'
 import ConsumptionNormsHistorianBasis from './ConsumptionNormsHistorianBasis'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
+import Notification from 'components/Utilities/Notification'
 const REPORT_TYPE_FOR_ALL = 'NormsHistorian'
 import AddIcon from '@mui/icons-material/Add'
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd'
@@ -63,6 +64,11 @@ const NormsHistorianBasisPeLegacy = () => {
   const isMountedRef = useRef(true)
   // export control (dynamic ExcelExport mount)
   const [isExporting, setIsExporting] = useState(false)
+  const [snackbarOpen, setSnackbarOpen] = useState(false)
+  const [snackbarData, setSnackbarData] = useState({
+    message: '',
+    severity: 'info',
+  })
   const workbookRef = useRef(null)
   const excelExportRef = useRef(null)
 
@@ -388,7 +394,7 @@ const NormsHistorianBasisPeLegacy = () => {
 
   const fileName = `${EXCEL_EXPORT_TITLE}-Norms Historian Basis-${AOP_YEAR}.xlsx`
 
-  const exportAllGrids = useCallback(() => {
+  const buildWorkbookOptions = useCallback(() => {
     // Shared border style for all cells
     const borderStyle = {
       top: { size: 1, color: '#000000' },
@@ -419,11 +425,11 @@ const NormsHistorianBasisPeLegacy = () => {
       .map((gridName, idx) => {
         const d = dataMap[gridName] || { rows: [], columns: [] }
         const cols = d.columns || []
-        const rows = d.rows || []   
+        const rows = d.rows || []
         if (!cols.length && !rows.length) return null
 
         // Calculate max width per column based on content length
-        const colWidths = cols.map((c, colIdx) => {
+        const colWidths = cols.map((c) => {
           const headerText = String(c.title || c.field || '')
           let maxLen = headerText.length
 
@@ -436,10 +442,9 @@ const NormsHistorianBasisPeLegacy = () => {
           // Approximate pixel width: ~8px per character + 16px padding, min 60px
           return Math.max(maxLen * 8 + 16, 60)
         })
- 
-        const sheetColumns = cols.map((c, i) => ({
 
-          width: c.type==='date'?100:colWidths[i],
+        const sheetColumns = cols.map((c, i) => ({
+          width: c.type === 'date' ? 100 : colWidths[i],
           title: c.title || c.field || '',
         }))
 
@@ -467,10 +472,21 @@ const NormsHistorianBasisPeLegacy = () => {
       })
       .filter(Boolean)
 
-    if (!sheets.length) return
+    return sheets.length ? { sheets } : null
+  }, [gridNames, dataMap])
 
-    const workbookOptions = { sheets }
-    workbookRef.current = workbookOptions
+  const exportAllGrids = useCallback(() => {
+    const hasDataToExport = gridNames.some((gridName) => {
+      const d = dataMap[gridName]
+      return (d?.columns?.length || 0) > 0 || (d?.rows?.length || 0) > 0
+    })
+    if (!hasDataToExport) return
+
+    setSnackbarOpen(true)
+    setSnackbarData({
+      message: 'Excel export started. Please wait while the file is being generated.',
+      severity: 'info',
+    })
     setIsExporting(true)
   }, [gridNames, dataMap])
 
@@ -481,6 +497,15 @@ const NormsHistorianBasisPeLegacy = () => {
 
     ;(async () => {
       try {
+        // Yield so LoaderBackdrop and toast render immediately before heavy workbook build
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => setTimeout(resolve, 0)),
+        )
+        if (cancelled) return
+
+        const workbookOptions = buildWorkbookOptions()
+        workbookRef.current = workbookOptions
+
         if (excelExportRef.current && workbookRef.current) {
           // Prefer toDataURL (returns a Promise<string>) so we know when the file was generated.
           if (typeof excelExportRef.current.toDataURL === 'function') {
@@ -528,7 +553,7 @@ const NormsHistorianBasisPeLegacy = () => {
     return () => {
       cancelled = true
     }
-  }, [isExporting, fileName])
+  }, [isExporting, fileName, buildWorkbookOptions])
 
   const renderTitle = (t) => t
 
@@ -540,6 +565,13 @@ const NormsHistorianBasisPeLegacy = () => {
   return (
     <div>
       <LoaderBackdrop open={!!loading || !!isExporting} />
+      <Notification
+        open={snackbarOpen}
+        message={snackbarData?.message || ''}
+        severity={snackbarData?.severity || 'info'}
+        onClose={() => setSnackbarOpen(false)}
+        autoHide={snackbarData?.autoHide ?? true}
+      />
 
       {/* transient ExcelExport: only mounted during actual export */}
       {isExporting && (
