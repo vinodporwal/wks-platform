@@ -6,6 +6,7 @@ import STGHeatRate from './STGHeatRate'
 import HRSGHeatRate from './HRSGHeatRate'
 import { Box, Stack } from '@mui/material'
 import AUXBOILERHeatRate from './AUXBOILERHeatRate'
+import SteamAssetHeatRate from './SteamAssetHeatRate'
 
 const index = () => {
   const { startDate, endDate, loading, error } = useConfigurationDates()
@@ -41,6 +42,9 @@ const index = () => {
           endDate={endDate}
           dateLoading={loading}
         />
+      </Stack>
+      <Stack sx={{ mb: 2 }}>
+        <SteamAssetHeatRate />
       </Stack>
       <Stack sx={{ mb: 2 }}>
         <HRSGHeatRate
