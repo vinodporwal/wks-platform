@@ -19,6 +19,7 @@ import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import InputsJMD from '../jmd/Inputs/index'
 import Prices from './Prices/index'
 import InputsDMD from '../dmd/Inputs/index'
+import InputsBMD from '../bmd/Inputs/index'
 import SRMapping from '../common/SRMapping/index'
 
 const Inputs = () => {
@@ -205,6 +206,8 @@ const Inputs = () => {
       case 'dmd':
       case 'pmd':
         return <InputsDMD />
+      case 'bmd':
+        return <InputsBMD />
       case 'nmd':
       default:
         return (

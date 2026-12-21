@@ -385,7 +385,7 @@ async function getNormBasedUtilityBudgetSummary(
 }
 
 async function calculateNormsData(keycloak, plantIds, financialYear) {
-  const url = `${Config.CaseEngineUrl}/task/jmd-run-full-year`
+  const url = `${Config.CaseEngineUrl}/task/jmd/run-full-year`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',

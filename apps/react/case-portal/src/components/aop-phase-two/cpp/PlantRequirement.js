@@ -13,6 +13,7 @@ import AdvanceKendoTable from '../common/AdvanceKendoTable/index'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import PlantRequirementJMD from './jmd/PlantRequirementJMD'
 import PlantRequirementDMD from './dmd/PlantRequirementDMD'
+import PlantRequirementBMD from './bmd/PlantRequirementBMD'
 
 const PlantRequirement = () => {
   const keycloak = useSession()
@@ -553,6 +554,8 @@ const PlantRequirement = () => {
       case 'dmd':
       case 'pmd':
         return <PlantRequirementDMD />
+      case 'bmd':
+        return <PlantRequirementBMD />
       case 'nmd':
       default:
         return (
