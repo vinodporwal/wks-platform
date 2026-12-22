@@ -25,6 +25,8 @@ const QtyCostReport = () => {
       case 'pmd':
         return null
       case 'bmd':
+      case 'homd':
+      case 'smd':
         return <QtyCostReportBMD />
       case 'nmd':
       default:
