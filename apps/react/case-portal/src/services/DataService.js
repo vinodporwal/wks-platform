@@ -91,6 +91,7 @@ export const DataService = {
   savePlantContributionData,
   savePlantContributionlastfourData,
   getProductionVolDataBasisPe,
+  exportNormsHistorianExcel,
   getCrackerExpressionNormsDataSet,
   getBestAchievedNorms,
   getProductionVolDataBasisMode,
@@ -641,6 +642,52 @@ async function getProductionVolDataBasisPe(
     return json(keycloak, resp)
   } catch (e) {
     console.log(e)
+    return Promise.reject(e)
+  }
+}
+
+async function exportNormsHistorianExcel(
+  keycloak,
+  reportType,
+  periodFrom,
+  periodTo,
+  PLANT_ID,
+  AOP_YEAR,
+  fileName,
+) {
+  let url = `${Config.CaseEngineUrl}/task/data-set-norms-historian-export?plantId=${encodeURIComponent(PLANT_ID)}&year=${encodeURIComponent(AOP_YEAR)}&type=${encodeURIComponent(reportType)}`
+
+  if (periodFrom !== undefined && periodFrom !== null) {
+    url += `&periodFrom=${encodeURIComponent(periodFrom)}`
+  }
+
+  if (periodTo !== undefined && periodTo !== null) {
+    url += `&periodTo=${encodeURIComponent(periodTo)}`
+  }
+
+  const headers = {
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+
+    if (!resp.ok) {
+      throw new Error(`Export failed: ${resp.status} ${resp.statusText}`)
+    }
+
+    const blob = await resp.blob()
+    const urlBlob = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = urlBlob
+    a.download = fileName || 'Norm_Historian.xlsx'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(urlBlob)
+  } catch (e) {
+    console.error('Error exporting Norms Historian Excel:', e)
     return Promise.reject(e)
   }
 }
