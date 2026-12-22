@@ -2360,9 +2360,6 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				String gradeId = String.valueOf(grade.get("gradeId"));
 				String displayName = grade.get("DisplayName") != null ? grade.get("DisplayName").toString() : gradeId;
 
-				if("All Grade".equalsIgnoreCase(displayName)) {
-					continue;
-				}
 
 				List<ShutdownNormsValueDTO> gradeRows = new ArrayList<>();
 				if (isAfterSave) {
