@@ -555,6 +555,8 @@ const PlantRequirement = () => {
       case 'pmd':
         return <PlantRequirementDMD />
       case 'bmd':
+      case 'homd':
+      case 'smd':
         return <PlantRequirementBMD />
       case 'nmd':
       default:

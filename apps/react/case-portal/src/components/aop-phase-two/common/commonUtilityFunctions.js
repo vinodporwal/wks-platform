@@ -487,3 +487,40 @@ export default function valueFormatterByUOM(value, unit = null) {
   // Default format
   return numValue.toFixed(3)
 }
+
+const REMARK_COLUMN_FIELD_NAMES = [
+  'aopRemarks',
+  'AOPRemarks',
+  'remarks',
+  'remark',
+  'Remark',
+  'Remarks',
+  'purpose',
+  'reasons',
+  'majorJobs',
+]
+
+// Finds the field name of the remark column in the grid's column definitions.
+// Used as a fallback when a row does not contain any remark-ish key
+// (e.g. remarks comes back empty/missing from the GET API).
+export const findRemarkColumnField = (columns) => {
+  let fieldMatch = null
+  const walk = (cols) => {
+    for (const col of cols || []) {
+      if (col?.type === 'textarea' && col?.field) return col.field
+      if (
+        !fieldMatch &&
+        col?.field &&
+        REMARK_COLUMN_FIELD_NAMES.includes(col.field)
+      ) {
+        fieldMatch = col.field
+      }
+      if (Array.isArray(col?.children)) {
+        const found = walk(col.children)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  return walk(columns) || fieldMatch
+}
