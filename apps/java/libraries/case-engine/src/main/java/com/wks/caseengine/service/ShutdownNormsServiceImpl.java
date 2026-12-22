@@ -111,6 +111,9 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 	private ShutDownPlanService shutDownPlanService;
 
 	@Autowired
+	private AOPConsumptionNormService aopConsumptionNormService;
+
+	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
@@ -225,6 +228,82 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 			aopMessageVM.setMessage("Data fetched successfully");
 
 			return aopMessageVM;
+		} catch (IllegalArgumentException e) {
+			e.printStackTrace();
+			throw new RestInvalidArgumentException("Invalid UUID format for Plant ID", e);
+		} catch (Exception ex) {
+			ex.printStackTrace();
+			throw new RuntimeException("Failed to fetch data", ex);
+		}
+	}
+
+	@Override
+	public AOPMessageVM getShutdownNormsGradeWiseData(String year, String plantId,String gradeId) {
+		try {
+			Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+			Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+			String verticalName = vertical.getName();
+			List<Object[]> objList = null;
+			
+			
+		    String storedProcedure = verticalName + "_" + site.getName() + "_GetShutdownnorms";
+			objList = getShutdownNormsGradeWiseDataFromSP( plantId,year, gradeId, storedProcedure);
+
+			List<ShutdownNormsValueDTO> shutdownNormsValueDTOList = new ArrayList<>();
+			for (Object[] row : objList) {
+				ShutdownNormsValueDTO shutdownNormsValueDTO = new ShutdownNormsValueDTO();
+			
+					shutdownNormsValueDTO.setId(row[0] != null ? row[0].toString() : null);
+					shutdownNormsValueDTO.setSiteFkId(row[1] != null ? row[1].toString() : null);
+					shutdownNormsValueDTO.setPlantFkId(row[2] != null ? row[2].toString() : null);
+					shutdownNormsValueDTO.setVerticalFkId(row[3] != null ? row[3].toString() : null);
+					shutdownNormsValueDTO.setMaterialFkId(row[4] != null ? row[4].toString() : null);
+					shutdownNormsValueDTO.setGradeFkId(row[5] != null ? row[5].toString() : null);
+					shutdownNormsValueDTO.setApril(row[6] != null ? Double.parseDouble(row[6].toString()) : 0.0);
+					shutdownNormsValueDTO.setMay(row[7] != null ? Double.parseDouble(row[7].toString()) : 0.0);
+					shutdownNormsValueDTO.setJune(row[8] != null ? Double.parseDouble(row[8].toString()) : 0.0);
+					shutdownNormsValueDTO.setJuly(row[9] != null ? Double.parseDouble(row[9].toString()) : 0.0);
+					shutdownNormsValueDTO.setAugust(row[10] != null ? Double.parseDouble(row[10].toString()) : 0.0);
+					shutdownNormsValueDTO.setSeptember(row[11] != null ? Double.parseDouble(row[11].toString()) : 0.0);
+					shutdownNormsValueDTO.setOctober(row[12] != null ? Double.parseDouble(row[12].toString()) : 0.0);
+					shutdownNormsValueDTO.setNovember(row[13] != null ? Double.parseDouble(row[13].toString()) : 0.0);
+					shutdownNormsValueDTO.setDecember(row[14] != null ? Double.parseDouble(row[14].toString()) : 0.0);
+					shutdownNormsValueDTO.setJanuary(row[15] != null ? Double.parseDouble(row[15].toString()) : 0.0);
+					shutdownNormsValueDTO.setFebruary(row[16] != null ? Double.parseDouble(row[16].toString()) : 0.0);
+					shutdownNormsValueDTO.setMarch(row[17] != null ? Double.parseDouble(row[17].toString()) : 0.0);
+	
+					shutdownNormsValueDTO.setFinancialYear(row[18] != null ? row[18].toString() : null);
+					shutdownNormsValueDTO.setRemarks(row[19] != null ? row[19].toString() : " ");
+					shutdownNormsValueDTO.setCreatedOn(row[20] != null ? (Date) row[20] : null);
+					shutdownNormsValueDTO.setModifiedOn(row[21] != null ? (Date) row[21] : null);
+					shutdownNormsValueDTO.setMcuVersion(row[22] != null ? row[22].toString() : null);
+					shutdownNormsValueDTO.setUpdatedBy(row[23] != null ? row[23].toString() : null);
+					shutdownNormsValueDTO.setNormParameterTypeId(row[24] != null ? row[24].toString() : null);
+					shutdownNormsValueDTO.setNormParameterTypeName(row[25] != null ? row[25].toString() : null);
+					shutdownNormsValueDTO.setNormParameterTypeDisplayName(row[26] != null ? row[26].toString() : null);
+					shutdownNormsValueDTO.setMaterialDisplayOrder(row[28] != null ? Integer.parseInt(row[28].toString()) : null);
+					shutdownNormsValueDTO.setUOM(row[29] != null ? row[29].toString() : null);
+					shutdownNormsValueDTO.setIsEditable(row[30] != null ? Boolean.valueOf(row[30].toString()) : null);
+					shutdownNormsValueDTO.setProductName(row[31] != null ? row[31].toString() : null);
+					shutdownNormsValueDTOList.add(shutdownNormsValueDTO);
+	
+				
+			}
+			Map<String, Object> map = new HashMap<>();
+	
+			List<AopCalculation> aopCalculation = aopCalculationRepository
+					.findByPlantIdAndAopYearAndCalculationScreen(UUID.fromString(plantId), year, "shutdown-norms");
+			map.put("mcuNormsValueDTOList", shutdownNormsValueDTOList);
+			map.put("aopCalculation", aopCalculation);
+			
+			AOPMessageVM aopMessageVM = new AOPMessageVM();
+			aopMessageVM.setCode(200);
+			aopMessageVM.setData(map);
+			aopMessageVM.setMessage("Data fetched successfully");
+	
+			return aopMessageVM;
+			
 		} catch (IllegalArgumentException e) {
 			e.printStackTrace();
 			throw new RestInvalidArgumentException("Invalid UUID format for Plant ID", e);
@@ -959,6 +1038,23 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 		return aopMessageVM;
 	}
 
+	// ref: saveShutDownNorms  | removed if else condition.
+	@Override
+	public AOPMessageVM saveShutDownNormsGradeWiseData(String plantId, List<ShutdownNormsValueDTO> shutdownNormsValueDTOList) {
+		Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+		
+		Map<String,Object> map=null;
+		Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+
+		map = savePPShutdownNormsData(shutdownNormsValueDTOList);
+	
+		AOPMessageVM aopMessageVM = new AOPMessageVM();
+		aopMessageVM.setCode(200);
+		aopMessageVM.setData(map);
+		aopMessageVM.setMessage("data updated successfully");
+		return aopMessageVM;
+	}
+
 	
 	public Map<String, Object> saveShutdownNormsData(List<ShutdownNormsValueDTO> shutdownNormsValueDTOList) {
 	    String year = null;
@@ -1677,6 +1773,26 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 			throw new RuntimeException("Failed to fetch data", ex);
 		}
 	}
+
+	public List<Object[]> getShutdownNormsGradeWiseDataFromSP(String plantId, String aopYear, String gradeId, String storedProcedure) {
+		try {
+			
+			String sql = "EXEC " + "[" + storedProcedure + "]"
+					+ " @plantId = :plantId, @FinYear = :aopYear, @GradeId = :gradeId";
+
+			Query query = entityManager.createNativeQuery(sql);
+
+			query.setParameter("plantId", plantId);
+			query.setParameter("aopYear", aopYear);
+			query.setParameter("gradeId", gradeId);
+
+			return query.getResultList();
+		} catch (IllegalArgumentException e) {
+			throw new RestInvalidArgumentException("Invalid UUID format ", e);
+		} catch (Exception ex) {
+			throw new RuntimeException("Failed to fetch data", ex);
+		}
+	}
 	
 	public List<Object[]> getShutdownConsumptionData(String plantId, String aopYear) {
 		try {
@@ -1820,6 +1936,62 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				shutdownNormsValueDTOList.add(shutdownNormsValueDTO);
 
 			}
+		}
+		Map<String, Object> map = new HashMap<>();
+
+		List<AopCalculation> aopCalculation = aopCalculationRepository
+				.findByPlantIdAndAopYearAndCalculationScreen(UUID.fromString(plantId), year, "shutdown-norms");
+		map.put("mcuNormsValueDTOList", shutdownNormsValueDTOList);
+		map.put("aopCalculation", aopCalculation);
+		
+		AOPMessageVM aopMessageVM = new AOPMessageVM();
+		aopMessageVM.setCode(200);
+		aopMessageVM.setData(map);
+		aopMessageVM.setMessage("Data fetched successfully");
+
+		return aopMessageVM;
+	}
+
+	public AOPMessageVM getBMDGradeWiseData(List<Object[]> obj,String plantId,String year,String gradeId){
+		List<ShutdownNormsValueDTO> shutdownNormsValueDTOList = new ArrayList<>();
+		for (Object[] row : obj) {
+			ShutdownNormsValueDTO shutdownNormsValueDTO = new ShutdownNormsValueDTO();
+		
+				shutdownNormsValueDTO.setId(row[0] != null ? row[0].toString() : null);
+				shutdownNormsValueDTO.setSiteFkId(row[1] != null ? row[1].toString() : null);
+				shutdownNormsValueDTO.setPlantFkId(row[2] != null ? row[2].toString() : null);
+				shutdownNormsValueDTO.setVerticalFkId(row[3] != null ? row[3].toString() : null);
+				shutdownNormsValueDTO.setMaterialFkId(row[4] != null ? row[4].toString() : null);
+				shutdownNormsValueDTO.setGradeFkId(row[5] != null ? row[5].toString() : null);
+				shutdownNormsValueDTO.setApril(row[6] != null ? Double.parseDouble(row[6].toString()) : 0.0);
+				shutdownNormsValueDTO.setMay(row[7] != null ? Double.parseDouble(row[7].toString()) : 0.0);
+				shutdownNormsValueDTO.setJune(row[8] != null ? Double.parseDouble(row[8].toString()) : 0.0);
+				shutdownNormsValueDTO.setJuly(row[9] != null ? Double.parseDouble(row[9].toString()) : 0.0);
+				shutdownNormsValueDTO.setAugust(row[10] != null ? Double.parseDouble(row[10].toString()) : 0.0);
+				shutdownNormsValueDTO.setSeptember(row[11] != null ? Double.parseDouble(row[11].toString()) : 0.0);
+				shutdownNormsValueDTO.setOctober(row[12] != null ? Double.parseDouble(row[12].toString()) : 0.0);
+				shutdownNormsValueDTO.setNovember(row[13] != null ? Double.parseDouble(row[13].toString()) : 0.0);
+				shutdownNormsValueDTO.setDecember(row[14] != null ? Double.parseDouble(row[14].toString()) : 0.0);
+				shutdownNormsValueDTO.setJanuary(row[15] != null ? Double.parseDouble(row[15].toString()) : 0.0);
+				shutdownNormsValueDTO.setFebruary(row[16] != null ? Double.parseDouble(row[16].toString()) : 0.0);
+				shutdownNormsValueDTO.setMarch(row[17] != null ? Double.parseDouble(row[17].toString()) : 0.0);
+
+				shutdownNormsValueDTO.setFinancialYear(row[18] != null ? row[18].toString() : null);
+				shutdownNormsValueDTO.setRemarks(row[19] != null ? row[19].toString() : " ");
+				shutdownNormsValueDTO.setCreatedOn(row[20] != null ? (Date) row[20] : null);
+				shutdownNormsValueDTO.setModifiedOn(row[21] != null ? (Date) row[21] : null);
+				shutdownNormsValueDTO.setMcuVersion(row[22] != null ? row[22].toString() : null);
+				shutdownNormsValueDTO.setUpdatedBy(row[23] != null ? row[23].toString() : null);
+				shutdownNormsValueDTO.setNormParameterTypeId(row[24] != null ? row[24].toString() : null);
+				shutdownNormsValueDTO.setNormParameterTypeName(row[25] != null ? row[25].toString() : null);
+				shutdownNormsValueDTO.setNormParameterTypeDisplayName(row[26] != null ? row[26].toString() : null);
+				shutdownNormsValueDTO.setMaterialDisplayOrder(row[28] != null ? Integer.parseInt(row[28].toString()) : null);
+				shutdownNormsValueDTO.setUOM(row[29] != null ? row[29].toString() : null);
+				shutdownNormsValueDTO.setIsEditable(row[30] != null ? Boolean.valueOf(row[30].toString()) : null);
+				shutdownNormsValueDTO.setProductName(row[31] != null ? row[31].toString() : null);
+				shutdownNormsValueDTOList.add(shutdownNormsValueDTO);
+
+			
 		}
 		Map<String, Object> map = new HashMap<>();
 
@@ -2157,6 +2329,199 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 		}
 		return null;
 	}
+
+	// ref: exportShutdownConsumptionWithSapCode | grade wise export, one tab per grade
+	@Override
+	@SuppressWarnings("unchecked")
+	public byte[] exportGradeWiseShutdownConsumption(String year, UUID plantFKId, boolean isAfterSave, List<ShutdownNormsValueDTO> dtoList) {
+		try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+			List<Map<String, Object>> gradeList = new ArrayList<>();
+			AOPMessageVM gradesVM = aopConsumptionNormService.getProposedAOPGrades(year, plantFKId.toString());
+			if (gradesVM != null && gradesVM.getData() instanceof List) {
+				gradeList = (List<Map<String, Object>>) gradesVM.getData();
+			}
+
+			CellStyle lockedStyle = Utility.createBorderedLockedStyle(workbook);
+			CellStyle unlockedStyle = Utility.createBorderedUnlockedStyle(workbook);
+			CellStyle headerStyle = Utility.createBorderedLockedStyle(workbook);
+			Font headerFont = workbook.createFont();
+			headerFont.setBold(true);
+			headerStyle.setFont(headerFont);
+
+			Set<String> usedSheetNames = new HashSet<>();
+			// failed records not yet written to a grade tab (used only for the error file)
+			List<ShutdownNormsValueDTO> remaining = new ArrayList<>();
+			if (isAfterSave && dtoList != null) {
+				remaining.addAll(dtoList);
+			}
+
+
+			for (Map<String, Object> grade : gradeList) {
+				String gradeId = String.valueOf(grade.get("gradeId"));
+				String displayName = grade.get("DisplayName") != null ? grade.get("DisplayName").toString() : gradeId;
+
+
+				List<ShutdownNormsValueDTO> gradeRows = new ArrayList<>();
+				if (isAfterSave) {
+					gradeRows = remaining.stream()
+							.filter(dto -> gradeId.equalsIgnoreCase(dto.getGradeFkId()))
+							.collect(Collectors.toList());
+					// error file: only create tabs for grades that have failed records
+					if (gradeRows.isEmpty()) {
+						continue;
+					}
+					remaining.removeIf(dto -> gradeId.equalsIgnoreCase(dto.getGradeFkId()));
+				} else {
+					AOPMessageVM aopMessageVM = getShutdownNormsGradeWiseData(year, plantFKId.toString(), gradeId);
+					Map<String, Object> responseMap = (Map<String, Object>) aopMessageVM.getData();
+					gradeRows = (List<ShutdownNormsValueDTO>) responseMap.get("mcuNormsValueDTOList");
+				}
+
+				Set<String> activeMonths = getActiveShutdownMonths(plantFKId, year, gradeId);
+				writeGradeWiseShutdownSheet(workbook, uniqueSheetName(displayName, usedSheetNames), year, gradeId,
+						gradeRows, activeMonths, isAfterSave, headerStyle, lockedStyle, unlockedStyle);
+			}
+
+			// failed records whose grade is missing or unknown must still be reported
+			if (!remaining.isEmpty()) {
+				writeGradeWiseShutdownSheet(workbook, uniqueSheetName("Invalid Grade", usedSheetNames), year, null,
+						remaining, Collections.emptySet(), isAfterSave, headerStyle, lockedStyle, unlockedStyle);
+			}
+
+			if (workbook.getNumberOfSheets() == 0) {
+				workbook.createSheet("No Grades");
+			}
+
+			try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+				workbook.write(outputStream);
+				return outputStream.toByteArray();
+			}
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		return null;
+	}
+
+	private Set<String> getActiveShutdownMonths(UUID plantFKId, String year, String gradeId) {
+		Set<String> activeMonths = new HashSet<>();
+		List<?> months = shutDownPlanService.getShutdownMonths(plantFKId, null, year, gradeId);
+		if (months != null) {
+			for (Object month : months) {
+				if (month != null) {
+					activeMonths.add(String.valueOf(month).trim());
+				}
+			}
+		}
+		return activeMonths;
+	}
+
+	// Excel sheet names are case-insensitive, unique and limited to 31 characters
+	private String uniqueSheetName(String displayName, Set<String> usedSheetNames) {
+		String baseName = Utility.sanitizeSheetName(displayName);
+		String sheetName = baseName;
+		int suffix = 1;
+		while (!usedSheetNames.add(sheetName.toLowerCase(Locale.ENGLISH))) {
+			String suffixStr = "_" + suffix++;
+			int maxBase = 31 - suffixStr.length();
+			sheetName = (baseName.length() > maxBase ? baseName.substring(0, maxBase) : baseName) + suffixStr;
+		}
+		return sheetName;
+	}
+
+	// col 0: Type, col 1: SAP MAT Code, col 2: Particulars, col 3: UOM, col 4-15: months (Apr-Mar),
+	// col 16: Remarks, col 17: Id (hidden), col 18: Material Id (hidden), col 19: Grade Id (hidden)
+	private void writeGradeWiseShutdownSheet(XSSFWorkbook workbook, String sheetName, String year, String gradeId,
+			List<ShutdownNormsValueDTO> dtoList, Set<String> activeMonths, boolean isAfterSave,
+			CellStyle headerStyle, CellStyle lockedStyle, CellStyle unlockedStyle) {
+		XSSFSheet sheet = workbook.createSheet(sheetName);
+		sheet.protectSheet("");
+
+		List<String> headers = new ArrayList<>(Arrays.asList("Type", "SAP MAT Code", "Particulars", "UOM / MT"));
+		headers.addAll(getAcademicYearMonths(year));
+		headers.addAll(Arrays.asList("Remarks", "Id", "Material Id", "Grade Id"));
+		if (isAfterSave) {
+			headers.add("Status");
+			headers.add("Error Description");
+		}
+		int numCols = headers.size();
+
+		int currentRow = 0;
+		Row headerRow = sheet.createRow(currentRow++);
+		headerRow.setHeightInPoints(20f);
+		for (int col = 0; col < numCols; col++) {
+			Cell cell = headerRow.createCell(col);
+			cell.setCellValue(headers.get(col));
+			cell.setCellStyle(headerStyle);
+		}
+
+		for (ShutdownNormsValueDTO dto : dtoList) {
+			List<Object> rowData = new ArrayList<>();
+			rowData.add(dto.getNormParameterTypeDisplayName());
+			rowData.add(dto.getSapCode());
+			rowData.add(dto.getProductName());
+			rowData.add(dto.getUOM());
+			rowData.add(dto.getApril());
+			rowData.add(dto.getMay());
+			rowData.add(dto.getJune());
+			rowData.add(dto.getJuly());
+			rowData.add(dto.getAugust());
+			rowData.add(dto.getSeptember());
+			rowData.add(dto.getOctober());
+			rowData.add(dto.getNovember());
+			rowData.add(dto.getDecember());
+			rowData.add(dto.getJanuary());
+			rowData.add(dto.getFebruary());
+			rowData.add(dto.getMarch());
+			rowData.add(dto.getRemarks());
+			rowData.add(dto.getId());
+			rowData.add(dto.getMaterialFkId());
+			rowData.add(gradeId != null ? gradeId : dto.getGradeFkId());
+			if (isAfterSave) {
+				rowData.add(dto.getSaveStatus());
+				rowData.add(dto.getErrDescription());
+			}
+
+			boolean isRowEditable = Boolean.TRUE.equals(dto.getIsEditable());
+			Row row = sheet.createRow(currentRow++);
+			row.setHeightInPoints(16.5f);
+			for (int col = 0; col < rowData.size(); col++) {
+				Cell cell = row.createCell(col);
+				Object value = rowData.get(col);
+				if (value instanceof Number) {
+					cell.setCellValue(((Number) value).doubleValue());
+				} else {
+					cell.setCellValue(value != null ? value.toString() : "");
+				}
+
+				boolean isActiveMonth = activeMonths.contains(String.valueOf(getMonthNumberFromColumnIndexWithSapCode(col)));
+				boolean isUnlocked = col == 16 || (isRowEditable && isActiveMonth);
+				cell.setCellStyle(isUnlocked ? unlockedStyle : lockedStyle);
+			}
+		}
+
+		for (int col = 0; col < numCols; col++) {
+			if (col >= 17 && col <= 19) {
+				sheet.setColumnHidden(col, true);
+				continue;
+			}
+			sheet.autoSizeColumn(col);
+			int currentWidth = sheet.getColumnWidth(col);
+			sheet.setColumnWidth(col, Math.min(Math.max(currentWidth + 1200, 5000) + FILTER_ARROW_PADDING, 60 * 256));
+		}
+
+		sheet.setAutoFilter(new CellRangeAddress(0, currentRow - 1, 0, numCols - 1));
+
+		// Protection keeps "Format columns" locked, which stops Excel from
+		// unhiding the hidden columns when the neighbouring column is resized.
+		sheet.lockFormatColumns(true);
+		sheet.lockAutoFilter(false);
+		sheet.lockSort(false);
+		sheet.lockInsertRows(false);
+		sheet.lockDeleteRows(false);
+		sheet.lockSelectLockedCells(false);
+		sheet.lockSelectUnlockedCells(false);
+	}
+
 	public byte[] exportDMDShutdownConsumption(String year, UUID plantFKId, boolean isAfterSave, List<ShutdownNormsValueDTO> dtoList, String gradeId) {
 		
 		Plants plant = plantsRepository.findById(plantFKId).get();
@@ -2528,6 +2893,116 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 			e.printStackTrace();
 		}
 		return null;
+	}
+
+	// ref: importShutdownConsumptionWithSapCode | grade wise import, one tab per grade
+	@Override
+	@SuppressWarnings("unchecked")
+	public AOPMessageVM importGradeWiseShutdownConsumption(String year, UUID plantFKId, MultipartFile file) {
+		AOPMessageVM aopMessageVM = new AOPMessageVM();
+		try {
+			List<ShutdownNormsValueDTO> data = readGradeWiseShutdownConsumption(file.getInputStream(), plantFKId, year);
+			if (data.isEmpty()) {
+				aopMessageVM.setCode(400);
+				aopMessageVM.setMessage("No records found in the uploaded file");
+				return aopMessageVM;
+			}
+
+			Map<String, Object> map = savePPShutdownNormsData(data);
+			List<ShutdownNormsValueDTO> failedRecords = (List<ShutdownNormsValueDTO>) map.get("data");
+
+			if (failedRecords != null && !failedRecords.isEmpty()) {
+				byte[] fileByteArray = exportGradeWiseShutdownConsumption(year, plantFKId, true, failedRecords);
+				if (fileByteArray != null) {
+					aopMessageVM.setData(Base64.getEncoder().encodeToString(fileByteArray));
+				}
+				aopMessageVM.setCode(400);
+				aopMessageVM.setMessage("Partial data has been saved");
+			} else {
+				aopMessageVM.setCode(200);
+				aopMessageVM.setMessage("All data has been saved");
+			}
+		} catch (Exception e) {
+			e.printStackTrace();
+			aopMessageVM.setCode(500);
+			aopMessageVM.setMessage("Failed to import data");
+		}
+		return aopMessageVM;
+	}
+
+	// ref: readDMDShutdownConsumptionsWithSapCode | reads every tab, grade comes from the hidden Grade Id column
+	private List<ShutdownNormsValueDTO> readGradeWiseShutdownConsumption(InputStream inputStream, UUID plantFKId, String year) throws java.io.IOException {
+		List<ShutdownNormsValueDTO> configList = new ArrayList<>();
+		Plants plant = plantsRepository.findById(plantFKId)
+			.orElseThrow(() -> new RuntimeException("Plant not found"));
+		String siteId = plant.getSiteFkId().toString();
+		String verticalId = plant.getVerticalFKId().toString();
+
+		try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+			for (int i = 0; i < workbook.getNumberOfSheets(); i++) {
+				Iterator<Row> rowIterator = workbook.getSheetAt(i).iterator();
+				if (rowIterator.hasNext()) rowIterator.next(); // Skip header
+
+				while (rowIterator.hasNext()) {
+					Row row = rowIterator.next();
+					ShutdownNormsValueDTO dto = new ShutdownNormsValueDTO();
+					dto.setFinancialYear(year);
+					dto.setPlantFkId(plantFKId.toString());
+					dto.setSiteFkId(siteId);
+					dto.setVerticalFkId(verticalId);
+					try {
+						dto.setNormParameterTypeDisplayName(getStringCellValue(row.getCell(0), dto));
+						// SAP MAT Code is read only so that it can be shown in the error file
+						dto.setSapCode(getStringCellValue(row.getCell(1), dto));
+						dto.setProductName(getStringCellValue(row.getCell(2), dto));
+						dto.setUOM(getStringCellValue(row.getCell(3), dto));
+						dto.setApril(getNumericCellValue(row.getCell(4), dto));
+						dto.setMay(getNumericCellValue(row.getCell(5), dto));
+						dto.setJune(getNumericCellValue(row.getCell(6), dto));
+						dto.setJuly(getNumericCellValue(row.getCell(7), dto));
+						dto.setAugust(getNumericCellValue(row.getCell(8), dto));
+						dto.setSeptember(getNumericCellValue(row.getCell(9), dto));
+						dto.setOctober(getNumericCellValue(row.getCell(10), dto));
+						dto.setNovember(getNumericCellValue(row.getCell(11), dto));
+						dto.setDecember(getNumericCellValue(row.getCell(12), dto));
+						dto.setJanuary(getNumericCellValue(row.getCell(13), dto));
+						dto.setFebruary(getNumericCellValue(row.getCell(14), dto));
+						dto.setMarch(getNumericCellValue(row.getCell(15), dto));
+						dto.setRemarks(getStringCellValue(row.getCell(16), dto));
+						dto.setId(getStringCellValue(row.getCell(17), dto));
+						dto.setMaterialFkId(getStringCellValue(row.getCell(18), dto));
+						dto.setGradeFkId(getStringCellValue(row.getCell(19), dto));
+
+						if (dto.getProductName() == null && dto.getMaterialFkId() == null && dto.getGradeFkId() == null) {
+							continue; // blank row
+						}
+						
+						if (!isValidUuid(dto.getGradeFkId()) || !isValidUuid(dto.getMaterialFkId())) {
+							dto.setSaveStatus("Failed");
+							dto.setErrDescription("Grade Id or Material Id is missing or invalid");
+						}
+					} catch (Exception e) {
+						e.printStackTrace();
+						dto.setErrDescription(e.getMessage());
+						dto.setSaveStatus("Failed");
+					}
+					configList.add(dto);
+				}
+			}
+		}
+		return configList;
+	}
+
+	private static boolean isValidUuid(String value) {
+		if (value == null) {
+			return false;
+		}
+		try {
+			UUID.fromString(value);
+			return true;
+		} catch (IllegalArgumentException e) {
+			return false;
+		}
 	}
 
 	public List<ShutdownNormsValueDTO> readShutdownConsumptions(InputStream inputStream, UUID plantFKId, String year) {

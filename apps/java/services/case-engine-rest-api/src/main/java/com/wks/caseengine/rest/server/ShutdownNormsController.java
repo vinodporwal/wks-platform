@@ -107,6 +107,46 @@ public class ShutdownNormsController {
 			return	shutdownNormsService.importShutdownConsumptionByMaterialId(year,UUID.fromString(plantId),gradeId, file); 
 	}
 
+	@GetMapping(value = "/shutdown-consumption-grade-wise")
+	public AOPMessageVM getShutdownNormsGradeWiseData(@RequestParam String year, @RequestParam String plantId,
+			@RequestParam String gradeId) {
+		return shutdownNormsService.getShutdownNormsGradeWiseData(year, plantId, gradeId);
+	}
+
+	@PostMapping(value="/shutdown-consumption-grade-wise")
+	public AOPMessageVM saveShutdownNormsGradeWiseData(@RequestParam String plantId,@RequestBody List<ShutdownNormsValueDTO> shutdownNormsValueDTOList){
+		return	shutdownNormsService.saveShutDownNormsGradeWiseData(plantId,shutdownNormsValueDTOList);
+	}
+	
+	@GetMapping(value = "/shutdown-consumption-export-grade-wise")
+	public ResponseEntity<byte[]> exportGradeWiseShutdownConsumption(
+			@RequestParam("plantId") String plantId,
+			@RequestParam("year") String year) {
+		try {
+			byte[] excelBytes = shutdownNormsService.exportGradeWiseShutdownConsumption(year, UUID.fromString(plantId), false, null);
+
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.parseMediaType(
+					"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+			headers.setContentDisposition(ContentDisposition.builder("attachment")
+					.filename("grade-wise-shutdown-consumption.xlsx")
+					.build());
+			headers.setContentLength(excelBytes.length);
+
+			return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+		} catch (Exception e) {
+			return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@PostMapping(value = "/shutdown-consumption-import-grade-wise", consumes = "multipart/form-data")
+	public AOPMessageVM importGradeWiseShutdownConsumption(
+			@RequestParam("plantId") String plantId,
+			@RequestParam("year") String year,
+			@RequestParam("file") MultipartFile file) {
+		return shutdownNormsService.importGradeWiseShutdownConsumption(year, UUID.fromString(plantId), file);
+	}
+
 	@GetMapping(value = "/shutdown-consumption-export")
 	public ResponseEntity<byte[]> exportShutdownNorms(
 			@RequestParam("plantId") String plantId,
