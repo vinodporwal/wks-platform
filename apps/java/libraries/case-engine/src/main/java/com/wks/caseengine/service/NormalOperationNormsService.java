@@ -44,6 +44,10 @@ public interface NormalOperationNormsService {
 			String mode);
 	public AOPMessageVM checkAllGradeNormsPolyester(UUID fromString, String year, String gradeId);
 	public AOPMessageVM calculateNormalOpsNormsPolyester(String aopYear, String plantId, String siteId, String verticalId);
+	public AOPMessageVM getSteadyStateGradeWiseData(String year, String plantId, String gradeId);
+	public List<MCUNormsValueDTO> saveSteadyStateNormsGradeWiseData(List<MCUNormsValueDTO> mCUNormsValueDTOList, UUID plantFKId, String year, boolean isFromExcel);
+	public byte[] exportSteadyStateGradeWise(String year, UUID plantFKId, boolean isAfterSave, List<MCUNormsValueDTO> dtoList);
+	public AOPMessageVM importSteadyStateGradeWise(String year, UUID plantFKId, MultipartFile file);
 
 
 }
