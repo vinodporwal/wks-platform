@@ -41,6 +41,8 @@ public interface CaseDefinitionService {
 	List<CaseStatus> getAllCaseStatus();
 	
 	List<CaseCauseCategory> getAllCategories();
+
+	List<CaseCauseCategory> getAllCategories(Long faultCategoryId);
 	
 	List<CaseCauseDescription> getDescriptionsByCategory(Long categoryId);
 
