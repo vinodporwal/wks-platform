@@ -12,7 +12,20 @@ import java.time.format.TextStyle;
 import java.util.Locale;
 import javax.sql.DataSource;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Collection;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -105,119 +118,132 @@ public class BasisReportServiceImpl implements BasisReportService {
 	    }
 	    return types;
 	}
-	@Override
-	public AOPMessageVM getNormhistorian(
-	    String plantId, String aopYear, String periodFrom, String periodTo,String type) {
+	private String resolveNormHistorianProcedureCall(String plantId, String type) {
+		Plants plant = plantsRepository.findById(UUID.fromString(plantId))
+				.orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
+		Sites site = siteRepository.findById(plant.getSiteFkId())
+				.orElseThrow(() -> new IllegalArgumentException("Invalid site ID"));
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
+				.orElseThrow(() -> new IllegalArgumentException("Invalid vertical ID"));
+		String storedProcedure = null;
 
-	    AOPMessageVM aopMessageVM = new AOPMessageVM();
-	    
-	    Plants plant = plantsRepository.findById(UUID.fromString(plantId))
-	                .orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
-	    Sites site = siteRepository.findById(plant.getSiteFkId())
-	                .orElseThrow(() -> new IllegalArgumentException("Invalid site ID"));
-	    Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
-	                .orElseThrow(() -> new IllegalArgumentException("Invalid vertical ID"));
-	    String storedProcedure=null;
-
-       if(type.equalsIgnoreCase("PlantWiseNormsHistorian")){
-		storedProcedure = vertical.getName() + "_" + site.getName() + "_" + plant.getName() + "_NormsBasisReport";
-	   } else if (type.equalsIgnoreCase("PlantWiseSlowdownBasis")) {
-		storedProcedure = vertical.getName() + "_" + site.getName() + "_" + plant.getName() + "_SlowdownBasisReport";
-	   } else if (type.equalsIgnoreCase("SlowdownBasis")) {
-		storedProcedure = vertical.getName() + "_" + site.getName() + "_SlowdownBasisReport";
-	   } else if(type.equalsIgnoreCase("NormsHistorian")) {
-	        storedProcedure = vertical.getName() + "_" + site.getName() + "_NormsBasisReport";
-	    }else if(type.equalsIgnoreCase("ProductionTarget")) {
-	        storedProcedure = vertical.getName() + "_" + site.getName() + "_ProductionBasisReport";
-	    }else if(type.equalsIgnoreCase("OverallConsumption")) {
-	        storedProcedure = vertical.getName() + "_" + site.getName() + "_ProductionBasisReport";
-	    }else if(type.equalsIgnoreCase("ProductionTargetBasis")) {
-	        storedProcedure = vertical.getName() + "_" + site.getName() + "_ProductionTargetBasis";
-	    }else if(type.equalsIgnoreCase("SapBasedRefNorms")) {
-	        storedProcedure = vertical.getName() + "_" + site.getName() + "_SAP_Based_Ref_Norms";
+		if (type.equalsIgnoreCase("PlantWiseNormsHistorian")) {
+			storedProcedure = vertical.getName() + "_" + site.getName() + "_" + plant.getName() + "_NormsBasisReport";
+		} else if (type.equalsIgnoreCase("PlantWiseSlowdownBasis")) {
+			storedProcedure = vertical.getName() + "_" + site.getName() + "_" + plant.getName() + "_SlowdownBasisReport";
+		} else if (type.equalsIgnoreCase("SlowdownBasis")) {
+			storedProcedure = vertical.getName() + "_" + site.getName() + "_SlowdownBasisReport";
+		} else if (type.equalsIgnoreCase("NormsHistorian")) {
+			storedProcedure = vertical.getName() + "_" + site.getName() + "_NormsBasisReport";
+		} else if (type.equalsIgnoreCase("ProductionTarget")) {
+			storedProcedure = vertical.getName() + "_" + site.getName() + "_ProductionBasisReport";
+		} else if (type.equalsIgnoreCase("OverallConsumption")) {
+			storedProcedure = vertical.getName() + "_" + site.getName() + "_ProductionBasisReport";
+		} else if (type.equalsIgnoreCase("ProductionTargetBasis")) {
+			storedProcedure = vertical.getName() + "_" + site.getName() + "_ProductionTargetBasis";
+		} else if (type.equalsIgnoreCase("SapBasedRefNorms")) {
+			storedProcedure = vertical.getName() + "_" + site.getName() + "_SAP_Based_Ref_Norms";
 		} else if (type.equalsIgnoreCase("AnnualAOPCost")) {
 			storedProcedure = vertical.getName() + "_Dataset_AnnualCostAOPReport";
 		} else if (type.equalsIgnoreCase("causticSodaLye")) {
 			storedProcedure = vertical.getName() + "_" + site.getName() + "_CausticSodaLyeBasisReport";
 		}
 
-		if(vertical.getName().equalsIgnoreCase("PCG")) {
+		if (vertical.getName().equalsIgnoreCase("PCG")) {
 			storedProcedure = "[RIL.AOP.Refinery].[dbo].[" + storedProcedure + "]";
+			return "{ call " + storedProcedure + "(?, ?, ?, ?) }";
 		}
-	    
+		return "{ call [" + storedProcedure + "](?, ?, ?, ?) }";
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public AOPMessageVM getNormhistorian(
+	    String plantId, String aopYear, String periodFrom, String periodTo,String type) {
+
+	    AOPMessageVM aopMessageVM = new AOPMessageVM();
+	    String storedProcedureCall = resolveNormHistorianProcedureCall(plantId, type);
+
 	    try {
-	        // 1. Fetch ALL column metadata (List of Lists of Maps) - NEW
-	        List<List<Map<String, Object>>> allColMetadata = getAllColumnMetadataForPEE(
-	                plantId, aopYear, periodFrom, periodTo, type, storedProcedure);
+	        Session session = entityManager.unwrap(Session.class);
+	        List<Map<String, Object>> combined = session.doReturningWork(connection -> {
+	            List<Map<String, Object>> grids = new ArrayList<>();
+	            try (java.sql.CallableStatement callableStatement = connection.prepareCall(storedProcedureCall)) {
+	                callableStatement.setString(1, plantId);
+	                callableStatement.setString(2, aopYear);
+	                callableStatement.setString(3, periodFrom);
+	                callableStatement.setString(4, periodTo);
 
-	        // 2. Fetch ALL grid data (List of Lists of Object[]) - Unchanged
-	        List<List<Object[]>> allGridData = getReportDataForPEE(
-	                plantId, aopYear, periodFrom, periodTo, type, storedProcedure);
+	                boolean results = callableStatement.execute();
+	                int gridIdx = 0;
 
-	       
-	        if (allColMetadata.size() != allGridData.size()) {
-	             throw new RuntimeException("Mismatch: Stored procedure returned " + allColMetadata.size()
-	                        + " metadata lists but " + allGridData.size() + " data grids.");
-	        }
+	                while (results || callableStatement.getUpdateCount() != -1) {
+	                    if (results) {
+	                        try (java.sql.ResultSet rs = callableStatement.getResultSet()) {
+	                            java.sql.ResultSetMetaData rsMetaData = rs.getMetaData();
+	                            int colCount = rsMetaData.getColumnCount();
 
-	        // 3. Build combined list for frontend (List of Maps)
-	        List<Map<String, Object>> combined = new ArrayList<>();
-	        
-	        // Loop through each grid's data and its corresponding metadata
-	        for (int i = 0; i < allGridData.size(); i++) {
-	            List<Map<String, Object>> colMetadata = allColMetadata.get(i);
-	            List<Object[]> rawRows = allGridData.get(i);
-	            
-	            // Extract column names from metadata list
-	            List<String> colNames = colMetadata.stream()
-	                                              .map(m -> (String)m.get("field"))
-	                                              .collect(Collectors.toList());
+	                            List<Map<String, Object>> colMetadata = new ArrayList<>(colCount);
+	                            List<String> colNames = new ArrayList<>(colCount);
+	                            for (int i = 1; i <= colCount; i++) {
+	                                String columnName = rsMetaData.getColumnLabel(i);
+	                                String columnType = rsMetaData.getColumnTypeName(i);
+	                                Map<String, Object> columnInfo = new HashMap<>();
+	                                columnInfo.put("field", columnName);
+	                                columnInfo.put("title", formatTitle(columnName));
+	                                columnInfo.put("editable", false);
+	                                columnInfo.put("type", getFrontendType(columnType));
+	                                colMetadata.add(columnInfo);
+	                                colNames.add(columnName);
+	                            }
 
-	            // --- Grid Name Logic (Copied from original, using 'colNames' derived from metadata) ---
-	            String gridName = "UNKNOWN_GRID_" + (i + 1); // Default name
-	            if (!colNames.isEmpty()) {
-	                int lastColIdx = colNames.size() - 1;
-	                // Check if the last column is actually GRID_TYPE (as in your SP)
-	                if (colNames.get(lastColIdx).equalsIgnoreCase("GRID_TYPE") && !rawRows.isEmpty()) {
-	                    // Use the value from the first row as the grid name
-	                    Object gridTypeVal = rawRows.get(0)[lastColIdx];
-	                    if (gridTypeVal != null) {
-	                        gridName = gridTypeVal.toString();
+	                            List<Map<String, Object>> gridDataMap = new ArrayList<>();
+	                            while (rs.next()) {
+	                                Map<String, Object> rowMap = new LinkedHashMap<>();
+	                                for (int j = 0; j < colCount; j++) {
+	                                    rowMap.put(colNames.get(j), rs.getObject(j + 1));
+	                                }
+	                                gridDataMap.add(rowMap);
+	                            }
+
+	                            String gridName = "UNKNOWN_GRID_" + (gridIdx + 1);
+	                            if (!colNames.isEmpty()) {
+	                                int lastColIdx = colNames.size() - 1;
+	                                String lastColName = colNames.get(lastColIdx);
+	                                if (lastColName.equalsIgnoreCase("GRID_TYPE") && !gridDataMap.isEmpty()) {
+	                                    Object gridTypeVal = gridDataMap.get(0).get(lastColName);
+	                                    if (gridTypeVal != null) {
+	                                        gridName = gridTypeVal.toString();
+	                                    }
+	                                } else {
+	                                    gridName = colNames.get(0);
+	                                }
+	                            }
+
+	                            Map<String, Object> part = new LinkedHashMap<>();
+	                            part.put("gridName", gridName);
+	                            part.put("data", gridDataMap);
+	                            part.put("columns", colMetadata);
+	                            grids.add(part);
+	                            gridIdx++;
+	                        }
 	                    }
-	                } else {
-	                    // Fallback to the column name of the first column if no GRID_TYPE is found
-	                    gridName = colNames.get(0); 
+	                    results = callableStatement.getMoreResults();
 	                }
+	            } catch (java.sql.SQLException e) {
+	                throw new RuntimeException("Error executing stored procedure: " + storedProcedureCall + ". SQL Error: " + e.getMessage(), e);
 	            }
-	            // ---------------------------------------------------------------------------------
-
-	            // Convert Object[] rows to List<Map<String, Object>>
-	            List<Map<String, Object>> gridDataMap = new ArrayList<>();
-	            for (Object[] row : rawRows) {
-	                Map<String, Object> rowMap = new LinkedHashMap<>();
-	                for (int j = 0; j < colNames.size(); j++) {
-	                    rowMap.put(colNames.get(j), row[j]);
-	                }
-	                gridDataMap.add(rowMap);
-	            }
-
-	            // Assemble the final map structure for the grid
-	            Map<String, Object> part = new LinkedHashMap<>();
-	            part.put("gridName", gridName);
-	            part.put("data", gridDataMap);
-	            // ADD THE COLUMN METADATA HERE
-	            part.put("columns", colMetadata); 
-	            combined.add(part);
-	        }
+	            return grids;
+	        });
 
 	        aopMessageVM.setCode(200);
 	        aopMessageVM.setMessage("SP Executed successfully");
-	        aopMessageVM.setData(combined); 
+	        aopMessageVM.setData(combined);
 	        return aopMessageVM;
 
 	    } catch (Exception e) {
 	        e.printStackTrace();
-	        aopMessageVM.setCode(500); // Set an error code
+	        aopMessageVM.setCode(500);
 	        aopMessageVM.setMessage("Error processing report data: " + e.getMessage());
 	        aopMessageVM.setData(null);
 	        return aopMessageVM;
@@ -926,76 +952,301 @@ Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
 	    });
 	}
 
-	public byte[] exportNormhistorian(String plantId, String aopYear, String periodFrom, String periodTo,String type) throws IOException {
-        
-		AOPMessageVM reportData= getNormhistorian(
-			     plantId,  aopYear,  periodFrom,  periodTo, type);
-        if (reportData == null || reportData.getData() == null) {
-            throw new IllegalArgumentException("Report data is empty or null.");
-        }
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> grids;
-        try {
-            grids = (List<Map<String, Object>>) reportData.getData();
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Report data is not in the expected List<Map<String, Object>> format.", e);
-        }
-        if (grids.isEmpty()) {
-            throw new IllegalArgumentException("Report data list is empty.");
-        }
+	@Override
+	@Transactional(readOnly = true)
+	public byte[] exportNormhistorian(String plantId, String aopYear, String periodFrom, String periodTo, String type) throws IOException {
+        String storedProcedureCall = resolveNormHistorianProcedureCall(plantId, type);
 
-        try (Workbook workbook = new XSSFWorkbook();
+        try (SXSSFWorkbook workbook = new SXSSFWorkbook(200);
              ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-            CellStyle headerStyle = createHeaderStyle(workbook);
-            int sheetIndex = 1;
-            for (Map<String, Object> grid : grids) { 
-                String gridName = (String) grid.getOrDefault("gridName", "Sheet " + sheetIndex);
-                String sheetName = sanitizeSheetName(gridName, sheetIndex);
-                Sheet sheet = workbook.createSheet(sheetName);
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> columns = (List<Map<String, Object>>) grid.get("columns");
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> data = (List<Map<String, Object>>) grid.get("data");
-                if (columns == null || data == null || columns.isEmpty()) {
-                    sheetIndex++;
-                    continue;
-                }
-                List<String> fieldKeys = columns.stream()
-                        .map(c -> (String) c.get("field"))
-                        .toList();
-                
-                List<String> columnLabels = columns.stream()
-                        .map(c -> (String) c.getOrDefault("label", (String) c.get("field")))
-                        .toList();
-                int rowNum = 0; 
-                Row headerRow = sheet.createRow(rowNum++);
-                for (int i = 0; i < columnLabels.size(); i++) {
-                    Cell cell = headerRow.createCell(i);
-                    cell.setCellValue(columnLabels.get(i));
-                    cell.setCellStyle(headerStyle);
-                }
-                for (Map<String, Object> rowMap : data) {
-                    Row row = sheet.createRow(rowNum++);
-                    for (int i = 0; i < fieldKeys.size(); i++) {
-                        String key = fieldKeys.get(i);
-                        Object value = rowMap.get(key);
-                        
-                        Cell cell = row.createCell(i);
-                        setCellValue(cell, value);
+            workbook.setCompressTempFiles(true);
+
+            CellStyle headerStyle = createNormHistorianHeaderStyle(workbook);
+            CellStyle dataCellStyle = createNormHistorianDataStyle(workbook);
+            CellStyle dateCellStyle = createNormHistorianDateStyle(workbook);
+            ObjectMapper objectMapper = new ObjectMapper();
+            Set<String> usedSheetNames = new HashSet<>();
+
+            Session session = entityManager.unwrap(Session.class);
+            int exportedSheets = session.doReturningWork(connection -> {
+                int sheetCount = 0;
+                int sheetIndex = 1;
+                try (java.sql.CallableStatement callableStatement = connection.prepareCall(storedProcedureCall)) {
+                    callableStatement.setString(1, plantId);
+                    callableStatement.setString(2, aopYear);
+                    callableStatement.setString(3, periodFrom);
+                    callableStatement.setString(4, periodTo);
+
+                    boolean results = callableStatement.execute();
+                    while (results || callableStatement.getUpdateCount() != -1) {
+                        if (results) {
+                            try (java.sql.ResultSet rs = callableStatement.getResultSet()) {
+                                java.sql.ResultSetMetaData rsMetaData = rs.getMetaData();
+                                int rawColCount = rsMetaData.getColumnCount();
+
+                                List<Integer> exportColIndices = new ArrayList<>(rawColCount);
+                                List<String> columnLabels = new ArrayList<>(rawColCount);
+                                List<String> columnTypes = new ArrayList<>(rawColCount);
+                                String firstColName = null;
+                                String lastColName = null;
+
+                                for (int i = 1; i <= rawColCount; i++) {
+                                    String colName = rsMetaData.getColumnLabel(i);
+                                    if (i == 1) firstColName = colName;
+                                    if (i == rawColCount) lastColName = colName;
+                                    if (!"GRID_TYPE".equals(colName)) {
+                                        exportColIndices.add(i);
+                                        columnLabels.add(formatTitle(colName));
+                                        columnTypes.add(getFrontendType(rsMetaData.getColumnTypeName(i)));
+                                    }
+                                }
+
+                                boolean hasFirstRow = rs.next();
+                                if (exportColIndices.isEmpty() && !hasFirstRow) {
+                                    sheetIndex++;
+                                    results = callableStatement.getMoreResults();
+                                    continue;
+                                }
+
+                                String gridName = "UNKNOWN_GRID_" + sheetIndex;
+                                if (rawColCount > 0) {
+                                    if (lastColName != null && lastColName.equalsIgnoreCase("GRID_TYPE") && hasFirstRow) {
+                                        Object gridTypeVal = rs.getObject(rawColCount);
+                                        if (gridTypeVal != null) {
+                                            gridName = gridTypeVal.toString();
+                                        }
+                                    } else if (firstColName != null) {
+                                        gridName = firstColName;
+                                    }
+                                }
+
+                                String sheetName = buildUniqueSheetName(gridName, sheetIndex, usedSheetNames);
+                                Sheet sheet = workbook.createSheet(sheetName);
+                                int colCount = exportColIndices.size();
+                                int[] maxColLengths = new int[colCount];
+
+                                Row headerRow = sheet.createRow(0);
+                                for (int i = 0; i < colCount; i++) {
+                                    String label = columnLabels.get(i);
+                                    maxColLengths[i] = label.length();
+                                    Cell cell = headerRow.createCell(i);
+                                    cell.setCellValue(label);
+                                    cell.setCellStyle(headerStyle);
+                                }
+
+                                int rowNum = 1;
+                                if (hasFirstRow) {
+                                    do {
+                                        Row row = sheet.createRow(rowNum++);
+                                        for (int i = 0; i < colCount; i++) {
+                                            Object value = rs.getObject(exportColIndices.get(i));
+                                            Cell cell = row.createCell(i);
+                                            int valLen = setNormHistorianCellValue(
+                                                    cell, value, columnTypes.get(i), dataCellStyle, dateCellStyle, objectMapper);
+                                            if (valLen > maxColLengths[i]) {
+                                                maxColLengths[i] = valLen;
+                                            }
+                                        }
+                                    } while (rs.next());
+                                }
+
+                                for (int i = 0; i < colCount; i++) {
+                                    if ("date".equalsIgnoreCase(columnTypes.get(i))) {
+                                        sheet.setColumnWidth(i, 14 * 256);
+                                    } else {
+                                        int chars = Math.min(Math.max(maxColLengths[i] + 2, 8), 255);
+                                        sheet.setColumnWidth(i, chars * 256);
+                                    }
+                                }
+                                sheetCount++;
+                                sheetIndex++;
+                            }
+                        }
+                        results = callableStatement.getMoreResults();
                     }
+                } catch (java.sql.SQLException e) {
+                    throw new RuntimeException("Error executing stored procedure for export: " + storedProcedureCall + ". SQL Error: " + e.getMessage(), e);
                 }
-                for (int i = 0; i < fieldKeys.size(); i++) {
-                    sheet.autoSizeColumn(i);
-                }
-                sheetIndex++;
+                return sheetCount;
+            });
+
+            if (exportedSheets == 0) {
+                throw new IllegalArgumentException("Report data list is empty.");
             }
+
             workbook.write(bos);
+            workbook.dispose();
             return bos.toByteArray();
 
         } catch (IOException e) {
             e.printStackTrace();
             throw new IOException("Failed to generate Excel file.", e);
         }
+    }
+
+    private CellStyle createNormHistorianHeaderStyle(Workbook workbook) {
+        Font headerFont = workbook.createFont();
+        headerFont.setBold(true);
+
+        CellStyle style = workbook.createCellStyle();
+        style.setFont(headerFont);
+        if (style instanceof XSSFCellStyle xssfStyle) {
+            xssfStyle.setFillForegroundColor(new XSSFColor(new byte[] { (byte) 0xD9, (byte) 0xD9, (byte) 0xD9 }, null));
+        } else {
+            style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        }
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        applyThinBlackBorders(style);
+        return style;
+    }
+
+    private CellStyle createNormHistorianDataStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        applyThinBlackBorders(style);
+        return style;
+    }
+
+    private CellStyle createNormHistorianDateStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        applyThinBlackBorders(style);
+        CreationHelper createHelper = workbook.getCreationHelper();
+        style.setDataFormat(createHelper.createDataFormat().getFormat("yyyy-mm-dd"));
+        return style;
+    }
+
+    private void applyThinBlackBorders(CellStyle style) {
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        short black = IndexedColors.BLACK.getIndex();
+        style.setTopBorderColor(black);
+        style.setBottomBorderColor(black);
+        style.setLeftBorderColor(black);
+        style.setRightBorderColor(black);
+    }
+
+    private Date parseDateValue(Object value) {
+        if (value instanceof Date d) {
+            return d;
+        }
+        if (value instanceof LocalDate ld) {
+            return Date.from(ld.atStartOfDay(ZoneId.systemDefault()).toInstant());
+        }
+        if (value instanceof LocalDateTime ldt) {
+            return Date.from(ldt.atZone(ZoneId.systemDefault()).toInstant());
+        }
+        if (value instanceof String str) {
+            String trimmed = str.trim();
+            if (trimmed.isEmpty()) return null;
+            String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS",
+                "yyyy-MM-dd'T'HH:mm:ss",
+                "yyyy-MM-dd HH:mm:ss",
+                "yyyy-MM-dd",
+                "yyyy/MM/dd",
+                "dd-MM-yyyy",
+                "dd/MM/yyyy",
+                "MMM d, yyyy"
+            };
+            for (String p : patterns) {
+                try {
+                    SimpleDateFormat sdf = new SimpleDateFormat(p, Locale.ENGLISH);
+                    sdf.setLenient(false);
+                    return sdf.parse(trimmed);
+                } catch (ParseException ignored) {
+                    // try next pattern
+                }
+            }
+        }
+        return null;
+    }
+
+    private int setNormHistorianCellValue(
+            Cell cell,
+            Object value,
+            String colType,
+            CellStyle dataCellStyle,
+            CellStyle dateCellStyle,
+            ObjectMapper objectMapper) {
+        cell.setCellStyle(dataCellStyle);
+        if (value == null) {
+            cell.setCellValue("");
+            return 0;
+        }
+        if ("date".equalsIgnoreCase(colType) || value instanceof Date || value instanceof LocalDate || value instanceof LocalDateTime) {
+            Date parsedDate = parseDateValue(value);
+            if (parsedDate != null) {
+                cell.setCellValue(parsedDate);
+                cell.setCellStyle(dateCellStyle);
+                return 10;
+            }
+        }
+        if ("number".equalsIgnoreCase(colType)) {
+            if (value instanceof Number num) {
+                double d = num.doubleValue();
+                if (Double.isNaN(d) || Double.isInfinite(d)) {
+                    cell.setCellValue("");
+                    return 0;
+                }
+                cell.setCellValue(d);
+                return String.valueOf(value).length();
+            }
+            String s = String.valueOf(value).replace(",", "").trim();
+            if (s.isEmpty()) {
+                cell.setCellValue("");
+                return 0;
+            }
+            try {
+                double d = Double.parseDouble(s);
+                cell.setCellValue(d);
+                return s.length();
+            } catch (NumberFormatException ignored) {
+                cell.setCellValue(String.valueOf(value));
+                return String.valueOf(value).length();
+            }
+        }
+        if (value instanceof Number num) {
+            cell.setCellValue(num.doubleValue());
+            return String.valueOf(value).length();
+        }
+        if (value instanceof Boolean bool) {
+            cell.setCellValue(bool);
+            return String.valueOf(bool).length();
+        }
+        if (value instanceof Map || value instanceof Collection) {
+            try {
+                String json = objectMapper.writeValueAsString(value);
+                cell.setCellValue(json);
+                return json.length();
+            } catch (Exception ignored) {
+                // fallback to String.valueOf
+            }
+        }
+        String text = String.valueOf(value);
+        cell.setCellValue(text);
+        return text.length();
+    }
+
+    private String buildUniqueSheetName(String gridName, int index, Set<String> usedSheetNames) {
+        String safeName = gridName == null ? "" : gridName.replaceAll("[\\\\/?*\\[\\]:]", " ").trim();
+        if (safeName.isEmpty()) {
+            safeName = "Sheet" + index;
+        }
+        if (safeName.length() > 31) {
+            safeName = safeName.substring(0, 31);
+        }
+        String candidate = safeName;
+        int suffix = 2;
+        while (usedSheetNames.contains(candidate.toLowerCase(Locale.ROOT))) {
+            String tag = "_" + suffix++;
+            int maxBase = 31 - tag.length();
+            String base = safeName.length() > maxBase ? safeName.substring(0, maxBase) : safeName;
+            candidate = base + tag;
+        }
+        usedSheetNames.add(candidate.toLowerCase(Locale.ROOT));
+        return candidate;
     }
 
 	
