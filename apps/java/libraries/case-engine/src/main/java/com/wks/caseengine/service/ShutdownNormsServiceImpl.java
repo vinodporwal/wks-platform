@@ -1038,6 +1038,23 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 		return aopMessageVM;
 	}
 
+	// ref: saveShutDownNorms  | removed if else condition.
+	@Override
+	public AOPMessageVM saveShutDownNormsGradeWiseData(String plantId, List<ShutdownNormsValueDTO> shutdownNormsValueDTOList) {
+		Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+		
+		Map<String,Object> map=null;
+		Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+
+		map = savePPShutdownNormsData(shutdownNormsValueDTOList);
+	
+		AOPMessageVM aopMessageVM = new AOPMessageVM();
+		aopMessageVM.setCode(200);
+		aopMessageVM.setData(map);
+		aopMessageVM.setMessage("data updated successfully");
+		return aopMessageVM;
+	}
+
 	
 	public Map<String, Object> saveShutdownNormsData(List<ShutdownNormsValueDTO> shutdownNormsValueDTOList) {
 	    String year = null;

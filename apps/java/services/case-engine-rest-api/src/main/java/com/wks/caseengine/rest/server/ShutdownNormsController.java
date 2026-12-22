@@ -113,6 +113,11 @@ public class ShutdownNormsController {
 		return shutdownNormsService.getShutdownNormsGradeWiseData(year, plantId, gradeId);
 	}
 
+	@PostMapping(value="/shutdown-consumption-grade-wise")
+	public AOPMessageVM saveShutdownNormsGradeWiseData(@RequestParam String plantId,@RequestBody List<ShutdownNormsValueDTO> shutdownNormsValueDTOList){
+		return	shutdownNormsService.saveShutDownNormsGradeWiseData(plantId,shutdownNormsValueDTOList);
+	}
+	
 	@GetMapping(value = "/shutdown-consumption-export-grade-wise")
 	public ResponseEntity<byte[]> exportGradeWiseShutdownConsumption(
 			@RequestParam("plantId") String plantId,

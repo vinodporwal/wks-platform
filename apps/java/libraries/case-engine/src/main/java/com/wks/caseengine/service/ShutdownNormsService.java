@@ -38,4 +38,5 @@ public interface ShutdownNormsService {
 	public byte[] exportGradeWiseShutdownConsumption(String year, UUID plantFKId, boolean isAfterSave, List<ShutdownNormsValueDTO> dtoList);
 	public AOPMessageVM importGradeWiseShutdownConsumption(String year, UUID plantFKId, MultipartFile file);
 	public AOPMessageVM getShutdownNormsGradeWiseData(String year, String plantId, String gradeId);
+	public AOPMessageVM saveShutDownNormsGradeWiseData(String plantId, List<ShutdownNormsValueDTO> shutdownNormsValueDTOList);
 }
