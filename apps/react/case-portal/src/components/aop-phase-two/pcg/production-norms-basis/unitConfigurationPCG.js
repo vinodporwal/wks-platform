@@ -96,7 +96,7 @@ const UnitConfigurationPCG = () => {
     let name = 'TGC Online/Offline'
     if (['dta', 'sez'].includes(SITE_NAME) && ['sru'].includes(PLANT_NAME)) {
       name = 'AGR Inline/Bypass'
-    } else if (['ssh_dea', 'ssh & dea'].includes(PLANT_NAME?.trim())) {
+    } else if (['ssh_dea', 'ssh & dea', 'psa'].includes(PLANT_NAME?.trim())) {
       name = plantObject?.name?.toUpperCase() || name
     }
     return name
