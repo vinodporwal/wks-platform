@@ -54,6 +54,7 @@ import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.ScreenMappingRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 import java.io.InputStream;
@@ -134,6 +135,11 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 	
 	@Autowired
     private MCUNormsValueGradeRepository mCUNormsValueGradeRepository;
+
+	@Autowired
+	private AOPCalculationUtility aopCalculationUtility;
+
+	
 	// Inject or set your DataSource (e.g., via constructor or setter)
 	public NormalOperationNormsServiceImpl(DataSource dataSource) {
 		this.dataSource = dataSource;
@@ -6648,10 +6654,8 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 						failedList.add(mCUNormsValueDTO);
 					continue;
 				}
-
 				UUID materialFkId = UUID.fromString(mCUNormsValueDTO.getMaterialFkId());
 				UUID gradeFkId = UUID.fromString(mCUNormsValueDTO.getGradeId());
-
 				if(materialFkId == null || gradeFkId == null) { 
 					throw new RestInvalidArgumentException("MaterialFkId or GradeFkId not found", null);
 				}
@@ -6670,7 +6674,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 						failedList.add(mCUNormsValueDTO);
 						continue;
 					}
-					// normAttrbuteTransactions update
+					// NormTransactions table update
 					//normTransactionsUpdateOnSteadyStateGradeWiseSave(mCUNormsValueGrade, mCUNormsValueDTO, plantFKId);
 				}
 				else {
@@ -6708,17 +6712,8 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			
 			}
 
-			List<ScreenMapping> screenMappingList = screenMappingRepository.findByDependentScreen("normal-op-norms");
-
-			for (ScreenMapping screenMapping : screenMappingList) {
-				AopCalculation aopCalculation = new AopCalculation();
-				aopCalculation.setAopYear(year);
-				aopCalculation.setIsChanged(true);
-				aopCalculation.setCalculationScreen(screenMapping.getCalculationScreen());
-				aopCalculation.setPlantId(plantFKId);
-				aopCalculation.setUpdatedScreen(screenMapping.getDependentScreen());
-				aopCalculationRepository.save(aopCalculation);
-			}
+			String dependentScreen = aopCalculationUtility.resolveDependentScreen("normal-op-norms", vertical.getName());
+            aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
 			
 			return failedList;
 		} catch (Exception ex) {
