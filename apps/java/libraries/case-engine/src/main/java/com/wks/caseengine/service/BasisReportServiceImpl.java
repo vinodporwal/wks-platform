@@ -229,26 +229,18 @@ public class BasisReportServiceImpl implements BasisReportService {
 	public AOPMessageVM getOptimizerInputOutputReport(
 	    String plantId, String aopYear) {
 
+	    AOPMessageVM aopMessageVM = new AOPMessageVM();
+	    
 	    Plants plant = plantsRepository.findById(UUID.fromString(plantId))
 	                .orElseThrow(() -> new IllegalArgumentException("Invalid plant ID"));
 	    Sites site = siteRepository.findById(plant.getSiteFkId())
 	                .orElseThrow(() -> new IllegalArgumentException("Invalid site ID"));
 	    Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
 	                .orElseThrow(() -> new IllegalArgumentException("Invalid vertical ID"));
-
-	    String storedProcedure = vertical.getName() + "_" + site.getName() + "_GetOptimizerInputOutputReport";
-	    return executeTwoParamDynamicReport(plantId, aopYear, storedProcedure);
-	}
-
-	@Override
-	public AOPMessageVM getCrackerExpressionNorms(String plantId, String aopYear) {
-	    return executeTwoParamDynamicReport(plantId, aopYear, "CRACKER_DataSet_ExpressionNorms");
-	}
-
-	private AOPMessageVM executeTwoParamDynamicReport(
-	    String plantId, String aopYear, String storedProcedure) {
-
-	    AOPMessageVM aopMessageVM = new AOPMessageVM();
+	    
+				String storedProcedure = vertical.getName() + "_" + site.getName() + "_GetOptimizerInputOutputReport";
+	
+	    
 	    try {
 	        // 1. Fetch ALL column metadata (List of Lists of Maps) - NEW
 	        List<List<Map<String, Object>>> allColMetadata = getAllColumnMetadataForOptimizerInputOutput(
@@ -322,6 +314,72 @@ public class BasisReportServiceImpl implements BasisReportService {
 	    } catch (Exception e) {
 	        e.printStackTrace();
 	        aopMessageVM.setCode(500); // Set an error code
+	        aopMessageVM.setMessage("Error processing report data: " + e.getMessage());
+	        aopMessageVM.setData(null);
+	        return aopMessageVM;
+	    }
+	}
+
+	@Override
+	public AOPMessageVM getCrackerExpressionNorms(String plantId, String aopYear) {
+	    AOPMessageVM aopMessageVM = new AOPMessageVM();
+	    String storedProcedure = "CRACKER_DataSet_ExpressionNorms";
+
+	    try {
+	        List<List<Map<String, Object>>> allColMetadata =
+	                getProductionTargetAllColumnMeta(plantId, aopYear, storedProcedure);
+	        List<List<Object[]>> allGridData =
+	                getProductionTargetReportData(plantId, aopYear, storedProcedure);
+
+	        if (allColMetadata.size() != allGridData.size()) {
+	            throw new RuntimeException("Mismatch: Stored procedure returned " + allColMetadata.size()
+	                    + " metadata lists but " + allGridData.size() + " data grids.");
+	        }
+
+	        List<Map<String, Object>> combined = new ArrayList<>();
+	        for (int i = 0; i < allGridData.size(); i++) {
+	            List<Map<String, Object>> colMetadata = allColMetadata.get(i);
+	            List<Object[]> rawRows = allGridData.get(i);
+	            List<String> colNames = colMetadata.stream()
+	                    .map(m -> (String) m.get("field"))
+	                    .collect(Collectors.toList());
+
+	            String gridName = "UNKNOWN_GRID_" + (i + 1);
+	            if (!colNames.isEmpty()) {
+	                int lastColIdx = colNames.size() - 1;
+	                if (colNames.get(lastColIdx).equalsIgnoreCase("GRID_TYPE") && !rawRows.isEmpty()) {
+	                    Object gridTypeVal = rawRows.get(0)[lastColIdx];
+	                    if (gridTypeVal != null) {
+	                        gridName = gridTypeVal.toString();
+	                    }
+	                } else {
+	                    gridName = colNames.get(0);
+	                }
+	            }
+
+	            List<Map<String, Object>> gridDataMap = new ArrayList<>();
+	            for (Object[] row : rawRows) {
+	                Map<String, Object> rowMap = new LinkedHashMap<>();
+	                for (int j = 0; j < colNames.size(); j++) {
+	                    rowMap.put(colNames.get(j), row[j]);
+	                }
+	                gridDataMap.add(rowMap);
+	            }
+
+	            Map<String, Object> part = new LinkedHashMap<>();
+	            part.put("gridName", gridName);
+	            part.put("data", gridDataMap);
+	            part.put("columns", colMetadata);
+	            combined.add(part);
+	        }
+
+	        aopMessageVM.setCode(200);
+	        aopMessageVM.setMessage("SP Executed successfully");
+	        aopMessageVM.setData(combined);
+	        return aopMessageVM;
+	    } catch (Exception e) {
+	        e.printStackTrace();
+	        aopMessageVM.setCode(500);
 	        aopMessageVM.setMessage("Error processing report data: " + e.getMessage());
 	        aopMessageVM.setData(null);
 	        return aopMessageVM;

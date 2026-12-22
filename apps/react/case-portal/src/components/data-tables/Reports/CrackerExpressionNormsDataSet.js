@@ -520,7 +520,13 @@ const CrackerExpressionNormsDataSet = () => {
                     sx={{
                       width: '100%',
                       margin: 0,
-                      height: d?.rows?.length > 50 ? 500 : 'auto',
+                      height:
+                        gridNames.length === 1
+                          ? 'calc(100vh - 210px)'
+                          : d?.rows?.length > 50
+                            ? 500
+                            : 'auto',
+                      minHeight: gridNames.length === 1 ? 320 : undefined,
                     }}
                   >
                     <DataGrid
