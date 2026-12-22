@@ -337,6 +337,7 @@ const createApmUrlBasedOnSelectedEvent = () => {
         'caseCauseCategory',
         'caseCauseDescription',
         'analysisDesc',
+        'diagnosis',
       )
     }
 
