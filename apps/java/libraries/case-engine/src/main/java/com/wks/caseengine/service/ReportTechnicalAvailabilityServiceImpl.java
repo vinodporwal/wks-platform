@@ -180,7 +180,7 @@ public class ReportTechnicalAvailabilityServiceImpl implements ReportTechnicalAv
     public AOPMessageVM LoadTechnicalAvailability(String siteId, String aopYear) {
         
 		Sites site = siteRepository.findById(UUID.fromString(siteId)).orElseThrow();
-		String procedureName = "Sp_" + site.getName() + "_LoadTechnicalAvailability";
+		String procedureName = "Sp_LoadTechnicalAvailability";
 
 
         Integer result = executeLoadTechnicalAvailabilitySP(siteId, aopYear, procedureName);

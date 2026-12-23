@@ -136,7 +136,7 @@ public class MCUCapacityUtilizationServiceImpl implements MCUCapacityUtilization
     public AOPMessageVM LoadCapacityUtilization(String siteId, String aopYear) {
         
 		Sites site = siteRepository.findById(UUID.fromString(siteId)).orElseThrow();
-		String procedureName = "Sp_" + site.getName() + "_LoadMcuCapacityUtilization";
+		String procedureName = "Sp_LoadMcuCapacityUtilization";
 
 
         Integer result = executeLoadCapacityUtilizationSP(siteId, aopYear, procedureName);
