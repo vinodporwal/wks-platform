@@ -72,8 +72,8 @@ public class CaseDefinitionController {
 	}
 	
 	@GetMapping("/categories")
-    public List<CaseCauseCategory> getCategories(@RequestParam(required = false) Long faultCategoryId) {
-    return caseDefinitionService.getAllCategories(faultCategoryId);
+    public List<CaseCauseCategory> getCategories() {
+        return caseDefinitionService.getAllCategories();
     }
 
     @GetMapping("/descriptions")

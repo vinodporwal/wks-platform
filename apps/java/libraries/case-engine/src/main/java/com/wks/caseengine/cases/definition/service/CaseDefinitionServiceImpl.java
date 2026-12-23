@@ -358,13 +358,7 @@ if (ownerEmail != null && !ownerEmail.isBlank() && !ccList.contains(ownerEmail))
         List<CaseCauseCategory> caseCauseCategory = categoryRepository.findAll();
         return caseCauseCategory;
     }
-    
-    public List<CaseCauseCategory> getAllCategories(Long faultCategoryId) {
-    if (faultCategoryId != null && faultCategoryId == 3L) {
-        return categoryRepository.findByFaultCategoryId(3L);
-    }
-    return categoryRepository.findByFaultCategoryIdIsNull();
-}
+
     public List<CaseCauseDescription> getDescriptionsByCategory(Long categoryId) {
         List<CaseCauseDescription> caseCauseDescriptions = descriptionRepository.findAllDescriptionByCategoryId(categoryId);
         return caseCauseDescriptions;
