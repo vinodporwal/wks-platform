@@ -1334,6 +1334,9 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 		List<ShutdownNormsValueDTO> failedList = new ArrayList<>();
 		try {
 
+			boolean hasAllGradeUpdated = false;
+			boolean hasMonthChanged = false;
+
 			for (ShutdownNormsValueDTO shutdownNormsValueDTO : shutdownNormsValueDTOList) {
 
 				UUID recordGradeId = null;
@@ -1381,6 +1384,7 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 					gradeShutdownNormsValue.setModifiedOn(new Date());
 					// remark validation
 					boolean isRemarkValid = isRemarkValid(existingRecord, shutdownNormsValueDTO);
+					 hasMonthChanged = hasMonthChanged(existingRecord, shutdownNormsValueDTO);
 					if (!isRemarkValid) {
 						shutdownNormsValueDTO.setSaveStatus("Failed");
 						shutdownNormsValueDTO.setErrDescription("Please update remark");
@@ -1437,10 +1441,16 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				gradeShutdownNormsValue.setUpdatedBy(Utility.getUserName());
 			
 				gradeShutdownNormsValueList.add(gradeShutdownNormsValueRepository.save(gradeShutdownNormsValue));
+                
+				// check if any value is updated for All Grade
+				String name=normParametersRepository.findNormParameterName(gradeId);
+				if("All Grade".equalsIgnoreCase(name) && hasMonthChanged) {
+					hasAllGradeUpdated=true;
+				}
 			}
 
-			String name=normParametersRepository.findNormParameterName(gradeId);
-			if(name!=null && name.equalsIgnoreCase("All Grade")) {
+			
+			if(hasAllGradeUpdated) {
 				Plants plant = plantsRepository.findById(plantId).get();
 				// Sites site = siteRepository.findById(plant.getSiteFkId()).get();
 				Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
@@ -1487,6 +1497,26 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
             || !Objects.equals(existingValue.getMarch(), Optional.ofNullable(newValue.getMarch()).orElse(0.0));
 
     return !monthChanged || !Objects.equals(existingValue.getRemarks(), newValue.getRemarks());
+}
+
+private boolean hasMonthChanged(GradeShutdownNormsValue existingValue,
+	ShutdownNormsValueDTO newValue) {
+
+boolean monthChanged =
+		!Objects.equals(existingValue.getApril(), Optional.ofNullable(newValue.getApril()).orElse(0.0))
+		|| !Objects.equals(existingValue.getMay(), Optional.ofNullable(newValue.getMay()).orElse(0.0))
+		|| !Objects.equals(existingValue.getJune(), Optional.ofNullable(newValue.getJune()).orElse(0.0))
+		|| !Objects.equals(existingValue.getJuly(), Optional.ofNullable(newValue.getJuly()).orElse(0.0))
+		|| !Objects.equals(existingValue.getAugust(), Optional.ofNullable(newValue.getAugust()).orElse(0.0))
+		|| !Objects.equals(existingValue.getSeptember(), Optional.ofNullable(newValue.getSeptember()).orElse(0.0))
+		|| !Objects.equals(existingValue.getOctober(), Optional.ofNullable(newValue.getOctober()).orElse(0.0))
+		|| !Objects.equals(existingValue.getNovember(), Optional.ofNullable(newValue.getNovember()).orElse(0.0))
+		|| !Objects.equals(existingValue.getDecember(), Optional.ofNullable(newValue.getDecember()).orElse(0.0))
+		|| !Objects.equals(existingValue.getJanuary(), Optional.ofNullable(newValue.getJanuary()).orElse(0.0))
+		|| !Objects.equals(existingValue.getFebruary(), Optional.ofNullable(newValue.getFebruary()).orElse(0.0))
+		|| !Objects.equals(existingValue.getMarch(), Optional.ofNullable(newValue.getMarch()).orElse(0.0));
+
+    return monthChanged;
 }
 
 

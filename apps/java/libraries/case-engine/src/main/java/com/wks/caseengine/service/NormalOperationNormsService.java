@@ -48,6 +48,8 @@ public interface NormalOperationNormsService {
 	public List<MCUNormsValueDTO> saveSteadyStateNormsGradeWiseData(List<MCUNormsValueDTO> mCUNormsValueDTOList, UUID plantFKId, String year, boolean isFromExcel);
 	public byte[] exportSteadyStateGradeWise(String year, UUID plantFKId, boolean isAfterSave, List<MCUNormsValueDTO> dtoList);
 	public AOPMessageVM importSteadyStateGradeWise(String year, UUID plantFKId, MultipartFile file);
+	public byte[] exportPvcSteadyStateGradeWise(String year, UUID plantFKId, boolean isAfterSave, List<MCUNormsValueDTO> dtoList);
+	public AOPMessageVM importPvcSteadyStateGradeWise(String year, UUID plantFKId, MultipartFile file);
 
 
 }
