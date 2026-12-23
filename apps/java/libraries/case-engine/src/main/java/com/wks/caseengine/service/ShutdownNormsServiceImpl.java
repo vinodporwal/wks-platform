@@ -470,6 +470,12 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 			boolean allGrade) {
 		try {
 			Plants plant = plantsRepository.findById(plantFKId).get();
+			Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
+			boolean elastomerHmd = vertical.getName().equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("HMD");
+			boolean elastomerVmd = vertical.getName().equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("VMD");
+
 			AOPMessageVM gradesVM = getUniqueGrades(year, plantFKId.toString());
 			List<Map<String, String>> gradeInfoList = extractGradeInfo(gradesVM);
 			Workbook workbook = new XSSFWorkbook();
@@ -657,6 +663,11 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 				}
 
 				Set<Integer> activeMonths = getActiveMonthsForExport(plantFKId, year, currentGradeId, plant.getName());
+
+				if(elastomerHmd || elastomerVmd) {
+					// fetch shutdown months only
+					activeMonths = getActiveShutdownMonthsForExport(plantFKId, year, currentGradeId, plant.getName());
+				}
 
 				Sheet sheet = workbook.createSheet(sheetName);
 				// ENABLE PROTECTION: Required for 'Locked' cells to actually be uneditable
@@ -2734,6 +2745,15 @@ boolean monthChanged =
 
 
 		}
+	    return activeMonths;
+	}
+     
+	/** Active months for export = Shutdown only */
+	private Set<Integer> getActiveShutdownMonthsForExport(UUID plantFKId, String year, String gradeId, String plantName) {
+	    Set<Integer> activeMonths = new HashSet<>();
+	    List<Integer> shutdown = plantService.getShutdownMonths(plantFKId, "Shutdown", year, gradeId);
+	    if (shutdown != null) activeMonths.addAll(shutdown);
+	
 	    return activeMonths;
 	}
 
