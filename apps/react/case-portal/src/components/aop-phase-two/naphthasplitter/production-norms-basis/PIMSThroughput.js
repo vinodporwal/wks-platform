@@ -124,9 +124,9 @@ const PIMSThroughput = () => {
     editButton: true,
     saveBtn: true,
     allAction: true,
-    showExport: true,
+    showExport: false,
     ExcelName: `PIMS_THROUGHPUT_${AOP_YEAR}`,
-    showImport: true,
+    showImport: false,
     showTitleNameBusiness: true,
     showTitle: true,
     titleName: 'PIMS Throughput',
@@ -332,14 +332,14 @@ const PIMSThroughput = () => {
   return (
     <Box>
       <LoaderBackdrop open={!!loading} />
-      <RevButtonSection
+      {/* <RevButtonSection
         snackbarOpen={snackbarOpen}
         setSnackbarOpen={setSnackbarOpen}
         snackbarData={snackbarData}
         setSnackbarData={setSnackbarData}
         revisionUpdated={revisionUpdated}
         setRevisionUpdated={setRevisionUpdated}
-      />
+      /> */}
       <AdvanceKendoTable
         columns={columns}
         rows={rows}
