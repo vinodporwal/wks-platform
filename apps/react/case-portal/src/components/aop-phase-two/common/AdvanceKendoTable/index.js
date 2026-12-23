@@ -74,7 +74,10 @@ import {
   calculateMonthDuration,
   getMonthStartEndDate,
 } from '../utilities/durationHelpers'
-import { convertFromScientificNotation } from '../commonUtilityFunctions'
+import {
+  convertFromScientificNotation,
+  findRemarkColumnField,
+} from '../commonUtilityFunctions'
 import SegmentedSwitch from 'components/kendo-data-tables/components/SegmentedSwitch'
 
 // Helper function to get nested value from object
@@ -407,6 +410,15 @@ const AdvanceKendoTable = ({
   const IS_CPP_JMD =
     verticalObject?.name?.toLowerCase() == 'cpp' &&
     siteObject?.name?.toLowerCase() == 'jmd'
+  const editCellCacheRef = useRef(new Map())
+  const getCellTextColorRef = useRef(null)
+  const getStableEditCell = (cacheKey, editCell) => {
+    const cache = editCellCacheRef.current
+    if (!cache.has(cacheKey)) {
+      cache.set(cacheKey, editCell)
+    }
+    return cache.get(cacheKey)
+  }
   const ColumnMenuCheckboxFilterDate = getColumnMenuDateFilter(rows)
   const isGroupByNonNullOnly = Boolean(
     permissions?.groupByNonNullOnly ||
@@ -567,6 +579,7 @@ const AdvanceKendoTable = ({
     },
     [textColorByField],
   )
+  getCellTextColorRef.current = getCellTextColor
 
   // Calculate total minimum width and setup resize listener
   useEffect(() => {
@@ -1538,7 +1551,8 @@ const AdvanceKendoTable = ({
             'reasons',
             'majorJobs',
           ].filter((key) => key in row)
-          keyToUpdate = keysToUpdate[0] || 'remark'
+          keyToUpdate =
+            keysToUpdate[0] || findRemarkColumnField(columns) || 'remark'
           updatedRow = { ...row, [keyToUpdate]: currentRemark, inEdit: true }
           return updatedRow
         }
@@ -2466,11 +2480,16 @@ const AdvanceKendoTable = ({
             headerClassName={isActive ? 'active-column' : ''}
             cells={{
               edit: {
-                text: (cellProps) => (
-                  <NoSpinnerNumericEditor
-                    {...cellProps}
-                    autoSelect={IS_CPP_JMD}
-                  />
+                text: getStableEditCell(
+                  `jmd${IS_CPP_JMD}:numberNonGrey:${col.field}`,
+                  function NoSpinnerNumericEditCell(cellProps) {
+                    return (
+                      <NoSpinnerNumericEditor
+                        {...cellProps}
+                        autoSelect={IS_CPP_JMD}
+                      />
+                    )
+                  },
                 ),
               },
               data: toolTipRenderer,
@@ -2514,23 +2533,33 @@ const AdvanceKendoTable = ({
             cells={{
               edit: hasMinMaxConstraints
                 ? {
-                    text: (cellProps) => (
-                      <NumericEditorWithMinMax
-                        {...cellProps}
-                        min={getResolvedValue(col.minValue, cellProps.dataItem)}
-                        max={getResolvedValue(col.maxValue, cellProps.dataItem)}
-                        wholeNumberOnly={col.wholeNumberOnly === true}
-                        errorMessage={col.errorMessage}
-                        autoSelect={IS_CPP_JMD}
-                      />
+                    text: getStableEditCell(
+                      `jmd${IS_CPP_JMD}:numberMinMax:${col.field}:${col.minValue}|${col.maxValue}|${col.wholeNumberOnly}|${col.errorMessage}`,
+                      function NumericMinMaxEditCell(cellProps) {
+                        return (
+                          <NumericEditorWithMinMax
+                            {...cellProps}
+                            min={getResolvedValue(col.minValue, cellProps.dataItem)}
+                            max={getResolvedValue(col.maxValue, cellProps.dataItem)}
+                            wholeNumberOnly={col.wholeNumberOnly === true}
+                            errorMessage={col.errorMessage}
+                            autoSelect={IS_CPP_JMD}
+                          />
+                        )
+                      },
                     ),
                   }
                 : {
-                    text: (cellProps) => (
-                      <NoSpinnerNumericEditor
-                        {...cellProps}
-                        autoSelect={IS_CPP_JMD}
-                      />
+                    text: getStableEditCell(
+                      `jmd${IS_CPP_JMD}:number:${col.field}`,
+                      function NoSpinnerNumericEditCell(cellProps) {
+                        return (
+                          <NoSpinnerNumericEditor
+                            {...cellProps}
+                            autoSelect={IS_CPP_JMD}
+                          />
+                        )
+                      },
                     ),
                   },
               data: (props) =>
@@ -2588,32 +2617,35 @@ const AdvanceKendoTable = ({
             headerClassName={`${isActive ? 'active-column' : ''} ${headerColorClass}`}
             cells={{
               edit: {
-                text: (cellProps) => {
-                  const isPiggingStatus =
-                    cellProps.dataItem?.normParameterTypeName ===
-                      'Pigging Status' ||
-                    cellProps.dataItem?.productName ==
-                      'Pigging (P)/Non-Pigging (NP)'
+                text: getStableEditCell(
+                  `jmd${IS_CPP_JMD}:number1Dropdown:${col.field}`,
+                  function Number1DropdownEditCell(cellProps) {
+                    const isPiggingStatus =
+                      cellProps.dataItem?.normParameterTypeName ===
+                        'Pigging Status' ||
+                      cellProps.dataItem?.productName ==
+                        'Pigging (P)/Non-Pigging (NP)'
 
-                  if (isPiggingStatus) {
+                    if (isPiggingStatus) {
+                      return (
+                        <SelectCellEditor
+                          {...cellProps}
+                          options={dropdownOptions}
+                          textField='label'
+                          valueField='value'
+                          placeholder='Select...'
+                        />
+                      )
+                    }
+
                     return (
-                      <SelectCellEditor
+                      <NoSpinnerNumericEditor
                         {...cellProps}
-                        options={dropdownOptions}
-                        textField='label'
-                        valueField='value'
-                        placeholder='Select...'
+                        autoSelect={IS_CPP_JMD}
                       />
                     )
-                  }
-
-                  return (
-                    <NoSpinnerNumericEditor
-                      {...cellProps}
-                      autoSelect={IS_CPP_JMD}
-                    />
-                  )
-                },
+                  },
+                ),
               },
               data: (props) => {
                 const isPiggingStatus =
@@ -2666,56 +2698,63 @@ const AdvanceKendoTable = ({
             headerClassName={`${isActive ? 'active-column' : ''} ${headerColorClass}`}
             cells={{
               edit: {
-                text: (cellProps) => {
-                  // Check if cell is editable based on conditional rules
-                  const cellEditableByCondition = isCellEditableByCondition(
-                    cellProps.dataItem,
-                    col,
-                  )
-
-                  // If not editable by condition, show disabled display cell
-                  if (!cellEditableByCondition) {
-                    return (
-                      <td
-                        style={{
-                          backgroundColor: '#f5f5f5',
-                          color:
-                            getCellTextColor(cellProps.dataItem, col.field) ||
-                            '#999',
-                          '--grid-cell-color':
-                            getCellTextColor(cellProps.dataItem, col.field) ||
-                            undefined,
-                          padding: '3px 6px',
-                          cursor: 'not-allowed',
-                        }}
-                      >
-                        {cellProps.dataItem[col.field]}
-                      </td>
+                text: getStableEditCell(
+                  `jmd${IS_CPP_JMD}:number1:${col.field}:${col.minValue}|${col.maxValue}|${col.wholeNumberOnly}|${col.errorMessage}|${col.allowNegative}`,
+                  function Number1EditCell(cellProps) {
+                    // Check if cell is editable based on conditional rules
+                    const cellEditableByCondition = isCellEditableByCondition(
+                      cellProps.dataItem,
+                      col,
                     )
-                  }
 
-                  // Otherwise show the appropriate editor
-                  if (hasMinMaxConstraints) {
+                    // If not editable by condition, show disabled display cell
+                    if (!cellEditableByCondition) {
+                      return (
+                        <td
+                          style={{
+                            backgroundColor: '#f5f5f5',
+                            color:
+                              getCellTextColorRef.current?.(
+                                cellProps.dataItem,
+                                col.field,
+                              ) || '#999',
+                            '--grid-cell-color':
+                              getCellTextColorRef.current?.(
+                                cellProps.dataItem,
+                                col.field,
+                              ) || undefined,
+                            padding: '3px 6px',
+                            cursor: 'not-allowed',
+                          }}
+                        >
+                          {cellProps.dataItem[col.field]}
+                        </td>
+                      )
+                    }
+
+                    // Otherwise show the appropriate editor
+                    if (hasMinMaxConstraints) {
+                      return (
+                        <NumericEditorWithMinMax
+                          {...cellProps}
+                          min={getResolvedValue(col.minValue, cellProps.dataItem)}
+                          max={getResolvedValue(col.maxValue, cellProps.dataItem)}
+                          wholeNumberOnly={col.wholeNumberOnly === true}
+                          errorMessage={col.errorMessage}
+                          autoSelect={IS_CPP_JMD}
+                        />
+                      )
+                    }
+
                     return (
-                      <NumericEditorWithMinMax
+                      <NoSpinnerNumericEditor
                         {...cellProps}
-                        min={getResolvedValue(col.minValue, cellProps.dataItem)}
-                        max={getResolvedValue(col.maxValue, cellProps.dataItem)}
-                        wholeNumberOnly={col.wholeNumberOnly === true}
-                        errorMessage={col.errorMessage}
+                        allowNegative={col.allowNegative === true}
                         autoSelect={IS_CPP_JMD}
                       />
                     )
-                  }
-
-                  return (
-                    <NoSpinnerNumericEditor
-                      {...cellProps}
-                      allowNegative={col.allowNegative === true}
-                      autoSelect={IS_CPP_JMD}
-                    />
-                  )
-                },
+                  },
+                ),
               },
               data: col.customCell
                 ? (props) => (
@@ -2770,12 +2809,17 @@ const AdvanceKendoTable = ({
             headerClassName={`${isActive ? 'active-column' : ''} ${headerColorClass}`}
             cells={{
               edit: {
-                text: (cellProps) => (
-                  <NumberCellEditor
-                    {...cellProps}
-                    wholeNumberOnly={true}
-                    autoSelect={IS_CPP_JMD}
-                  />
+                text: getStableEditCell(
+                  `jmd${IS_CPP_JMD}:wholeNumber:${col.field}`,
+                  function WholeNumberEditCell(cellProps) {
+                    return (
+                      <NumberCellEditor
+                        {...cellProps}
+                        wholeNumberOnly={true}
+                        autoSelect={IS_CPP_JMD}
+                      />
+                    )
+                  },
                 ),
               },
               data: (props) =>
@@ -3605,11 +3649,16 @@ const AdvanceKendoTable = ({
           format={col.format || '{0:0.000}'}
           cells={{
             edit: {
-              text: (cellProps) => (
-                <NoSpinnerNumericEditor
-                  {...cellProps}
-                  autoSelect={IS_CPP_JMD}
-                />
+              text: getStableEditCell(
+                `jmd${IS_CPP_JMD}:default:${col.field}`,
+                function DefaultNumericEditCell(cellProps) {
+                  return (
+                    <NoSpinnerNumericEditor
+                      {...cellProps}
+                      autoSelect={IS_CPP_JMD}
+                    />
+                  )
+                },
               ),
             },
             data: col.cell || toolTipRenderer,

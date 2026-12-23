@@ -312,6 +312,74 @@ public class NormalOperationNormsController {
 			@RequestBody List<Map<String, Object>> payload) {
 		return normalOperationNormsService.saveCatChemCalculationData(plantId, year, payload);
 	}
+
+	@GetMapping(value = "/steady-state-grade-wise")
+	public AOPMessageVM getSteadyStateGradeWiseData(
+	        @RequestParam String year,
+	        @RequestParam String plantId,
+	        @RequestParam String gradeId) {
+	    return normalOperationNormsService.getSteadyStateGradeWiseData(year, plantId, gradeId);
+	}
+
+	@PostMapping(value = "/steady-state-grade-wise")
+	public AOPMessageVM saveSteadyStateNormsGradeWiseData(
+		@RequestParam String plantId, @RequestParam String year,
+			@RequestBody List<MCUNormsValueDTO> mCUNormsValueDTOList) {
+				AOPMessageVM aopMessageVM = new AOPMessageVM();
+	
+			List<MCUNormsValueDTO> failedList = normalOperationNormsService.saveSteadyStateNormsGradeWiseData(mCUNormsValueDTOList,UUID.fromString(plantId),year, false);
+
+			if (failedList != null && !failedList.isEmpty()) {
+				aopMessageVM.setCode(400);
+				aopMessageVM.setMessage("partial data saved");
+				aopMessageVM.setData(failedList);
+			} else {
+				aopMessageVM.setCode(200);
+				aopMessageVM.setMessage("Data saved successfully");
+				aopMessageVM.setData(null);
+			}
+			return aopMessageVM;
+	
+		
+	}
+
+	@GetMapping(value = "/steady-state-export-grade-wise")
+	public ResponseEntity<byte[]> exportSteadyStateGradeWise(
+			@RequestParam("plantId") String plantId,
+			@RequestParam("year") String year) {
+		try {
+			byte[] excelBytes = normalOperationNormsService.exportSteadyStateGradeWise(year, UUID.fromString(plantId), false, null);
+
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.parseMediaType(
+					"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+			headers.setContentDisposition(ContentDisposition.builder("attachment")
+					.filename("grade-wise-steady-state-norms.xlsx")
+					.build());
+			headers.setContentLength(excelBytes.length);
+			return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+		} catch (Exception e) {
+			e.printStackTrace();
+			return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@PostMapping(value = "/steady-state-import-grade-wise", consumes = "multipart/form-data")
+	public AOPMessageVM importSteadyStateGradeWise(
+			@RequestParam("plantId") String plantId,
+			@RequestParam("year") String year,
+			@RequestParam("file") MultipartFile file) {
+		try {
+			return normalOperationNormsService.importSteadyStateGradeWise(year, UUID.fromString(plantId), file);
+		} catch (Exception e) {
+			e.printStackTrace();
+			return AOPMessageVM.builder()
+					.code(500)
+					.message("Failed to import data: " + e.getMessage())
+					.data(null)
+					.build();
+		}
+	}
 	
 }
 

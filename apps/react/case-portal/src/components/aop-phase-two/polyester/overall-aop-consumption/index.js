@@ -46,7 +46,7 @@ const OverallAopConsumption = () => {
 
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [modifiedCells, setModifiedCells] = useState({})
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
@@ -454,7 +454,7 @@ const OverallAopConsumption = () => {
       calculationObject && Object.keys(calculationObject).length > 0
     ),
     allAction: true,
-    showDropdown: true,
+    showDropdown: isBMD,
     downloadExcelBtnFromUI: isBMD ? false : true,
     showExport: isBMD ? true : false,
     showImport: false,

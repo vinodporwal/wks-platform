@@ -42,7 +42,7 @@ const ShutdownConsumption = () => {
   const [currentRemark, setCurrentRemark] = useState('')
   const [currentRowId, setCurrentRowId] = useState(null)
   const [selectedUnit, setSelectedUnit] = useState('TPH')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [gradeId, setGradeId] = useState(null)
   const [gradeName, setGradeName] = useState(null)
   const [grades, setGrades] = useState([])
