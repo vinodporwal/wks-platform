@@ -851,7 +851,7 @@ return {
       : Boolean(liveData?.analysisTeam && String(liveData.analysisTeam).trim() !== '')
     const requiredFields = (isDraftFlag === 'y' && !hasAnalysisTeam)
       ? ['caseDescription', 'dueDate', 'faultCategory']
-      : ['caseDescription', 'dueDate', 'faultCategory', 'caseCauseCategory', 'caseCauseDescription', 'analysisDesc']
+      : ['caseDescription', 'dueDate', 'faultCategory', 'caseCauseCategory', 'caseCauseDescription', 'analysisDesc','diagnosis']
     const missingFields = requiredFields.filter(
       (field) => !liveData?.[field],
     )

@@ -358,7 +358,16 @@ if (ownerEmail != null && !ownerEmail.isBlank() && !ccList.contains(ownerEmail))
         List<CaseCauseCategory> caseCauseCategory = categoryRepository.findAll();
         return caseCauseCategory;
     }
-
+    
+    public List<CaseCauseCategory> getAllCategories(Long faultCategoryId) {
+    if (faultCategoryId != null) {
+        List<CaseCauseCategory> categories = categoryRepository.findByFaultCategoryId(faultCategoryId);
+        if (!categories.isEmpty()) {
+            return categories;
+        }
+    }
+    return categoryRepository.findByFaultCategoryIdIsNull();
+}
     public List<CaseCauseDescription> getDescriptionsByCategory(Long categoryId) {
         List<CaseCauseDescription> caseCauseDescriptions = descriptionRepository.findAllDescriptionByCategoryId(categoryId);
         return caseCauseDescriptions;

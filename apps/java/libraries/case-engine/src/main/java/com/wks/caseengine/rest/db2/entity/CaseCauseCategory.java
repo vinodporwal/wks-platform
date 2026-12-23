@@ -1,5 +1,5 @@
 package com.wks.caseengine.rest.db2.entity;
-
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -16,6 +16,9 @@ public class CaseCauseCategory {
 
     private String name;
 
+    @Column(name = "fault_category_id")
+    private Long faultCategoryId;
+
     // Getters and Setters
     public Long getId() {
         return id;
@@ -31,5 +34,13 @@ public class CaseCauseCategory {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+        public Long getFaultCategoryId() {
+        return faultCategoryId;
+}
+
+    public void setFaultCategoryId(Long faultCategoryId) {
+        this.faultCategoryId = faultCategoryId;
     }
 }
