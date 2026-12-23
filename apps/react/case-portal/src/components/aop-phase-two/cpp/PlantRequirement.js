@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Box, Backdrop, CircularProgress } from '@mui/material'
 import { generateHeaderNames } from 'components/aop-phase-two/common/utilities/generateHeaders'
 import { useSelector } from 'react-redux'
@@ -55,6 +55,7 @@ const PlantRequirement = () => {
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
   const [currentRowId, setCurrentRowId] = useState(null)
+  const fetchIdRef = useRef(0)
 
   // Column definitions
   const columns = [
@@ -267,13 +268,16 @@ const PlantRequirement = () => {
   }, [PLANT_ID, AOP_YEAR, lowerSiteName])
 
   const fetchPlantRequirementData = async () => {
+    const fetchId = ++fetchIdRef.current
     setLoading(true)
+    setRows([])
     try {
       const res = await UtilityPlantApiServiceV2.getPlantRequirementData(
         keycloak,
         PLANT_ID,
         AOP_YEAR,
       )
+      if (fetchId !== fetchIdRef.current) return
       if (res?.length === 0) {
         setRows([])
         setSnackbarOpen(true)
@@ -290,11 +294,12 @@ const PlantRequirement = () => {
       setRows(formattedData)
       setOriginalRows(formattedData)
     } catch (error) {
+      if (fetchId !== fetchIdRef.current) return
       console.error('Error fetching fixed consumption data:', error)
       setSnackbarOpen(true)
       setSnackbarData({ message: 'Error fetching data', severity: 'error' })
     } finally {
-      setLoading(false)
+      if (fetchId === fetchIdRef.current) setLoading(false)
     }
   }
 
@@ -555,6 +560,8 @@ const PlantRequirement = () => {
       case 'pmd':
         return <PlantRequirementDMD />
       case 'bmd':
+      case 'homd':
+      case 'smd':
         return <PlantRequirementBMD />
       case 'nmd':
       default:

@@ -12,7 +12,7 @@ import { generateExcelName } from 'components/aop-phase-two/common/utilities/exc
 import AdvanceKendoTable from 'components/aop-phase-two/common/AdvanceKendoTable/index'
 import { useDebounce } from 'hooks/useDebounce'
 
-const NormsQtyCostReportAnnual = () => {
+const NormsQtyCostReportAnnual = ({ refreshKey }) => {
   const keycloak = useSession()
   // State management
   const [loading, setLoading] = useState(false)
@@ -31,7 +31,8 @@ const NormsQtyCostReportAnnual = () => {
     jmdSelectedPlants,
   } = dataGridStore
   const PLANT_ID = plantObject?.id
-  const IS_JMD = siteObject?.name?.toLowerCase() == 'jmd'
+  const lowerSiteName = siteObject?.name?.toLowerCase()
+  const IS_JMD = lowerSiteName == 'jmd'
 
   const AOP_YEAR = year?.selectedYear
 
@@ -257,6 +258,7 @@ const NormsQtyCostReportAnnual = () => {
       type: 'text',
       editable: false,
       minWidth: 150,
+      hidden: true,
     },
     // Material Activity
     {
@@ -349,7 +351,7 @@ const NormsQtyCostReportAnnual = () => {
       }
     },
     1000,
-    [PLANT_ID_LIST, AOP_YEAR, fetchNormsData],
+    [PLANT_ID_LIST, AOP_YEAR, fetchNormsData, refreshKey],
   )
 
   // Permissions for quarterly and annual view (read-only)

@@ -8,6 +8,7 @@ import { generateHeaderNames } from 'components/Utilities/generateHeaders'
 
 import { ShutdownConsumptionApiService } from '../../services/polyester/shutdownConsumptionApiService'
 import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
+import { ProposedAopApiService } from 'components/aop-phase-two/services/polyester/proposed-aop-api-service'
 
 const ShutdownConsumption = () => {
   const dispatch = useDispatch()
@@ -41,10 +42,11 @@ const ShutdownConsumption = () => {
   const [currentRemark, setCurrentRemark] = useState('')
   const [currentRowId, setCurrentRowId] = useState(null)
   const [selectedUnit, setSelectedUnit] = useState('TPH')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [gradeId, setGradeId] = useState(null)
+  const [gradeName, setGradeName] = useState(null)
   const [grades, setGrades] = useState([])
   const [shutdownMonths, setShutdownMonths] = useState([])
-  const [selectedGradeId, setSelectedGradeId] = useState(null)
 
   const [snackbarData, setSnackbarData] = useState({
     message: '',
@@ -54,6 +56,9 @@ const ShutdownConsumption = () => {
 
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
+
+  const SITE_NAME_LOWER = siteObject?.name?.toLowerCase()
+  const isBMD = SITE_NAME_LOWER === 'bmd'
 
   const monthsConfig = [
     { field: 'april', key: 4, title: 'Apr' },
@@ -166,11 +171,18 @@ const ShutdownConsumption = () => {
       setLoading(true)
       setRows([])
       try {
-        const response =
-          await ShutdownConsumptionApiService.getShutdownConsumption(
+        const response = isBMD ?
+           await ShutdownConsumptionApiService.getShutdownConsumptionGradeWise(
             keycloak,
             PLANT_ID,
             AOP_YEAR,
+            gradeId
+          )
+          : await ShutdownConsumptionApiService.getShutdownConsumption(
+            keycloak,
+            PLANT_ID,
+            AOP_YEAR,
+            null
           )
 
         if (
@@ -204,14 +216,46 @@ const ShutdownConsumption = () => {
     [keycloak, PLANT_ID, AOP_YEAR],
   )
 
+  const fetchGradeDropdowns = async () => {
+    try {
+      const response =
+        await ProposedAopApiService.getProposedAOPNormsGrades(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+        )
+
+      if (response?.code == 200) {
+        const normalized = (response?.data || []).map((grade) => ({
+          ...grade,
+          displayName: grade.displayName || grade.DisplayName || grade.name || grade.Name || '',
+          name: grade.name || grade.Name || '',
+        }))
+        setGrades(normalized)
+        if (response?.data?.length > 0) {
+          setGradeId(response?.data[0]?.gradeId)
+          setGradeName(normalized[0]?.name)
+        }
+      }
+      fetchData(response?.data[0]?.gradeId)
+
+    } catch (error) {
+      setGrades([])
+      console.error('Error fetching data:', error)
+    }
+  }
   // Initial load: fetch grades and data
   useEffect(() => {
     if (!PLANT_ID || !AOP_YEAR) return
     setRows([])
     setShutdownMonths([])
-    fetchData()
+    if(isBMD){
+      fetchGradeDropdowns()
+    } else {
+      fetchData()
+    }
     fetchActiveMonths()
-  }, [PLANT_ID, AOP_YEAR])
+  }, [PLANT_ID, AOP_YEAR, isBMD])
 
   // Re-fetch data when selectedGradeId or selectedUnit changes
   // useEffect(() => {
@@ -284,11 +328,18 @@ const ShutdownConsumption = () => {
         id: row.idFromApi || null,
         remark: row.remarks || null,
         remarks: row.remarks || null,
-        gradeFkId: null,
+        gradeFkId: row.gradeFkId || row.gradeId,
       }))
 
       setLoading(true)
-      const res = await ShutdownConsumptionApiService.saveShutdownConsumption(
+      const res = isBMD ? 
+      await ShutdownConsumptionApiService.saveShutdownConsumptionGradeWise(
+        keycloak,
+        PLANT_ID,
+        AOP_YEAR,
+        dataToSave,
+      )
+      : await ShutdownConsumptionApiService.saveShutdownConsumption(
         keycloak,
         PLANT_ID,
         AOP_YEAR,
@@ -303,7 +354,11 @@ const ShutdownConsumption = () => {
         })
         setModifiedCells({})
         dispatch(setIsBlocked(false))
-        fetchData()
+        if(isBMD){
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else {
         setSnackbarOpen(true)
         setSnackbarData({
@@ -339,7 +394,13 @@ const ShutdownConsumption = () => {
     })
     try {
       const Excel_Name = `${VERTICAL_NAME}_${SITE_NAME}_${PLANT_NAME}_Shutdown_Consumption_Norms_${AOP_YEAR}`
-      await ShutdownConsumptionApiService.exportShutdownConsumption(
+      isBMD ? await ShutdownConsumptionApiService.exportShutdownConsumptionGradeWise(
+        keycloak,
+        PLANT_ID,
+        AOP_YEAR,
+        Excel_Name,
+      )
+      : await ShutdownConsumptionApiService.exportShutdownConsumption(
         keycloak,
         PLANT_ID,
         AOP_YEAR,
@@ -364,7 +425,13 @@ const ShutdownConsumption = () => {
     setLoading(true)
     try {
       const response =
-        await ShutdownConsumptionApiService.importShutdownConsumption(
+        isBMD ? await ShutdownConsumptionApiService.importShutdownConsumptionGradeWise(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          rawFile,
+        )
+        : await ShutdownConsumptionApiService.importShutdownConsumption(
           keycloak,
           PLANT_ID,
           AOP_YEAR,
@@ -377,7 +444,11 @@ const ShutdownConsumption = () => {
           severity: 'success',
         })
         setModifiedCells({})
-        fetchData()
+        if(isBMD){
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else if (response?.code === 400 && response?.data) {
         const byteCharacters = atob(response.data)
         const byteNumbers = Array.from(byteCharacters, (char) =>
@@ -401,7 +472,11 @@ const ShutdownConsumption = () => {
           message: 'Partial data saved. Error file downloaded.',
           severity: 'warning',
         })
-        fetchData()
+        if(isBMD){
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else {
         setSnackbarOpen(true)
         setSnackbarData({
@@ -431,6 +506,13 @@ const ShutdownConsumption = () => {
     [READ_ONLY],
   )
 
+  const handleGradeChange = (selectedGradeId) => {
+    setGradeId(selectedGradeId)
+    const selectedGrade = grades.find((g) => (g.gradeId ?? g.id) === selectedGradeId)
+    const selectedName = selectedGrade?.name ?? null
+    setGradeName(selectedName)
+    fetchData(selectedGradeId)
+  }
   // Dropdown configuration for grade selection
   const dropdownConfig = {
     options: grades,
@@ -448,7 +530,7 @@ const ShutdownConsumption = () => {
     saveBtn: true,
     showCalculate: false,
     allAction: true,
-    showDropdown: false,
+    showDropdown: isBMD,
     showExport: true,
     showImport: true,
     showTitleNameBusiness: true,
@@ -479,8 +561,8 @@ const ShutdownConsumption = () => {
       handleExport={handleExport}
       handleExcelUpload={handleExcelUpload}
       dropdownConfig={dropdownConfig}
-      selectedDropdownValue={selectedGradeId || ''}
-      setSelectedDropdownValue={setSelectedGradeId}
+      selectedDropdownValue={gradeId || ''}
+      setSelectedDropdownValue={handleGradeChange}
       snackbarOpen={snackbarOpen}
       setSnackbarOpen={setSnackbarOpen}
       snackbarData={snackbarData}

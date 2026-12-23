@@ -2,16 +2,15 @@ import { useEffect, useState } from 'react'
 import { Box, Backdrop, CircularProgress } from '@mui/material'
 import { generateHeaderNames } from 'components/aop-phase-two/common/utilities/generateHeaders'
 import { useSelector } from 'react-redux'
-import { ProductionNormsApiService } from 'components/aop-phase-two/services/vgoht/productionNormsApiService'
+import { ProductionNormsApiService } from 'components/aop-phase-two/services/crude/productionNormsApiService'
 import { useSession } from 'SessionStoreContext'
-import ValueFormatterPhaseTwo from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
+import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
-import { configurationAndReportManualEntryResponse } from '../dummyData'
 import RevButtonSection from 'components/aop-phase-two/common/components/RevButtonSection'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 
-const PIMSThroughput = () => {
+const PIMSThroughput = ({ startDate, endDate }) => {
   const keycloak = useSession()
 
   const [modifiedCells, setModifiedCells] = useState({})
@@ -22,11 +21,12 @@ const PIMSThroughput = () => {
   })
   const [snackbarOpen, setSnackbarOpen] = useState(false)
   const dataGridStore = useSelector((state) => state.dataGridStore)
-  const { plantObject, year } = dataGridStore
+  const { plantObject, year, siteObject } = dataGridStore
   const PLANT_ID = plantObject?.id
+  const SITE_ID = siteObject?.id
   const AOP_YEAR = year?.selectedYear
   const headerMap = generateHeaderNames(AOP_YEAR)
-  const valueFormat = ValueFormatterPhaseTwo()
+  const valueFormat = customValueFormatterPhaseTwo(5)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
@@ -34,9 +34,17 @@ const PIMSThroughput = () => {
   const [currentRowId, setCurrentRowId] = useState(null)
   const [revisionUpdated, setRevisionUpdated] = useState(false)
 
+  const formatDateForAPI = (date) => {
+    if (!date) return ''
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+
   const columns = [
     {
-      field: 'productName',
+      field: 'displayName',
       title: 'Particulars',
       widthT: 250,
       minWidth: 200,
@@ -45,7 +53,7 @@ const PIMSThroughput = () => {
       hidden: false,
     },
     {
-      field: 'UOM',
+      field: 'uom',
       title: 'UOM',
       widthT: 80,
       minWidth: 60,
@@ -53,7 +61,7 @@ const PIMSThroughput = () => {
       editable: false,
     },
     {
-      field: 'value',
+      field: 'attributeValue',
       title: 'Value',
       editable: true,
       widthT: 100,
@@ -82,10 +90,10 @@ const PIMSThroughput = () => {
   const fetchConfigurationData = async () => {
     setLoading(true)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-
-      const res = configurationAndReportManualEntryResponse.data.filter(
-        (item) => item.normType === 'PIMS Throughput',
+      const res = await ProductionNormsApiService.getPIMSThroughputData(
+        keycloak,
+        PLANT_ID,
+        AOP_YEAR,
       )
 
       if (res?.length === 0) {
@@ -120,9 +128,9 @@ const PIMSThroughput = () => {
     editButton: true,
     saveBtn: true,
     allAction: true,
-    showExport: true,
+    showExport: false,
     ExcelName: `PIMS_THROUGHPUT_${AOP_YEAR}`,
-    showImport: true,
+    showImport: false,
     showTitleNameBusiness: true,
     showTitle: true,
     titleName: 'PIMS Throughput',
@@ -130,6 +138,27 @@ const PIMSThroughput = () => {
 
   const saveChanges = async () => {
     setLoading(true)
+
+    // Validate required parameters
+    if (!startDate || !endDate) {
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Start date and end date are required.',
+        severity: 'error',
+      })
+      setLoading(false)
+      return
+    }
+
+    if (!SITE_ID) {
+      setSnackbarOpen(true)
+      setSnackbarData({
+        message: 'Site ID is required.',
+        severity: 'error',
+      })
+      setLoading(false)
+      return
+    }
 
     const modifiedData = Object.values(modifiedCells)
     if (modifiedData.length === 0) {
@@ -153,25 +182,12 @@ const PIMSThroughput = () => {
       return
     }
 
-    const fieldsToCheck = [
-      'apr',
-      'may',
-      'jun',
-      'jul',
-      'aug',
-      'sep',
-      'oct',
-      'nov',
-      'dec',
-      'jan',
-      'feb',
-      'mar',
-    ]
+    const fieldsToCheck = ['attributeValue']
     const validationError = validateRowDataWithRemarks(
       data,
       originalRows,
       fieldsToCheck,
-      'particulars',
+      'displayName',
     )
 
     if (validationError) {
@@ -186,12 +202,19 @@ const PIMSThroughput = () => {
 
     const payload = modifiedData
     try {
-      console.log('Saving configuration data:', payload)
+      const periodFrom = formatDateForAPI(startDate)
+      const periodTo = formatDateForAPI(endDate)
 
-      const response = await ProductionNormsApiService.saveConfigurationData(
+      console.log('Saving PIMS Throughput data:', payload)
+
+      const response = await ProductionNormsApiService.savePIMSThroughputData(
         keycloak,
         AOP_YEAR,
         payload,
+        PLANT_ID,
+        SITE_ID,
+        periodFrom,
+        periodTo,
       )
 
       setModifiedCells({})
@@ -321,14 +344,14 @@ const PIMSThroughput = () => {
   return (
     <Box>
       <LoaderBackdrop open={!!loading} />
-      <RevButtonSection
+      {/* <RevButtonSection
         snackbarOpen={snackbarOpen}
         setSnackbarOpen={setSnackbarOpen}
         snackbarData={snackbarData}
         setSnackbarData={setSnackbarData}
         revisionUpdated={revisionUpdated}
         setRevisionUpdated={setRevisionUpdated}
-      />
+      /> */}
       <AdvanceKendoTable
         columns={columns}
         rows={rows}
@@ -351,7 +374,8 @@ const PIMSThroughput = () => {
         snackbarOpen={snackbarOpen}
         setSnackbarOpen={setSnackbarOpen}
         setSnackbarData={setSnackbarData}
-        groupBy={['normType']}
+        // customHeight={60}
+        groupBy={['normParameterType']}
         paginationConfig={{
           threshold: 100,
           buttonCount: 5,

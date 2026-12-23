@@ -10,6 +10,7 @@ export const OverallAopConsumptionApiService = {
   exportOverallAopConsumption,
   getOverallAopConsumptionYTD,
   exportOverallAopConsumptionYTD,
+  exportOverallAopConsumptionGradeWise,
 }
 
 // ========================|| Overall AOP Consumption APIs ||=====================================//
@@ -256,6 +257,52 @@ async function exportOverallAopConsumptionYTD(
   screenName,
 ) {
   const url = `${Config.CaseEngineUrl}/task/overall-consumption-export-ytd?year=${encodeURIComponent(year)}&plantId=${encodeURIComponent(plantId)}`
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`Export failed: ${resp.status} ${resp.statusText}`)
+    }
+    const blob = await resp.blob()
+    const urlBlob = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = urlBlob
+    a.download = `${excelExportTitle}_${screenName}.xlsx`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(urlBlob)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+
+}
+
+/**
+ * Export Overall AOP Consumption Grade Wise to Excel
+ * @param {Object} keycloak - Keycloak session object
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @param {string} excelExportTitle - File title prefix
+ * @param {string} screenName - Screen title suffix
+ * @returns {Promise}
+ */
+
+
+
+async function exportOverallAopConsumptionGradeWise(
+  keycloak,
+  plantId,
+  year,
+  excelExportTitle,
+  screenName,
+) {
+  const url = `${Config.CaseEngineUrl}/task/overall-consumption-export-grade-wise?year=${encodeURIComponent(year)}&plantId=${encodeURIComponent(plantId)}`
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
