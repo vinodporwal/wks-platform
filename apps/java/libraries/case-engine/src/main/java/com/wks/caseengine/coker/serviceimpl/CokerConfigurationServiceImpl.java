@@ -45,6 +45,7 @@ import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
 import com.wks.caseengine.repository.NormAttributeTransactionsRepository;
 import com.wks.caseengine.service.ConfigurationService;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 import jakarta.persistence.EntityManager;
@@ -76,6 +77,9 @@ public class CokerConfigurationServiceImpl implements CokerConfigurationService 
 
     @Autowired
     private NormAttributeTransactionsRepository normAttributeTransactionsRepository;
+    
+    @Autowired
+	private AOPCalculationUtility aopCalculationUtility;
 
     public AOPMessageVM getConfigurationData(String year, UUID plantFKId, String type, String version,
             String periodFrom, String periodTo) {
@@ -261,7 +265,8 @@ public class CokerConfigurationServiceImpl implements CokerConfigurationService 
     @Override
     public AOPMessageVM saveHistoricalPiggingStatus(String plantId, String aopYear,
             List<Map<String, Object>> payload) {
-
+    	Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+    	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
          Set<String> NON_MONTH_KEYS = Set.of("Particulars", "Remarks");
 
         try {
@@ -300,7 +305,8 @@ public class CokerConfigurationServiceImpl implements CokerConfigurationService 
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("rowsUpdated", totalUpdated);
-
+            String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+	        aopCalculationUtility.enableCalculateButton(plantId, aopYear, dependentScreen);
             AOPMessageVM response = new AOPMessageVM();
             response.setCode(200);
             response.setMessage("Historical Pigging Status updated successfully");
@@ -516,7 +522,8 @@ public class CokerConfigurationServiceImpl implements CokerConfigurationService 
     @Override
     @Transactional 
     public List<CokerConfigurationFilterDto> saveConfigurationFilterData(String plantId, String aopYear, List<CokerConfigurationFilterDto> dtos) {
-
+    	 Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+    	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
         List<CokerConfigurationFilterDto> failedList = new ArrayList<>();
 
         for(CokerConfigurationFilterDto dto : dtos) {
@@ -556,7 +563,8 @@ public class CokerConfigurationServiceImpl implements CokerConfigurationService 
 	normAttributeTransactionsRepository.save(normAttributeTransactions);
 
 }
- 
+        String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+        aopCalculationUtility.enableCalculateButton(plantId, aopYear, dependentScreen);
  return failedList;
 }
 
@@ -905,7 +913,8 @@ private boolean isRemarkValidationPassed(String newValue, String existingValue, 
    String storedProcedure = vertical.getName() + "_" + site.getName() + "_LoadFactors";
 
  //  executeCokerSezLoadFactors(storedProcedure, plantId, siteId, periodFrom, periodTo, aopYear);
-
+   String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+   aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
    return failedList;
 }
 
