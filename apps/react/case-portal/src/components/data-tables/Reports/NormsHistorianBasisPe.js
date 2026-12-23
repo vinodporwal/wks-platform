@@ -727,11 +727,17 @@ export const NormsHistorianBasisPeLegacy = ({ useServerExport = false }) => {
 }
 
 const NormsHistorianBasisPe = () => {
+  const dataGridStore = useSelector((state) => state.dataGridStore)
+  const vertName =
+    dataGridStore?.verticalChange?.selectedVertical ||
+    dataGridStore?.verticalObject?.name
+  const isMerox = vertName?.toLowerCase() === 'merox'
+
   const isDeveloperRole =
     typeof window !== 'undefined' &&
     localStorage.getItem('developer_role') === 'true'
 
-  if (isDeveloperRole) {
+  if (isDeveloperRole || isMerox) {
     return <NormsHistorianBasisPeApiExport />
   }
 
