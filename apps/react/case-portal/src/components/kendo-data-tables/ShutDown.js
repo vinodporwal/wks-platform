@@ -422,7 +422,10 @@ const ShutDown = ({ permissions }) => {
       let duplicate = null
       let duplicateLineId = null
 
-      if (IS_PVC_DMD) {
+      const isLineWise =
+        IS_PP_DTA || IS_PP_SEZ || IS_PVC_DMD || IS_PP_HMD || IS_PVC_HMD
+
+      if (isLineWise) {
         const lineGroups = {}
         for (const r of rows) {
           const lId = r.lineId ?? 'default'
@@ -460,7 +463,7 @@ const ShutDown = ({ permissions }) => {
       ) {
         rows.forEach((row) => {
           const desc = (row.discription || '').trim().toLowerCase()
-          if (IS_PVC_DMD) {
+          if (isLineWise) {
             const lId = row.lineId ?? 'default'
             if (desc === duplicate && String(lId) === String(duplicateLineId)) {
               row.isError = true
