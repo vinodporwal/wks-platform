@@ -23,6 +23,11 @@ export const SteadyStateConsumptionApiService = {
   calculateSteadyStateConsumption,
   // filament
   calculateSteadyStateConsumptionPolyester,
+
+  getSteadyStateConsumptionGradeWise,
+  saveSteadyStateConsumptionGradeWise,
+  exportSteadyStateConsumptionGradeWise,
+  importSteadyStateConsumptionGradeWise
 }
 
 // ========================|| Steady State Consumption - PE/NMD Specific (same endpoints as NormalOperationNormsApiService) ||===//
@@ -562,6 +567,129 @@ async function importSteadyStateConsumptionDynamic(
   gradeId,
 ) {
   let url = `${Config.CaseEngineUrl}/task/steady-state-norms-import-dynamic?plantId=${PLANT_ID}&year=${AOP_YEAR}`
+  if (gradeId) url += `&gradeId=${gradeId}`
+  const formData = new FormData()
+  formData.append('file', file)
+  const headers = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'POST', headers, body: formData })
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Get Steady State Consumption Grade Wise 
+ * Same as NormalOperationNormsApiService.getNormalOperationNormsData(keycloak, gradeId, false, PLANT_ID, AOP_YEAR)
+ * Endpoint: /task/steady-state-grade-wise?year=&plantId=&gradeId=
+ */
+async function getSteadyStateConsumptionGradeWise(
+  keycloak,
+  gradeId,
+  PLANT_ID,
+  AOP_YEAR,
+) {
+  const queryParams = new URLSearchParams({ year: AOP_YEAR, plantId: PLANT_ID })
+  if (gradeId) queryParams.append('gradeId', gradeId)
+  const url = `${Config.CaseEngineUrl}/task/steady-state-grade-wise?${queryParams.toString()}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+/**
+ * Save Steady State Consumption Grade Wise
+ * Same as NormalOperationNormsApiService.saveNormalOperationNormsData(..., 'pe', ...)
+ * Endpoint: POST /task/steady-state-grade-wise?year=&plantId=&gradeId=
+ */
+async function saveSteadyStateConsumptionGradeWise(
+  PLANT_ID,
+  payload,
+  keycloak,
+  gradeId,
+  AOP_YEAR,
+) {
+  const queryParams = new URLSearchParams({ year: AOP_YEAR, plantId: PLANT_ID })
+  if (gradeId) queryParams.append('gradeId', gradeId)
+  const url = `${Config.CaseEngineUrl}/task/steady-state-grade-wise?${queryParams.toString()}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    })
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Export Steady State Consumption Grade Wise
+ * Endpoint: GET /task/steady-state-export-grade-wise?year=&plantId=
+ */
+async function exportSteadyStateConsumptionGradeWise(
+  keycloak,
+  PLANT_ID,
+  AOP_YEAR,
+  EXCEL_NAME,
+) {
+  const url = `${Config.CaseEngineUrl}/task/steady-state-export-grade-wise?year=${AOP_YEAR}&plantId=${PLANT_ID}`
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok)
+      throw new Error(`Export failed: ${resp.status} ${resp.statusText}`)
+    const blob = await resp.blob()
+    const urlBlob = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = urlBlob
+    a.download = `${EXCEL_NAME}.xlsx`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(urlBlob)
+  } catch (e) {
+    console.error('Error exporting steady state norms (PE all grades):', e)
+    return Promise.reject(e)
+  }
+}
+
+/**
+ * Import Steady State Consumption Grade Wisec
+ * Endpoint: POST /task/steady-state-import-grade-wise?plantId=&year=&gradeId=
+ */
+async function importSteadyStateConsumptionGradeWise(
+  file,
+  keycloak,
+  PLANT_ID,
+  AOP_YEAR,
+  gradeId,
+) {
+  let url = `${Config.CaseEngineUrl}/task/steady-state-import-grade-wise?plantId=${PLANT_ID}&year=${AOP_YEAR}`
   if (gradeId) url += `&gradeId=${gradeId}`
   const formData = new FormData()
   formData.append('file', file)
