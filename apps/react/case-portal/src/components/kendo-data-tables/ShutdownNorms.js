@@ -76,6 +76,9 @@ const ShutdownNorms = () => {
   const IS_ELASTOMER_JMD =
     ['elastomer'].includes(lowerVertName) &&
     ['jmd'].includes(SITE_NAME_LOWERCASE)
+  const IS_ELASTOMER_HMD_VMD =
+    ['elastomer'].includes(lowerVertName) &&
+    ['hmd', 'vmd'].includes(SITE_NAME_LOWERCASE)
 
   const IS_PVC_VMD =
     ['pvc'].includes(lowerVertName) && ['vmd'].includes(SITE_NAME_LOWERCASE)
@@ -721,6 +724,7 @@ const ShutdownNorms = () => {
         IS_ELASTOMER_JMD_HIIR ||
         IS_PVC_VMD ||
         IS_PVC_DMD ||
+        IS_ELASTOMER_HMD_VMD ||
         IS_PVC_HMD
       ) {
         // Use shutdownNormsExport for PE/PP/Elastomer
@@ -741,6 +745,10 @@ const ShutdownNorms = () => {
         severity: 'error',
       })
     } finally {
+      setSnackbarData({
+      message: 'Excel download successfully!',
+      severity: 'success',
+    })
       setSnackbarOpen(true)
     }
   }
@@ -766,6 +774,7 @@ const ShutdownNorms = () => {
         IS_AROMATICS_HMD ||
         IS_AROMATICS_PMD ||
         IS_CRACKER ||
+        IS_ELASTOMER_HMD_VMD ||
         lowerVertName === 'meg'
       ) {
         // Use saveShutdownNormsExcelNonGrade for VCM
@@ -997,6 +1006,7 @@ const ShutdownNorms = () => {
         IS_AROMATICS_HMD ||
         IS_AROMATICS_PMD ||
         IS_CRACKER ||
+        IS_ELASTOMER_HMD_VMD ||
         lowerVertName === 'meg'
           ? true
           : false,
@@ -1021,6 +1031,7 @@ const ShutdownNorms = () => {
         IS_AROMATICS_HMD ||
         IS_AROMATICS_PMD ||
         IS_CRACKER ||
+        IS_ELASTOMER_HMD_VMD ||
         lowerVertName === 'meg'
           ? true
           : false,
