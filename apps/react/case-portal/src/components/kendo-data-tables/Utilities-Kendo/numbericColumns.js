@@ -20,7 +20,7 @@ export const NoSpinnerNumericEditor = ({
 
   const handleChange = (e) => {
     const val = e.target.value
-    if (val === '' || /^\d*(\.\d*)?$/.test(val)) {
+    if (val === '' || /^[-+]?\d*(\.\d*)?$/.test(val)) {
       if (dataItem?.productName?.trim().toLowerCase() === 'tst') {
         setSnackbarOpen(true)
         setSnackbarData({
