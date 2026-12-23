@@ -6537,7 +6537,7 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 		return pcgSSHAndDEA;
 	}
 
-
+    // stapleBmd | pvc | pe | pet | pvc | elastomerJmdHiir
 	@Override
 	public AOPMessageVM getSteadyStateGradeWiseData(String year, String plantId, String gradeId) {
 
@@ -6546,9 +6546,19 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
 		Sites site = siteRepository.findById(plant.getSiteFkId()).get();
 
+		boolean  elastomerJmdHiir = vertical.getName().equalsIgnoreCase("ELASTOMER") && site.getName().equalsIgnoreCase("JMD") && plant.getName().equalsIgnoreCase("HIIR");
+		boolean pvc = vertical.getName().equalsIgnoreCase("PVC");
+		boolean staple = vertical.getName().equalsIgnoreCase("STAPLE");
+ 
+		String viewName = "[vwScrn" + vertical.getName() + "NormalOperationNorms]";
+			
+		if(pvc || staple || elastomerJmdHiir) {
+			viewName = "vwScrn" + vertical.getName() + "NormalOperationNormsGrade";
+		}
+
 		List<Object[]> obj = null;
 	
-		String viewName = "[vwScrn" + vertical.getName() + "NormalOperationNormsGrade]";
+		
 
 		obj = getSteadyStateGradeWiseDataFromView(UUID.fromString(plantId), gradeId, year, viewName);
 			
@@ -6586,17 +6596,12 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 					mCUNormsValueDTO.setNormParameterTypeName(row[25] != null ? row[25].toString() : null);
 					mCUNormsValueDTO.setNormParameterTypeDisplayName(row[26] != null ? row[26].toString() : null);
 					mCUNormsValueDTO.setUOM(row[27] != null ? row[27].toString() : null);
-					Boolean isEditable = null;
-					if (row[28] != null) {
-						if (row[28] instanceof Boolean) {
-							isEditable = (Boolean) row[28];
-						} else if (row[28] instanceof Number) {
-							isEditable = ((Number) row[28]).intValue() == 1;
-						}
-					}
-					mCUNormsValueDTO.setIsEditable(isEditable);
+					mCUNormsValueDTO.setIsEditable(resolveBooleanValue(row[28]));
 					mCUNormsValueDTO.setProductName(row[29] != null ? row[29].toString() : null);
-					mCUNormsValueDTO.setSapCode(row[30] != null ? row[30].toString() : "");
+
+					if(staple) {
+						mCUNormsValueDTO.setSapCode(row[30] != null ? row[30].toString() : "");
+					}
 
 				    mCUNormsValueDTOList.add(mCUNormsValueDTO);
 			}
@@ -6632,6 +6637,18 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 
 			return query.getResultList(); // You can cast this to a DTO later
 	
+	}
+
+	private Boolean resolveBooleanValue(Object value) {
+
+		if(value == null) return null;
+
+		if (value instanceof Boolean) {
+			return (Boolean) value;
+		} else if (value instanceof Number) {
+			return ((Number) value).intValue() == 1;
+		}
+		return false;
 	}
 
 
@@ -6712,8 +6729,16 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 			
 			}
 
-			String dependentScreen = aopCalculationUtility.resolveDependentScreen("normal-op-norms", vertical.getName());
-            aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
+			List<ScreenMapping> screenMappingList = screenMappingRepository.findByDependentScreen("normal-op-norms");
+			for (ScreenMapping screenMapping : screenMappingList) {
+				AopCalculation aopCalculation = new AopCalculation();
+				aopCalculation.setAopYear(year);
+				aopCalculation.setIsChanged(true);
+				aopCalculation.setCalculationScreen(screenMapping.getCalculationScreen());
+				aopCalculation.setPlantId(plantFKId);
+				aopCalculation.setUpdatedScreen(screenMapping.getDependentScreen());
+				aopCalculationRepository.save(aopCalculation);
+			}
 			
 			return failedList;
 		} catch (Exception ex) {
@@ -6974,6 +6999,245 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
 		return dtoList;
 	}
 
+	@Override
+	@SuppressWarnings("unchecked")
+	public byte[] exportPvcSteadyStateGradeWise(String year, UUID plantFKId, boolean isAfterSave,
+			List<MCUNormsValueDTO> dtoList) {
+		try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+			CellStyle headerStyle = Utility.createBoldBorderedStyle(workbook);
+			CellStyle lockedStyle = Utility.createBorderedLockedStyle(workbook);
+			CellStyle unlockedStyle = Utility.createBorderedUnlockedStyle(workbook);
+			CellStyle remarksLockedStyle = Utility.createBorderedLockedStyle(workbook);
+			remarksLockedStyle.setWrapText(true);
+			CellStyle remarksUnlockedStyle = Utility.createBorderedUnlockedStyle(workbook);
+			remarksUnlockedStyle.setWrapText(true);
+
+			for (Map.Entry<String, String> grade : getPvcGradeSheetNames(year, plantFKId).entrySet()) {
+				String gradeId = grade.getValue();
+				List<MCUNormsValueDTO> gradeRows;
+				if (isAfterSave) {
+					gradeRows = dtoList.stream()
+							.filter(dto -> gradeId.equalsIgnoreCase(dto.getGradeId()))
+							.collect(Collectors.toList());
+					// error file: only create tabs for grades that have failed records
+					if (gradeRows.isEmpty()) {
+						continue;
+					}
+				} else {
+					AOPMessageVM aopMessageVM = getSteadyStateGradeWiseData(year, plantFKId.toString(), gradeId);
+					Map<String, Object> responseMap = (Map<String, Object>) aopMessageVM.getData();
+					gradeRows = (List<MCUNormsValueDTO>) responseMap.get("mcuNormsValueDTOList");
+				}
+				writePvcSteadyStateGradeSheet(workbook.createSheet(grade.getKey()), year, gradeRows, isAfterSave,
+						headerStyle, lockedStyle, unlockedStyle, remarksLockedStyle, remarksUnlockedStyle);
+			}
+
+			if (workbook.getNumberOfSheets() == 0) {
+				workbook.createSheet("No Grades");
+			}
+
+			ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+			workbook.write(outputStream);
+			return outputStream.toByteArray();
+		} catch (Exception e) {
+			throw new RuntimeException("Failed to export PVC grade wise steady state norms", e);
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<String, String> getPvcGradeSheetNames(String year, UUID plantFKId) {
+		AOPMessageVM gradesVM = getNormalOperationNormsGrades(year, plantFKId.toString());
+		List<Map<String, Object>> gradeList = (List<Map<String, Object>>) gradesVM.getData();
+
+		Map<String, String> sheetNames = new LinkedHashMap<>();
+		// Excel sheet names are case-insensitive, unique and limited to 31 characters
+		Set<String> usedSheetNames = new HashSet<>();
+		for (Map<String, Object> grade : gradeList) {
+			String baseName = Utility.sanitizeSheetName(grade.get("displayName").toString().trim());
+			String sheetName = baseName;
+			int suffix = 1;
+			while (!usedSheetNames.add(sheetName.toLowerCase(Locale.ENGLISH))) {
+				String suffixStr = "_" + suffix++;
+				sheetName = baseName.substring(0, Math.min(baseName.length(), 31 - suffixStr.length())) + suffixStr;
+			}
+			sheetNames.put(sheetName, grade.get("gradeId").toString());
+		}
+		return sheetNames;
+	}
+
+	// col 0: Type, 1: Particulars, 2: UOM, 3-14: months (Apr-Mar), 15: Remarks,
+	// 16: Id (hidden), 17: Material Id (hidden), 18: Norm Parameter Type Id (hidden)
+	private void writePvcSteadyStateGradeSheet(XSSFSheet sheet, String year, List<MCUNormsValueDTO> dtoList,
+			boolean isAfterSave, CellStyle headerStyle, CellStyle lockedStyle, CellStyle unlockedStyle,
+			CellStyle remarksLockedStyle, CellStyle remarksUnlockedStyle) {
+		final int remarksCol = 15;
+		final int firstHiddenCol = 16;
+		final int lastHiddenCol = 18;
+
+		sheet.protectSheet("secret_password");
+
+		List<String> headers = new ArrayList<>(Arrays.asList("Type", "Particulars", "UOM / MT"));
+		headers.addAll(getAcademicYearMonths(year));
+		headers.addAll(Arrays.asList("Remarks", "Id", "Material Id", "Norm Parameter Type Id"));
+		if (isAfterSave) {
+			headers.addAll(Arrays.asList("Status", "Error Description"));
+		}
+
+		int currentRow = 0;
+		Row headerRow = sheet.createRow(currentRow++);
+		for (int col = 0; col < headers.size(); col++) {
+			Cell cell = headerRow.createCell(col);
+			cell.setCellValue(headers.get(col));
+			cell.setCellStyle(headerStyle);
+		}
+
+		for (MCUNormsValueDTO dto : dtoList) {
+			List<Object> rowData = new ArrayList<>(Arrays.asList(
+					dto.getNormParameterTypeDisplayName(), dto.getProductName(), dto.getUOM(),
+					dto.getApril(), dto.getMay(), dto.getJune(), dto.getJuly(), dto.getAugust(), dto.getSeptember(),
+					dto.getOctober(), dto.getNovember(), dto.getDecember(), dto.getJanuary(), dto.getFebruary(),
+					dto.getMarch(), dto.getRemarks(), dto.getId(), dto.getMaterialFkId(),
+					dto.getNormParameterTypeId()));
+			if (isAfterSave) {
+				rowData.add(dto.getSaveStatus());
+				rowData.add(dto.getErrDescription());
+			}
+
+			boolean isRowEditable = !Boolean.FALSE.equals(dto.getIsEditable());
+			Row row = sheet.createRow(currentRow++);
+			for (int col = 0; col < rowData.size(); col++) {
+				Cell cell = row.createCell(col);
+				Object value = rowData.get(col);
+				if (value instanceof Number) {
+					cell.setCellValue(((Number) value).doubleValue());
+				} else {
+					cell.setCellValue(value != null ? value.toString() : "");
+				}
+				if (col == remarksCol) {
+					cell.setCellStyle(isRowEditable ? remarksUnlockedStyle : remarksLockedStyle);
+				} else {
+					cell.setCellStyle(isRowEditable ? unlockedStyle : lockedStyle);
+				}
+			}
+
+			// Adjust row height so wrapped Remarks content is fully visible
+			String remarks = dto.getRemarks();
+			if (remarks != null && !remarks.isEmpty()) {
+				int lines = (int) Math.ceil(remarks.length() / 55.0);
+				row.setHeight((short) Math.min(lines * 300, 8190)); // 300 twips = 15 pt per line, Excel max 409.5 pt
+			}
+		}
+
+		for (int col = 0; col < headers.size(); col++) {
+			if (col >= firstHiddenCol && col <= lastHiddenCol) {
+				sheet.setColumnHidden(col, true);
+				continue;
+			}
+			if (col == remarksCol) {
+				sheet.setColumnWidth(col, 15000);
+			} else {
+				sheet.autoSizeColumn(col);
+			}
+			// Users cannot resize columns once the sheet is protected, so leave room for the filter arrow.
+			sheet.setColumnWidth(col, Math.min(sheet.getColumnWidth(col) + FILTER_ARROW_PADDING, 60 * 256));
+		}
+
+		sheet.setAutoFilter(new CellRangeAddress(0, currentRow - 1, 0, headers.size() - 1));
+
+		sheet.lockFormatColumns(true);
+		sheet.lockAutoFilter(false);
+		sheet.lockSort(false);
+		sheet.lockInsertRows(false);
+		sheet.lockDeleteRows(false);
+		sheet.lockSelectLockedCells(false);
+		sheet.lockSelectUnlockedCells(false);
+	}
+
+	@Override
+	@Transactional
+	public AOPMessageVM importPvcSteadyStateGradeWise(String year, UUID plantFKId, MultipartFile file) {
+		try (Workbook workbook = new XSSFWorkbook(file.getInputStream())) {
+			Map<String, String> gradeIdBySheetName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+			gradeIdBySheetName.putAll(getPvcGradeSheetNames(year, plantFKId));
+
+			List<String> unknownSheets = new ArrayList<>();
+			for (Sheet sheet : workbook) {
+				if (!gradeIdBySheetName.containsKey(sheet.getSheetName().trim())) {
+					unknownSheets.add(sheet.getSheetName());
+				}
+			}
+			if (!unknownSheets.isEmpty()) {
+				return AOPMessageVM.builder().code(400)
+						.message("No matching grade found for tab(s): " + String.join(", ", unknownSheets))
+						.data(null).build();
+			}
+
+			List<MCUNormsValueDTO> data = new ArrayList<>();
+			for (Sheet sheet : workbook) {
+				data.addAll(readPvcSteadyStateGradeSheet(sheet,
+						gradeIdBySheetName.get(sheet.getSheetName().trim()), plantFKId, year));
+			}
+
+			List<MCUNormsValueDTO> failedRecords = saveSteadyStateNormsGradeWiseData(data, plantFKId, year, true);
+			if (failedRecords != null && !failedRecords.isEmpty()) {
+				byte[] fileByteArray = exportPvcSteadyStateGradeWise(year, plantFKId, true, failedRecords);
+				return AOPMessageVM.builder().code(400).message("Partial data has been saved")
+						.data(Base64.getEncoder().encodeToString(fileByteArray)).build();
+			}
+			return AOPMessageVM.builder().code(200).message("All data has been saved").data(null).build();
+		} catch (Exception e) {
+			throw new RuntimeException("Failed to import PVC grade wise steady state norms", e);
+		}
+	}
+
+	// Column layout must match writePvcSteadyStateGradeSheet
+	private List<MCUNormsValueDTO> readPvcSteadyStateGradeSheet(Sheet sheet, String gradeId, UUID plantFKId,
+			String year) {
+		List<MCUNormsValueDTO> dtoList = new ArrayList<>();
+		for (Row row : sheet) {
+			if (row.getRowNum() == 0) {
+				continue;
+			}
+			MCUNormsValueDTO dto = new MCUNormsValueDTO();
+			dto.setNormParameterTypeDisplayName(getStringCellValue(row.getCell(0), dto));
+			dto.setProductName(getStringCellValue(row.getCell(1), dto));
+			dto.setUOM(getStringCellValue(row.getCell(2), dto));
+			dto.setApril(getNumericCellValue(row.getCell(3), dto));
+			dto.setMay(getNumericCellValue(row.getCell(4), dto));
+			dto.setJune(getNumericCellValue(row.getCell(5), dto));
+			dto.setJuly(getNumericCellValue(row.getCell(6), dto));
+			dto.setAugust(getNumericCellValue(row.getCell(7), dto));
+			dto.setSeptember(getNumericCellValue(row.getCell(8), dto));
+			dto.setOctober(getNumericCellValue(row.getCell(9), dto));
+			dto.setNovember(getNumericCellValue(row.getCell(10), dto));
+			dto.setDecember(getNumericCellValue(row.getCell(11), dto));
+			dto.setJanuary(getNumericCellValue(row.getCell(12), dto));
+			dto.setFebruary(getNumericCellValue(row.getCell(13), dto));
+			dto.setMarch(getNumericCellValue(row.getCell(14), dto));
+			dto.setRemarks(getStringCellValue(row.getCell(15), dto));
+			dto.setId(getStringCellValue(row.getCell(16), dto));
+			dto.setMaterialFkId(getStringCellValue(row.getCell(17), dto));
+			String normParameterTypeId = getStringCellValue(row.getCell(18), dto);
+			dto.setNormParameterTypeId(normParameterTypeId);
+			dto.setNormParameterTypeFkId(normParameterTypeId);
+			dto.setGradeId(gradeId);
+			dto.setPlantFkId(plantFKId.toString());
+			dto.setFinancialYear(year);
+
+			if (dto.getMaterialFkId() == null) {
+				// ignore blank rows left behind in the sheet
+				if (dto.getProductName() == null && dto.getId() == null) {
+					continue;
+				}
+				// the save method aborts the whole batch on a missing material id, so fail only this row
+				dto.setSaveStatus("Failed");
+				dto.setErrDescription("Material Id not found");
+			}
+			dtoList.add(dto);
+		}
+		return dtoList;
+	}
+
 	private void normTransactionsUpdateOnSteadyStateGradeWiseSave(MCUNormsValueGrade existingEntity, MCUNormsValueDTO dto, UUID plantFKId) {
 
 			Optional<NormParameters> normParametersOpt = normParametersRepository.findById(existingEntity.getMaterialFkId());
@@ -7051,5 +7315,6 @@ public class NormalOperationNormsServiceImpl implements NormalOperationNormsServ
          return   !monthChanged || !Objects.equals(existing.getRemarks(), dto.getRemarks());
 
 	}
+
 
 }
