@@ -380,6 +380,44 @@ public class NormalOperationNormsController {
 					.build();
 		}
 	}
+
+	@GetMapping(value = "/pvc-steady-state-export-grade-wise")
+	public ResponseEntity<byte[]> exportPvcSteadyStateGradeWise(
+			@RequestParam("plantId") String plantId,
+			@RequestParam("year") String year) {
+		try {
+			byte[] excelBytes = normalOperationNormsService.exportPvcSteadyStateGradeWise(year, UUID.fromString(plantId), false, null);
+
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.parseMediaType(
+					"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+			headers.setContentDisposition(ContentDisposition.builder("attachment")
+					.filename("pvc-grade-wise-steady-state-norms.xlsx")
+					.build());
+			headers.setContentLength(excelBytes.length);
+			return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+		} catch (Exception e) {
+			e.printStackTrace();
+			return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	@PostMapping(value = "/pvc-steady-state-import-grade-wise", consumes = "multipart/form-data")
+	public AOPMessageVM importPvcSteadyStateGradeWise(
+			@RequestParam("plantId") String plantId,
+			@RequestParam("year") String year,
+			@RequestParam("file") MultipartFile file) {
+		try {
+			return normalOperationNormsService.importPvcSteadyStateGradeWise(year, UUID.fromString(plantId), file);
+		} catch (Exception e) {
+			e.printStackTrace();
+			return AOPMessageVM.builder()
+					.code(500)
+					.message("Failed to import data: " + e.getMessage())
+					.data(null)
+					.build();
+		}
+	}
 	
 }
 
