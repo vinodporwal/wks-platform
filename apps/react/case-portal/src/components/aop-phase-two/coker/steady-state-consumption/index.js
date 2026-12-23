@@ -33,6 +33,7 @@ const SteadyStateConsumptionCoker = () => {
     severity: 'info',
   })
   const [snackbarOpen, setSnackbarOpen] = useState(false)
+  const [calculationObject, setCalculationObject] = useState([])
 
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
@@ -221,7 +222,7 @@ const SteadyStateConsumptionCoker = () => {
           PLANT_ID,
           AOP_YEAR,
         )
-
+      setCalculationObject(response1?.data?.aopCalculation || [])
       setRows(response1.data?.mcuNormsValueDTOList || [])
       setOriginalRows(response1.data?.mcuNormsValueDTOList || [])
     } catch (error) {
@@ -486,6 +487,9 @@ const SteadyStateConsumptionCoker = () => {
     showExport: true,
     showImport: true,
     showCalculate: true,
+    calculateDisabled: !(
+      calculationObject && Object.keys(calculationObject).length > 0
+    ),
     ExcelName: `Steady_State_Consumption_${AOP_YEAR}`,
     showTitleNameBusiness: true,
     showTitle: true,

@@ -27,6 +27,7 @@ const OverallAopConsumptionAlkylation = () => {
     severity: 'info',
   })
   const [snackbarOpen, setSnackbarOpen] = useState(false)
+  const [calculationObject, setCalculationObject] = useState([])
 
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
@@ -222,6 +223,7 @@ const OverallAopConsumptionAlkylation = () => {
             isEditable: false,
           }
         }) || []
+      setCalculationObject(response?.data?.aopCalculation || [])
       setRows(data)
     } catch (error) {
       console.error('Error fetching overall AOP consumption data:', error)
@@ -272,6 +274,9 @@ const OverallAopConsumptionAlkylation = () => {
     // showExport: true,
     downloadExcelBtnFromUI: true,
     showCalculate: true,
+    calculateDisabled: !(
+      calculationObject && Object.keys(calculationObject).length > 0
+    ),
     ExcelName: EXCEL_NAME,
     showImport: false,
     showTitleNameBusiness: true,
