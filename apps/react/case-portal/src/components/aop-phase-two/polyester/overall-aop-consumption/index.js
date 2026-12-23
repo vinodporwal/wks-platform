@@ -12,6 +12,7 @@ import { OverallAopConsumptionApiService } from 'components/aop-phase-two/servic
 import MaterialGroupedSelectionGrid from '../material-grouped-selection/MaterialGroupedSelectionGrid'
 import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import useReleaseAOP from 'components/aop-phase-two/common/hooks/useReleaseAOP'
+import { ProposedAopApiService } from 'components/aop-phase-two/services/polyester/proposed-aop-api-service'
 
 const OverallAopConsumption = () => {
   const dispatch = useDispatch()
@@ -45,13 +46,14 @@ const OverallAopConsumption = () => {
 
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [modifiedCells, setModifiedCells] = useState({})
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
   const [currentRemark, setCurrentRemark] = useState('')
   const [showToggleAllState, setShowToggleAllState] = useState('Show Less')
   const [currentRowId, setCurrentRowId] = useState(null)
   const [grades, setGrades] = useState([])
+  const [gradeName, setGradeName] = useState(null)
   const [gradeId, setGradeId] = useState(null)
   const [calculationObject, setCalculationObject] = useState([])
   const [openMaterialGroupedSelectionDialog, setOpenMaterialGroupedSelectionDialog] = useState(false)
@@ -62,6 +64,9 @@ const OverallAopConsumption = () => {
     message: '',
     severity: 'info',
   })
+
+  const SITE_NAME_LOWER = siteObject?.name?.toLowerCase()
+  const isBMD = SITE_NAME_LOWER === 'bmd'
   
   // Release states
   const { isReleaseDisabled, handleRelease, ReleaseDialogComponent } =
@@ -154,70 +159,37 @@ const OverallAopConsumption = () => {
   }, [isFilament, isStaple])
 
 
-  const fetchGradeDropdowns = useCallback(async () => {
-    if (!PLANT_ID || !AOP_YEAR) return
+  const fetchGradeDropdowns = async () => {
     try {
-      const response = await OverallAopConsumptionApiService.getGrades(
-        keycloak,
-        PLANT_ID,
-        AOP_YEAR,
-      )
-      if (response?.code === 200 && Array.isArray(response?.data)) {
-        setGrades(response.data)
-        if (response.data.length > 0) {
-          const firstGrade = response.data[0]
-          const firstId =
-            firstGrade?.id ??
-            firstGrade?.gradeId ??
-            firstGrade?.gradeFkId ??
-            null
-          setGradeId(firstId)
-        } else {
-          setGradeId(null)
-        }
-      } else {
-        setGrades([])
-        setGradeId(null)
-      }
-    } catch (error) {
-      setGrades([])
-      setGradeId(null)
-      console.error('Error fetching grades dropdown:', error)
-    }
-  }, [keycloak, PLANT_ID, AOP_YEAR])
+      const response =
+        await ProposedAopApiService.getProposedAOPNormsGrades(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+        )
 
-  const fetchGradeDropdownsAfterCalc = useCallback(async () => {
-    if (!PLANT_ID || !AOP_YEAR) return
-    try {
-      setGrades([])
-      const response = await OverallAopConsumptionApiService.getGrades(
-        keycloak,
-        PLANT_ID,
-        AOP_YEAR,
-      )
-      if (response?.code === 200 && Array.isArray(response?.data)) {
-        setGrades(response.data)
-        if (response.data.length === 0) {
-          setGradeId(null)
-          return
+      if (response?.code == 200) {
+        const normalized = (response?.data || []).map((grade) => ({
+          ...grade,
+          displayName: grade.displayName || grade.DisplayName || grade.name || grade.Name || '',
+          name: grade.name || grade.Name || '',
+        }))
+        setGrades(normalized)
+        if (response?.data?.length > 0) {
+          setGradeId(response?.data[0]?.gradeId)
+          setGradeName(normalized[0]?.name)
         }
-        const firstGrade = response.data[0]
-        const firstId =
-          firstGrade?.id ?? firstGrade?.gradeId ?? firstGrade?.gradeFkId ?? null
-        setGradeId(firstId)
-      } else {
-        setGrades([])
-        setGradeId(null)
       }
+      fetchData(response?.data[0]?.gradeId)
+
     } catch (error) {
       setGrades([])
-      setGradeId(null)
-      console.error('Error fetching grades after calculation:', error)
+      console.error('Error fetching data:', error)
     }
-  }, [keycloak, PLANT_ID, AOP_YEAR])
+  }
 
   const fetchData = useCallback(
-    async () => {
+    async (gradeId) => {
       if (!PLANT_ID || !AOP_YEAR) return
       setLoading(true)
       try {
@@ -228,7 +200,7 @@ const OverallAopConsumption = () => {
         }
         const response =
           await verticalWiseAPI[VERTICAL_NAME?.toLowerCase()](keycloak, PLANT_ID, AOP_YEAR,
-            null,
+            gradeId,
           )
         if (response?.code === 200) {
           setCalculationObject(response?.data?.aopCalculation || {})
@@ -270,13 +242,12 @@ const OverallAopConsumption = () => {
   )
 
   // Initial load
-  // useEffect(() => {
-  //   fetchGradeDropdowns()
-  // }, [fetchGradeDropdowns])
-
-  // Fetch data on grade change
   useEffect(() => {
-    fetchData()
+    if(isBMD){
+      fetchGradeDropdowns()
+    } else {
+      fetchData()
+    }
   }, [fetchData])
 
   const saveChanges = useCallback(async () => {
@@ -417,7 +388,7 @@ const OverallAopConsumption = () => {
     })
     try {
       const verticalWiseAPI = {
-        'staple (psf)':OverallAopConsumptionApiService.exportOverallAopConsumptionYTD,
+        'staple (psf)': isBMD ? OverallAopConsumptionApiService.exportOverallAopConsumptionGradeWise : OverallAopConsumptionApiService.exportOverallAopConsumptionYTD,
         'filament (pfy)':OverallAopConsumptionApiService.exportOverallAopConsumptionYTD,
         'py-pet':OverallAopConsumptionApiService.exportOverallAopConsumptionYTD,
       }
@@ -463,6 +434,14 @@ const OverallAopConsumption = () => {
     }
   }
 
+  const handleGradeChange = (selectedGradeId) => {
+    setGradeId(selectedGradeId)
+    const selectedGrade = grades.find((g) => (g.gradeId ?? g.id) === selectedGradeId)
+    const selectedName = selectedGrade?.name ?? null
+    setGradeName(selectedName)
+    fetchData(selectedGradeId)
+  }
+
   const permissions = {
     showAction: false,
     addButton: false,
@@ -475,8 +454,9 @@ const OverallAopConsumption = () => {
       calculationObject && Object.keys(calculationObject).length > 0
     ),
     allAction: true,
-    showDropdown: false,
-    downloadExcelBtnFromUI: true,
+    showDropdown: isBMD,
+    downloadExcelBtnFromUI: isBMD ? false : true,
+    showExport: isBMD ? true : false,
     showImport: false,
     showTitleNameBusiness: true,
     showTitle: true,
@@ -521,7 +501,7 @@ const OverallAopConsumption = () => {
         groupBy='Particulars'
         dropdownConfig={dropdownConfig}
         selectedDropdownValue={gradeId || ''}
-        setSelectedDropdownValue={setGradeId}
+        setSelectedDropdownValue={handleGradeChange}
         snackbarOpen={snackbarOpen}
         setSnackbarOpen={setSnackbarOpen}
         snackbarData={snackbarData}

@@ -82,6 +82,29 @@ public class AOPConsumptionNormController {
 	        return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
 	    }
 	}
+
+	// ref: /overall-consumption-export-ytd | new method for grade wise export
+	@GetMapping(value = "/overall-consumption-export-grade-wise")
+	public ResponseEntity<byte[]> exportGradeWiseConsumptionWithYTD(
+	        @RequestParam("plantId") String plantId,
+	        @RequestParam("year") String year) {
+	    try {
+	        byte[] excelBytes = aopConsumptionNormService.exportGradeWiseConsumptionWithYTD(year, UUID.fromString(plantId));
+
+	        HttpHeaders headers = new HttpHeaders();
+	        headers.setContentType(MediaType.parseMediaType(
+	                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+	        headers.setContentDisposition(ContentDisposition.builder("attachment")
+	                .filename("grade-wise-consumption.xlsx")
+	                .build());
+	        headers.setContentLength(excelBytes.length);
+
+	        return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+	    } catch (Exception e) {
+	        return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+	    }
+	}
+
    ///overall-consumption-export-without-grades | added ytd column
 	@GetMapping(value = "/overall-consumption-export-ytd")
 	public ResponseEntity<byte[]> exportOverallConsumptionWithYTD(

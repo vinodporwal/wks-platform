@@ -41,6 +41,7 @@ import { getColumnMenuCheckboxFilter } from '../utilities/ColumnMenu1'
 import valueFormatterByUOM, {
   recalcDuration,
   recalcEndDate,
+  findRemarkColumnField,
 } from '../commonUtilityFunctions'
 import { NoSpinnerNumericEditor } from '../utilities/numbericColumns'
 import { handleTabKeyNavigation } from '../AdvanceKendoTable/utility'
@@ -210,6 +211,15 @@ const NestedKendoTable = ({
   const IS_CPP_JMD =
     verticalObject?.name?.toLowerCase() == 'cpp' &&
     siteObject?.name?.toLowerCase() == 'jmd'
+  const editCellCacheRef = useRef(new Map())
+  const getTotalHoursForMonthRef = useRef(null)
+  const getStableEditCell = (cacheKey, editCell) => {
+    const cache = editCellCacheRef.current
+    if (!cache.has(cacheKey)) {
+      cache.set(cacheKey, editCell)
+    }
+    return cache.get(cacheKey)
+  }
 
   const initialGroup = Array.isArray(groupBy)
     ? groupBy.map((field) => ({ field, dir: undefined }))
@@ -567,6 +577,7 @@ const NestedKendoTable = ({
     }
     return null
   }
+  getTotalHoursForMonthRef.current = getTotalHoursForMonth
 
   // Handle item change with nested data support (supports any depth)
   const itemChange = useCallback(
@@ -817,7 +828,8 @@ const NestedKendoTable = ({
             'purpose',
             'reasons',
           ].filter((key) => key in row)
-          keyToUpdate = keysToUpdate[0] || 'remark'
+          keyToUpdate =
+            keysToUpdate[0] || findRemarkColumnField(columns) || 'remark'
           updatedRow = { ...row, [keyToUpdate]: currentRemark, inEdit: true }
           return updatedRow
         }
@@ -1163,22 +1175,32 @@ const NestedKendoTable = ({
             cells={{
               edit: hasMinMaxConstraints
                 ? {
-                    text: (cellProps) => (
-                      <NumericEditorWithMinMax
-                        {...cellProps}
-                        min={getResolvedValue(col.minValue, cellProps.dataItem)}
-                        max={getResolvedValue(col.maxValue, cellProps.dataItem)}
-                        autoSelect={IS_CPP_JMD}
-                      />
+                    text: getStableEditCell(
+                      `jmd${IS_CPP_JMD}:numberMinMax:${col.field}:${col.minValue}|${col.maxValue}`,
+                      function NumericMinMaxEditCell(cellProps) {
+                        return (
+                          <NumericEditorWithMinMax
+                            {...cellProps}
+                            min={getResolvedValue(col.minValue, cellProps.dataItem)}
+                            max={getResolvedValue(col.maxValue, cellProps.dataItem)}
+                            autoSelect={IS_CPP_JMD}
+                          />
+                        )
+                      },
                     ),
                   }
                 : {
-                    text: (cellProps) => (
-                      <NoSpinnerNumericEditor
-                        {...cellProps}
-                        allowNegative={col.allowNegative || false}
-                        autoSelect={IS_CPP_JMD}
-                      />
+                    text: getStableEditCell(
+                      `jmd${IS_CPP_JMD}:number:${col.field}:${col.allowNegative}`,
+                      function NoSpinnerNumericEditCell(cellProps) {
+                        return (
+                          <NoSpinnerNumericEditor
+                            {...cellProps}
+                            allowNegative={col.allowNegative || false}
+                            autoSelect={IS_CPP_JMD}
+                          />
+                        )
+                      },
                     ),
                   },
               data: (props) => (
@@ -1309,26 +1331,29 @@ const NestedKendoTable = ({
             headerClassName={`${isActive ? 'active-column' : ''} ${headerColorClass}`}
             cells={{
               edit: {
-                text: (cellProps) => {
-                  // For shutdownHrs fields, pass maxValue (total hours for that month)
-                  let maxValue = null
-                  if (col.field && col.field.includes('shutdownHrs')) {
-                    const fieldParts = col.field?.split('.') || []
-                    if (fieldParts.length === 2) {
-                      const monthKey = fieldParts[0]
-                      maxValue = getTotalHoursForMonth(monthKey)
+                text: getStableEditCell(
+                  `jmd${IS_CPP_JMD}:wholeNumber:${col.field}`,
+                  function WholeNumberEditCell(cellProps) {
+                    // For shutdownHrs fields, pass maxValue (total hours for that month)
+                    let maxValue = null
+                    if (col.field && col.field.includes('shutdownHrs')) {
+                      const fieldParts = col.field?.split('.') || []
+                      if (fieldParts.length === 2) {
+                        const monthKey = fieldParts[0]
+                        maxValue = getTotalHoursForMonthRef.current?.(monthKey)
+                      }
                     }
-                  }
 
-                  return (
-                    <NumberCellEditor
-                      {...cellProps}
-                      wholeNumberOnly={true}
-                      maxValue={maxValue}
-                      autoSelect={IS_CPP_JMD}
-                    />
-                  )
-                },
+                    return (
+                      <NumberCellEditor
+                        {...cellProps}
+                        wholeNumberOnly={true}
+                        maxValue={maxValue}
+                        autoSelect={IS_CPP_JMD}
+                      />
+                    )
+                  },
+                ),
               },
               data: (props) => (
                 <NestedHighlightCell
@@ -1473,11 +1498,16 @@ const NestedKendoTable = ({
           format={col.format || '{0:0.000}'}
           cells={{
             edit: {
-              text: (cellProps) => (
-                <NoSpinnerNumericEditor
-                  {...cellProps}
-                  autoSelect={IS_CPP_JMD}
-                />
+              text: getStableEditCell(
+                `jmd${IS_CPP_JMD}:default:${col.field}`,
+                function DefaultNumericEditCell(cellProps) {
+                  return (
+                    <NoSpinnerNumericEditor
+                      {...cellProps}
+                      autoSelect={IS_CPP_JMD}
+                    />
+                  )
+                },
               ),
             },
             data: toolTipRenderer,

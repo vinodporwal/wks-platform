@@ -10,6 +10,7 @@ import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { generateExcelName } from 'components/aop-phase-two/common/utilities/excelNameUtil'
 import { downloadBase64Excel } from '../../common/utilities/downloadBase64Excel'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
+import { ProposedAopApiService } from 'components/aop-phase-two/services/polyester/proposed-aop-api-service'
 
 const SteadyStateConsumption = () => {
   const keycloak = useSession()
@@ -25,7 +26,7 @@ const SteadyStateConsumption = () => {
     'Steady_State_Consumption',
   )
 
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
   const [modifiedCells, setModifiedCells] = useState({})
@@ -34,6 +35,8 @@ const SteadyStateConsumption = () => {
   const [currentRowId, setCurrentRowId] = useState(null)
 
   // Grade dropdown state (for PE/PP — same as NormalOpNorms.js isPEPP logic)
+  const [gradeId, setGradeId] = useState(null)
+  const [gradeName, setGradeName] = useState(null)
   const [grades, setGrades] = useState([])
   const [selectedGradeId, setSelectedGradeId] = useState(null)
 
@@ -51,6 +54,8 @@ const SteadyStateConsumption = () => {
 
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
+  const SITE_NAME_LOWER = siteObject?.name?.toLowerCase()
+  const isBMD = SITE_NAME_LOWER === 'bmd'
 
   const columns = [
     {
@@ -210,14 +215,20 @@ const SteadyStateConsumption = () => {
     },
   ]
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (gradeId) => {
     if (!PLANT_ID || !AOP_YEAR) return
 
     setLoading(true)
     setRows([])
     try {
       let response =
-        await SteadyStateConsumptionApiService.getSteadyStateConsumptionByGrade(
+        isBMD ? await SteadyStateConsumptionApiService.getSteadyStateConsumptionGradeWise(
+          keycloak,
+          gradeId,
+          PLANT_ID,
+          AOP_YEAR,
+        )
+        : await SteadyStateConsumptionApiService.getSteadyStateConsumptionByGrade(
           keycloak,
           null,
           PLANT_ID,
@@ -253,9 +264,42 @@ const SteadyStateConsumption = () => {
     setSelectedGradeId(null)
   }, [PLANT_ID, AOP_YEAR])
 
+  const fetchGradeDropdowns = async () => {
+    try {
+      const response =
+        await ProposedAopApiService.getProposedAOPNormsGrades(
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+        )
+
+      if (response?.code == 200) {
+        const normalized = (response?.data || []).map((grade) => ({
+          ...grade,
+          displayName: grade.displayName || grade.DisplayName || grade.name || grade.Name || '',
+          name: grade.name || grade.Name || '',
+        }))
+        setGrades(normalized)
+        if (response?.data?.length > 0) {
+          setGradeId(response?.data[0]?.gradeId)
+          setGradeName(normalized[0]?.name)
+        }
+      }
+      fetchData(response?.data[0]?.gradeId)
+
+    } catch (error) {
+      setGrades([])
+      console.error('Error fetching data:', error)
+    }
+  }
+
   useEffect(() => {
-    fetchData()
-  }, [fetchData])
+   if(isBMD){
+      fetchGradeDropdowns()
+    } else {
+      fetchData()
+    }
+  }, [])
 
   const saveChanges = useCallback(async () => {
     const modifiedData = Object.values(modifiedCells)
@@ -324,11 +368,18 @@ const SteadyStateConsumption = () => {
         verticalFkId: row.verticalFkId || null,
         unit: row.unit || null,
         normParameterTypeId: row.normParameterTypeId || null,
-        gradeId: null,
+        gradeId: row.gradeId || null,
       }))
 
-      const response =
-        await SteadyStateConsumptionApiService.saveSteadyStateConsumptionByGrade(
+      const response = isBMD ?
+        await SteadyStateConsumptionApiService.saveSteadyStateConsumptionGradeWise(
+          PLANT_ID,
+          payload,
+          keycloak,
+          gradeId,
+          AOP_YEAR,
+        )
+        : await SteadyStateConsumptionApiService.saveSteadyStateConsumptionByGrade(
           PLANT_ID,
           payload,
           keycloak,
@@ -340,7 +391,11 @@ const SteadyStateConsumption = () => {
         setSnackbarOpen(true)
         setSnackbarData({ message: 'Saved Successfully!', severity: 'success' })
         setModifiedCells({})
-        await fetchData()
+        if(isBMD){
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else {
         setSnackbarOpen(true)
         setSnackbarData({ message: 'Norms not saved!', severity: 'error' })
@@ -377,7 +432,11 @@ const SteadyStateConsumption = () => {
           message: 'Data refreshed successfully!',
           severity: 'success',
         })
-        await fetchData()
+        if(isBMD){
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else {
         setSnackbarOpen(true)
         setSnackbarData({
@@ -403,7 +462,14 @@ const SteadyStateConsumption = () => {
     setSnackbarOpen(true)
     setSnackbarData({ message: 'Excel export started!', severity: 'info' })
     try {
-      await SteadyStateConsumptionApiService.exportSteadyStateConsumption(
+      isBMD ?
+      await SteadyStateConsumptionApiService.exportSteadyStateConsumptionGradeWise(
+        keycloak,
+        PLANT_ID,
+        AOP_YEAR,
+        EXCEL_NAME,
+      )
+      : await SteadyStateConsumptionApiService.exportSteadyStateConsumption(
         keycloak,
         PLANT_ID,
         AOP_YEAR,
@@ -431,8 +497,15 @@ const SteadyStateConsumption = () => {
     setSnackbarOpen(true)
     setSnackbarData({ message: 'Importing data...', severity: 'info' })
     try {
-      const response =
-        await SteadyStateConsumptionApiService.importSteadyStateConsumptionByGrade(
+      const response = isBMD ?
+        await SteadyStateConsumptionApiService.importSteadyStateConsumptionGradeWise(
+          file,
+          keycloak,
+          PLANT_ID,
+          AOP_YEAR,
+          gradeId,
+        )
+        : await SteadyStateConsumptionApiService.importSteadyStateConsumptionByGrade(
           file,
           keycloak,
           PLANT_ID,
@@ -446,7 +519,11 @@ const SteadyStateConsumption = () => {
           severity: 'success',
         })
         setModifiedCells({})
-        await fetchData()
+        if(isBMD){
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else if (response?.code === 400 && response?.data) {
         // Partial save — download error file
         downloadBase64Excel(response.data, 'Error File Steady state Norms.xlsx')
@@ -455,7 +532,11 @@ const SteadyStateConsumption = () => {
           message: 'Partial data saved. Error file downloaded.',
           severity: 'warning',
         })
-        await fetchData()
+        if(isBMD){
+          fetchGradeDropdowns()
+        } else {
+          fetchData()
+        }
       } else {
         setSnackbarOpen(true)
         setSnackbarData({
@@ -500,9 +581,17 @@ const SteadyStateConsumption = () => {
     showTitle: true,
     titleName: 'Steady State Consumption (Norm/Quantity)',
     // Grade dropdown (showG → showDropdown: true for PE)
-    showDropdown: false,
+    showDropdown: isBMD,
     remarksEditable: true,
     marginBottom: true,
+  }
+
+   const handleGradeChange = (selectedGradeId) => {
+    setGradeId(selectedGradeId)
+    const selectedGrade = grades.find((g) => (g.gradeId ?? g.id) === selectedGradeId)
+    const selectedName = selectedGrade?.name ?? null
+    setGradeName(selectedName)
+    fetchData(selectedGradeId)
   }
 
   // Grade dropdown config (same as NormalOpNorms dropdownLabel: 'Grade' for isPEPP)
@@ -538,8 +627,8 @@ const SteadyStateConsumption = () => {
         handleExcelUpload={handleImport}
         handleCalculate={handleCalculate}
         dropdownConfig={dropdownConfig}
-        selectedDropdownValue={selectedGradeId || ''}
-        setSelectedDropdownValue={setSelectedGradeId}
+        selectedDropdownValue={gradeId || ''}
+        setSelectedDropdownValue={handleGradeChange}
         snackbarData={snackbarData}
         snackbarOpen={snackbarOpen}
         setSnackbarOpen={setSnackbarOpen}

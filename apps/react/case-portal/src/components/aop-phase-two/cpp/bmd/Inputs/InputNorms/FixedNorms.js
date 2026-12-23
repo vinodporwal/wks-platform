@@ -430,7 +430,7 @@ const FixedNorms = () => {
     showImport: true,
     showTitle: true,
     showExport: true,
-    showCalculate: true,
+    showCalculate: false,
     enableCalculate: calculateBtnEnabled,
     ExcelName: `Norms - ${AOP_YEAR}`,
     note: aopCalaculation?.some((item) => item?.aopCalculation?.length > 0)

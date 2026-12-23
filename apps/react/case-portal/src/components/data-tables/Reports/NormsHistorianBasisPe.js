@@ -28,8 +28,9 @@ import SaveIcon from '@mui/icons-material/Save'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 
 import NormsHistorianBasisPeNew from './DataSetNewUI/NormsHistorianBasisPeNew'
+import NormsHistorianBasisPeApiExport from './NormsHistorianBasisPeApiExport'
 
-const NormsHistorianBasisPeLegacy = () => {
+export const NormsHistorianBasisPeLegacy = ({ useServerExport = false }) => {
   const keycloak = useSession()
 
   const [dataMap, setDataMap] = useState({})
@@ -71,6 +72,11 @@ const NormsHistorianBasisPeLegacy = () => {
   })
   const workbookRef = useRef(null)
   const excelExportRef = useRef(null)
+  const exportParamsRef = useRef({
+    startDate: null,
+    endDate: null,
+    reportType: REPORT_TYPE_FOR_ALL,
+  })
 
   const PLANT_NAME_NO_CASE = plantObject?.name?.toUpperCase()
   const SITE_NAME_NO_CASE = siteObject?.name?.toUpperCase()
@@ -281,12 +287,18 @@ const NormsHistorianBasisPeLegacy = () => {
       }
 
       const phaseTwoVertical = ['crude', 'vgoht', 'hydrotreater', 'alkylation']
+      const reportType = phaseTwoVertical.includes(lowerVertName)
+        ? 'PlantWiseNormsHistorian'
+        : REPORT_TYPE_FOR_ALL
+      exportParamsRef.current = {
+        startDate: StartDate,
+        endDate: EndDate,
+        reportType,
+      }
       // Call the API that returns combined grids. Change REPORT_TYPE_FOR_ALL if needed.
       const apiResponse = await DataService.getProductionVolDataBasisPe(
         keycloak,
-        phaseTwoVertical.includes(lowerVertName)
-          ? 'PlantWiseNormsHistorian'
-          : REPORT_TYPE_FOR_ALL,
+        reportType,
         StartDate,
         EndDate,
         null,
@@ -497,6 +509,27 @@ const NormsHistorianBasisPeLegacy = () => {
 
     ;(async () => {
       try {
+        if (useServerExport) {
+          const { startDate, endDate, reportType } = exportParamsRef.current
+          await DataService.exportNormsHistorianExcel(
+            keycloak,
+            reportType,
+            startDate,
+            endDate,
+            PLANT_ID,
+            AOP_YEAR,
+            fileName,
+          )
+          if (!cancelled) {
+            setSnackbarOpen(true)
+            setSnackbarData({
+              message: 'Excel exported successfully.',
+              severity: 'success',
+            })
+          }
+          return
+        }
+
         // Yield so LoaderBackdrop and toast render immediately before heavy workbook build
         await new Promise((resolve) =>
           requestAnimationFrame(() => setTimeout(resolve, 0)),
@@ -544,6 +577,13 @@ const NormsHistorianBasisPeLegacy = () => {
         }
       } catch (err) {
         console.error('Export save failed:', err)
+        if (!cancelled && useServerExport) {
+          setSnackbarOpen(true)
+          setSnackbarData({
+            message: 'Excel export failed. Please try again.',
+            severity: 'error',
+          })
+        }
       } finally {
         workbookRef.current = null
         if (!cancelled) setIsExporting(false)
@@ -553,7 +593,7 @@ const NormsHistorianBasisPeLegacy = () => {
     return () => {
       cancelled = true
     }
-  }, [isExporting, fileName, buildWorkbookOptions])
+  }, [isExporting, fileName, buildWorkbookOptions, useServerExport, keycloak, PLANT_ID, AOP_YEAR])
 
   const renderTitle = (t) => t
 
@@ -687,6 +727,20 @@ const NormsHistorianBasisPeLegacy = () => {
 }
 
 const NormsHistorianBasisPe = () => {
+  const dataGridStore = useSelector((state) => state.dataGridStore)
+  const vertName =
+    dataGridStore?.verticalChange?.selectedVertical ||
+    dataGridStore?.verticalObject?.name
+  const isMerox = vertName?.toLowerCase() === 'merox'
+
+  const isDeveloperRole =
+    typeof window !== 'undefined' &&
+    localStorage.getItem('developer_role') === 'true'
+
+  if (isDeveloperRole || isMerox) {
+    return <NormsHistorianBasisPeApiExport />
+  }
+
   const isNewUi =
     typeof window !== 'undefined' &&
     (localStorage.getItem('isNewUi') == '1' ||

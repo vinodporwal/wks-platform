@@ -6,6 +6,10 @@ export const ShutdownConsumptionApiService = {
   saveShutdownConsumption,
   exportShutdownConsumption,
   importShutdownConsumption,
+  getShutdownConsumptionGradeWise,
+  saveShutdownConsumptionGradeWise,
+  exportShutdownConsumptionGradeWise,
+  importShutdownConsumptionGradeWise,
   getGradesForShutdownNorms,
   shutdownNormsExportAllGrade,
   saveShutdownNormsExcel,
@@ -126,6 +130,134 @@ async function exportShutdownConsumption(
  */
 async function importShutdownConsumption(keycloak, plantId, year, file) {
   const url = `${Config.CaseEngineUrl}/task/import-shutdown-consumption`
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('plantId', plantId)
+  formData.append('year', year)
+  const headers = {
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: formData,
+    })
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Get Shutdown Consumption Grade Wise Data
+ * @param {Object} keycloak - Keycloak session object
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @returns {Promise} Shutdown consumption data
+ */
+async function getShutdownConsumptionGradeWise(keycloak, plantId, year, gradeId) {
+  let url =  `${Config.CaseEngineUrl}/task/shutdown-consumption-grade-wise?year=${year}&plantId=${plantId}&gradeId=${gradeId}`
+  
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Save Shutdown Consumption Grade Wise Data
+ * @param {Object} keycloak - Keycloak session object
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @param {Array} payload - Shutdown consumption data to save
+ * @returns {Promise} Save response
+ */
+async function saveShutdownConsumptionGradeWise(keycloak, plantId, year, payload) {
+  const url = `${Config.CaseEngineUrl}/task/shutdown-consumption-grade-wise?plantId=${plantId}&year=${year}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    const result = await json(keycloak, resp)
+    return result || { success: true }
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Export Shutdown Consumption Grade Wiseto Excel
+ * @param {Object} keycloak - Keycloak session object
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @param {string} excelName - excel Name
+ * @returns {Promise<Blob>} Excel file blob
+ */
+async function exportShutdownConsumptionGradeWise(
+  keycloak,
+  plantId,
+  year,
+  excelName = 'SHUTDOWN_CONSUMPTION',
+) {
+  const url = `${Config.CaseEngineUrl}/task/shutdown-consumption-export-grade-wise?plantId=${plantId}&year=${year}`
+  const headers = {
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`Export failed: ${resp.statusText}`)
+    }
+    const blob = await resp.blob()
+    const urlBlob = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = urlBlob
+    a.download = `${excelName}.xlsx`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(urlBlob)
+    return
+  } catch (e) {
+    console.log(e)
+    return await Promise.reject(e)
+  }
+}
+
+/**
+ * Import Shutdown Consumption Grade Wise from Excel
+ * @param {Object} keycloak - Keycloak session object
+ * @param {string} plantId - Plant ID
+ * @param {string} year - AOP Year
+ * @param {File} file - Excel file to import
+ * @returns {Promise} Import response
+ */
+async function importShutdownConsumptionGradeWise(keycloak, plantId, year, file) {
+  const url = `${Config.CaseEngineUrl}/task/shutdown-consumption-import-grade-wise`
   const formData = new FormData()
   formData.append('file', file)
   formData.append('plantId', plantId)

@@ -207,6 +207,8 @@ const Inputs = () => {
       case 'pmd':
         return <InputsDMD />
       case 'bmd':
+      case 'homd':
+      case 'smd':
         return <InputsBMD />
       case 'nmd':
       default:
