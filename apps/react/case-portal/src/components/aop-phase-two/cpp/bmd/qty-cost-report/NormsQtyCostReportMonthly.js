@@ -14,7 +14,7 @@ import { downloadBase64Excel } from 'components/aop-phase-two/common/utilities/d
 import { generateExcelName } from 'components/aop-phase-two/common/utilities/excelNameUtil'
 import { useDebounce } from 'hooks/useDebounce'
 
-const NormsQtyCostReport = () => {
+const NormsQtyCostReport = ({ onCalculateSuccess }) => {
   const keycloak = useSession()
   // State management
   const dispatch = useDispatch()
@@ -35,7 +35,8 @@ const NormsQtyCostReport = () => {
     jmdSelectedPlants,
   } = dataGridStore
   const PLANT_ID = plantObject?.id
-  const IS_JMD = siteObject?.name?.toLowerCase() == 'jmd'
+  const lowerSiteName = siteObject?.name?.toLowerCase()
+  const IS_JMD = lowerSiteName == 'jmd'
   const AOP_YEAR = year?.selectedYear
 
   const PLANT_ID_LIST = useMemo(
@@ -241,6 +242,7 @@ const NormsQtyCostReport = () => {
       type: 'text',
       editable: false,
       minWidth: 150,
+      hidden: true,
     },
     // Material Activity
     {
@@ -378,6 +380,7 @@ const NormsQtyCostReport = () => {
         })
         // Refresh the data after calculation
         await fetchNormsData()
+        onCalculateSuccess?.()
       }
     } catch (error) {
       console.error('Error calculating norms data:', error)
