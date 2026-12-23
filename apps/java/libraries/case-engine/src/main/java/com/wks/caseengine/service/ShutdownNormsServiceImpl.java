@@ -1428,6 +1428,8 @@ public class ShutdownNormsServiceImpl implements ShutdownNormsService {
 						gradeShutdownNormsValue
 								.setNormParameterTypeFkId(UUID.fromString(shutdownNormsValueDTO.getNormParameterTypeId()));
 					}
+                    // change flag for SP call logic
+					hasMonthChanged = true;
 				}
 
 
