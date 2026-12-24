@@ -53,9 +53,15 @@ import com.wks.caseengine.repository.ScreenMappingRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
 import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -87,6 +93,15 @@ public class BasisReportServiceImpl implements BasisReportService {
 	
 	@Autowired
 	private ScreenMappingRepository screenMappingRepository;
+
+	private static final Duration NORM_HISTORIAN_EXPORT_TTL = Duration.ofHours(2);
+	private final ConcurrentHashMap<String, CachedNormHistorianExport> normHistorianExportCache = new ConcurrentHashMap<>();
+
+	private record CachedNormHistorianExport(Path filePath, Instant createdAt) {
+		boolean isExpired(Instant now) {
+			return createdAt.plus(NORM_HISTORIAN_EXPORT_TTL).isBefore(now);
+		}
+	}
 	
 	@Autowired
 	private ModeWiseNormsService modeWiseNormsService;
@@ -160,6 +175,13 @@ public class BasisReportServiceImpl implements BasisReportService {
 	@Transactional(readOnly = true)
 	public AOPMessageVM getNormhistorian(
 	    String plantId, String aopYear, String periodFrom, String periodTo,String type) {
+	    return getNormhistorian(plantId, aopYear, periodFrom, periodTo, type, false);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public AOPMessageVM getNormhistorian(
+	    String plantId, String aopYear, String periodFrom, String periodTo, String type, boolean cacheExport) {
 
 	    AOPMessageVM aopMessageVM = new AOPMessageVM();
 	    String storedProcedureCall = resolveNormHistorianProcedureCall(plantId, type);
@@ -235,6 +257,16 @@ public class BasisReportServiceImpl implements BasisReportService {
 	            }
 	            return grids;
 	        });
+
+	        if (cacheExport && combined != null && !combined.isEmpty()) {
+	            try {
+	                String exportId = cacheNormHistorianExportFromGrids(combined);
+	                aopMessageVM.setExportId(exportId);
+	            } catch (Exception cacheEx) {
+	                // Never fail the data GET response if export caching fails
+	                cacheEx.printStackTrace();
+	            }
+	        }
 
 	        aopMessageVM.setCode(200);
 	        aopMessageVM.setMessage("SP Executed successfully");
@@ -952,13 +984,176 @@ Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
 	    });
 	}
 
+	private void cleanupExpiredNormHistorianExports() {
+		Instant now = Instant.now();
+		normHistorianExportCache.entrySet().removeIf(entry -> {
+			CachedNormHistorianExport value = entry.getValue();
+			if (value == null || value.isExpired(now) || !Files.isRegularFile(value.filePath())) {
+				if (value != null && value.filePath() != null) {
+					try {
+						Files.deleteIfExists(value.filePath());
+					} catch (IOException ignored) {
+						// best-effort temp file cleanup
+					}
+				}
+				return true;
+			}
+			return false;
+		});
+	}
+
+	private void storeNormHistorianCacheEntry(String cacheKey, Path filePath) {
+		CachedNormHistorianExport previous = normHistorianExportCache.put(
+				cacheKey, new CachedNormHistorianExport(filePath, Instant.now()));
+		if (previous != null && previous.filePath() != null && !previous.filePath().equals(filePath)) {
+			try {
+				Files.deleteIfExists(previous.filePath());
+			} catch (IOException ignored) {
+				// best-effort temp file cleanup
+			}
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private String cacheNormHistorianExportFromGrids(
+			List<Map<String, Object>> grids) throws IOException {
+		cleanupExpiredNormHistorianExports();
+		Path tempFile = Files.createTempFile("norms-historian-", ".xlsx");
+		boolean success = false;
+		try (SXSSFWorkbook workbook = new SXSSFWorkbook(200);
+			 FileOutputStream fos = new FileOutputStream(tempFile.toFile())) {
+			workbook.setCompressTempFiles(true);
+
+			CellStyle headerStyle = createNormHistorianHeaderStyle(workbook);
+			CellStyle dataCellStyle = createNormHistorianDataStyle(workbook);
+			CellStyle dateCellStyle = createNormHistorianDateStyle(workbook);
+			ObjectMapper objectMapper = new ObjectMapper();
+			Set<String> usedSheetNames = new HashSet<>();
+
+			int sheetCount = 0;
+			int sheetIndex = 1;
+			for (Map<String, Object> grid : grids) {
+				List<Map<String, Object>> cols = (List<Map<String, Object>>) grid.get("columns");
+				List<Map<String, Object>> rows = (List<Map<String, Object>>) grid.get("data");
+				if (cols == null) cols = List.of();
+				if (rows == null) rows = List.of();
+
+				List<Map<String, Object>> exportCols = new ArrayList<>(cols.size());
+				for (Map<String, Object> col : cols) {
+					String field = String.valueOf(col.get("field"));
+					if (!"GRID_TYPE".equals(field)) {
+						exportCols.add(col);
+					}
+				}
+				if (exportCols.isEmpty() && rows.isEmpty()) {
+					sheetIndex++;
+					continue;
+				}
+
+				String gridName = grid.get("gridName") != null
+						? String.valueOf(grid.get("gridName"))
+						: "UNKNOWN_GRID_" + sheetIndex;
+				String sheetName = buildUniqueSheetName(gridName, sheetIndex, usedSheetNames);
+				Sheet sheet = workbook.createSheet(sheetName);
+				int colCount = exportCols.size();
+				int[] maxColLengths = new int[colCount];
+
+				Row headerRow = sheet.createRow(0);
+				for (int i = 0; i < colCount; i++) {
+					Map<String, Object> col = exportCols.get(i);
+					String label = col.get("title") != null
+							? String.valueOf(col.get("title"))
+							: String.valueOf(col.get("field"));
+					maxColLengths[i] = label.length();
+					Cell cell = headerRow.createCell(i);
+					cell.setCellValue(label);
+					cell.setCellStyle(headerStyle);
+				}
+
+				int rowNum = 1;
+				for (Map<String, Object> r : rows) {
+					Row row = sheet.createRow(rowNum++);
+					for (int i = 0; i < colCount; i++) {
+						Map<String, Object> col = exportCols.get(i);
+						String field = String.valueOf(col.get("field"));
+						String colType = col.get("type") != null ? String.valueOf(col.get("type")) : "string";
+						Object value = r.get(field);
+						Cell cell = row.createCell(i);
+						int valLen = setNormHistorianCellValue(
+								cell, value, colType, dataCellStyle, dateCellStyle, objectMapper);
+						if (valLen > maxColLengths[i]) {
+							maxColLengths[i] = valLen;
+						}
+					}
+				}
+
+				for (int i = 0; i < colCount; i++) {
+					String colType = exportCols.get(i).get("type") != null
+							? String.valueOf(exportCols.get(i).get("type"))
+							: "string";
+					if ("date".equalsIgnoreCase(colType)) {
+						sheet.setColumnWidth(i, 14 * 256);
+					} else {
+						int chars = Math.min(Math.max(maxColLengths[i] + 2, 8), 255);
+						sheet.setColumnWidth(i, chars * 256);
+					}
+				}
+
+				sheetCount++;
+				sheetIndex++;
+			}
+
+			if (sheetCount > 0) {
+				workbook.write(fos);
+				workbook.dispose();
+				String exportId = UUID.randomUUID().toString();
+				storeNormHistorianCacheEntry(exportId, tempFile);
+				success = true;
+				return exportId;
+			} else {
+				workbook.dispose();
+				return null;
+			}
+		} finally {
+			if (!success) {
+				Files.deleteIfExists(tempFile);
+			}
+		}
+	}
+
 	@Override
 	@Transactional(readOnly = true)
 	public byte[] exportNormhistorian(String plantId, String aopYear, String periodFrom, String periodTo, String type) throws IOException {
+		Path excelFile = exportNormhistorianFile(plantId, aopYear, periodFrom, periodTo, type);
+		return Files.readAllBytes(excelFile);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Path exportNormhistorianFile(String plantId, String aopYear, String periodFrom, String periodTo, String type) throws IOException {
+		return exportNormhistorianFile(plantId, aopYear, periodFrom, periodTo, type, null);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Path exportNormhistorianFile(String plantId, String aopYear, String periodFrom, String periodTo, String type, String exportId) throws IOException {
+        cleanupExpiredNormHistorianExports();
+        if (exportId != null && !exportId.isBlank()) {
+            CachedNormHistorianExport cached = normHistorianExportCache.get(exportId);
+            if (cached != null
+                    && !cached.isExpired(Instant.now())
+                    && Files.isReadable(cached.filePath())
+                    && Files.size(cached.filePath()) > 0) {
+                return cached.filePath();
+            }
+        }
+
         String storedProcedureCall = resolveNormHistorianProcedureCall(plantId, type);
+        Path tempFile = Files.createTempFile("norms-historian-", ".xlsx");
+        boolean success = false;
 
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(200);
-             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+             FileOutputStream fos = new FileOutputStream(tempFile.toFile())) {
             workbook.setCompressTempFiles(true);
 
             CellStyle headerStyle = createNormHistorianHeaderStyle(workbook);
@@ -1074,13 +1269,22 @@ Verticals vertical = verticalRepository.findById(plant.getVerticalFKId())
                 throw new IllegalArgumentException("Report data list is empty.");
             }
 
-            workbook.write(bos);
+            workbook.write(fos);
             workbook.dispose();
-            return bos.toByteArray();
+            String cacheKey = (exportId != null && !exportId.isBlank())
+                    ? exportId
+                    : UUID.randomUUID().toString();
+            storeNormHistorianCacheEntry(cacheKey, tempFile);
+            success = true;
+            return tempFile;
 
         } catch (IOException e) {
             e.printStackTrace();
             throw new IOException("Failed to generate Excel file.", e);
+        } finally {
+            if (!success) {
+                Files.deleteIfExists(tempFile);
+            }
         }
     }
 
