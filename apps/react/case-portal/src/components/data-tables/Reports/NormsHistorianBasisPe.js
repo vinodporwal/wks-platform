@@ -304,6 +304,7 @@ export const NormsHistorianBasisPeLegacy = ({ useServerExport = false }) => {
         null,
         PLANT_ID,
         AOP_YEAR,
+        useServerExport,
       )
 
       if (apiResponse?.code !== 200) {
@@ -311,6 +312,11 @@ export const NormsHistorianBasisPeLegacy = ({ useServerExport = false }) => {
         setDataMap({})
         setLoading(false)
         return
+      }
+
+      exportParamsRef.current = {
+        ...exportParamsRef.current,
+        exportId: apiResponse?.exportId || null,
       }
 
       // Support two possible shapes for convenience:
@@ -360,7 +366,7 @@ export const NormsHistorianBasisPeLegacy = ({ useServerExport = false }) => {
     } finally {
       if (isMountedRef.current) setLoading(false)
     }
-  }, [keycloak, PLANT_ID, AOP_YEAR, enrichColumns])
+  }, [keycloak, PLANT_ID, AOP_YEAR, enrichColumns, useServerExport])
 
   useEffect(() => {
     if (tabIndex == 0) {
@@ -510,7 +516,7 @@ export const NormsHistorianBasisPeLegacy = ({ useServerExport = false }) => {
     ;(async () => {
       try {
         if (useServerExport) {
-          const { startDate, endDate, reportType } = exportParamsRef.current
+          const { startDate, endDate, reportType, exportId } = exportParamsRef.current
           await DataService.exportNormsHistorianExcel(
             keycloak,
             reportType,
@@ -519,6 +525,7 @@ export const NormsHistorianBasisPeLegacy = ({ useServerExport = false }) => {
             PLANT_ID,
             AOP_YEAR,
             fileName,
+            exportId,
           )
           if (!cancelled) {
             setSnackbarOpen(true)
