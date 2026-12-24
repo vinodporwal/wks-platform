@@ -8,13 +8,12 @@ import { getRoleName } from 'services/role-service'
 import Configuration from './Configuration'
 import Constants from './Constants'
 import TabAccessApiService from 'components/aop-phase-two/services/common/tabAccessApiService'
-import PIMSThroughput from './PIMSThroughput'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/alkylation/productionNormsApiService'
 import Notification from 'components/aop-phase-two/common/utilities/Notification'
 import ManualEntry from './ManualEntry'
 import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
-import { COMMON_TABS_REGISTRY } from 'components/aop-phase-two/common/components/Tabs/index'
+import { COMMON_TABS_REGISTRY, PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasisAlkylation = () => {
   const keycloak = useSession()

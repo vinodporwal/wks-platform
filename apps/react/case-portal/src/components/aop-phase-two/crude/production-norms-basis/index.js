@@ -16,11 +16,11 @@ import Configuration from './Configuration'
 import Constants from './Constants'
 import ReportManualEntry from './ReportManualEntry'
 import TabAccessApiService from 'components/aop-phase-two/services/common/tabAccessApiService'
-import PIMSThroughput from './PIMSThroughput'
 import PIMSMontlyThroughput from './PIMSMontlyThroughput'
 import JWAvgNorms from './JWAvgNorms'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/crude/productionNormsApiService'
 import Notification from 'components/aop-phase-two/common/utilities/Notification'
+import PIMSThroughput from 'components/aop-phase-two/common/components/Tabs/PIMSThroughput/index'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()
