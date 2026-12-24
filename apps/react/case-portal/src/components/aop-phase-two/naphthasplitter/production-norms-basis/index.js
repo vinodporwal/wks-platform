@@ -8,7 +8,6 @@ import { getRoleName } from 'services/role-service'
 import Constants from './Constants'
 import Configuration from './Configuration'
 import TabAccessApiService from 'components/aop-phase-two/services/common/tabAccessApiService'
-import PIMSThroughput from './PIMSThroughput'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/naphthasplitter/productionNormsApiService'
 import Notification from 'components/aop-phase-two/common/utilities/Notification'
@@ -17,6 +16,7 @@ import DataFilters from 'components/aop-phase-two/naphthasplitter/production-nor
 import EnergyFactor from './EnergyFactor'
 import NormsRationalizationFactor from './NormsRationalizationFactor'
 import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
+import { PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()
