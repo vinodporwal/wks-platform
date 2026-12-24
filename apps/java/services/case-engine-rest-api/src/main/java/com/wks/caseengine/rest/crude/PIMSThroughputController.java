@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.wks.caseengine.crude.dto.NormBasisDTO;
 import com.wks.caseengine.crude.service.NormBasisService;
+import com.wks.caseengine.message.vm.AOPMessageVM;
 
 @RestController
 @RequestMapping("task")
@@ -36,8 +37,12 @@ public class PIMSThroughputController {
 
 
     @PostMapping("/pims-throughput")
-    public ResponseEntity<Void> updatePimsThroughput(@RequestBody List<NormBasisDTO> normBasisDTOs, @RequestParam String plantId, @RequestParam String aopYear, @RequestParam String siteId, @RequestParam String periodFrom, @RequestParam String periodTo) {
-        normBasisService.updatePimsThroughput(normBasisDTOs, UUID.fromString(plantId), aopYear, UUID.fromString(siteId), periodFrom, periodTo);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<AOPMessageVM> updatePimsThroughput(@RequestBody List<NormBasisDTO> normBasisDTOs, @RequestParam String plantId, @RequestParam String aopYear, @RequestParam(required = false) String siteId, @RequestParam(required = false) String periodFrom, @RequestParam(required = false) String periodTo) {
+      List<NormBasisDTO> failedList = normBasisService.updatePimsThroughput(normBasisDTOs, UUID.fromString(plantId), aopYear);
+      if(failedList.isEmpty()) {
+        return ResponseEntity.ok(new AOPMessageVM(200, "Data saved successfully", null));
+       } else {
+        return ResponseEntity.ok(new AOPMessageVM(400, "Partial Data Updated", failedList));
+       }
     }
 }
