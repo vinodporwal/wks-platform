@@ -8,7 +8,6 @@ import { getRoleName } from 'services/role-service'
 import Configuration from './Configuration'
 import Constants from './Constants'
 import TabAccessApiService from 'components/aop-phase-two/services/common/tabAccessApiService'
-import PIMSThroughput from './PIMSThroughput'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/coker/productionNormsApiService'
 import Notification from 'components/aop-phase-two/common/utilities/Notification'
@@ -18,6 +17,7 @@ import HistoricalMonths from './HistoricalMonths'
 import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 import DataFilters from './DataFilters'
 import { formatDateForAPI } from 'components/aop-phase-two/common/utilities/helper'
+import { PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasisCoker = () => {
   const keycloak = useSession()
