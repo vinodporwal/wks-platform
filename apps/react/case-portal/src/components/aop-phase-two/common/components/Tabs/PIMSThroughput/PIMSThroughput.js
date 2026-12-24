@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Box } from '@mui/material'
-import { ProductionNormsApiService } from 'components/aop-phase-two/services/crude/productionNormsApiService'
+import { ProductionTabApiService } from 'components/aop-phase-two/services/common/productionTabApiService'
 import { useSession } from 'SessionStoreContext'
 import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
@@ -57,7 +57,7 @@ const PIMSThroughputTab = ({
   } = context
 
   const READ_ONLY = getRoleName(keycloak, IS_OLD_YEAR, IS_RELEASED)
-  const apiService = variantConfig?.apiService || ProductionNormsApiService
+  const apiService = variantConfig?.apiService || ProductionTabApiService
   const valueFormat = customValueFormatterPhaseTwo(variantConfig?.decimals ?? 5)
   const excelPageName =
     variantConfig?.excelPageName || 'Production_Norms_Basis_PIMS_Throughput'
@@ -115,6 +115,7 @@ const PIMSThroughputTab = ({
   const defaultFormatRow = (item, index) => ({
     ...item,
     remarks: item.remarks || '',
+    idFromApi: item.id || '',
     id: item?.id || index + 1,
   })
 
@@ -155,8 +156,6 @@ const PIMSThroughputTab = ({
     } catch (error) {
       if (requestId !== requestIdRef.current) return
       console.error('Error fetching PIMS Throughput data:', error)
-      setSnackbarOpen(true)
-      setSnackbarData({ message: 'Error fetching data', severity: 'error' })
     } finally {
       if (requestId === requestIdRef.current) {
         setLoading(false)
@@ -169,12 +168,12 @@ const PIMSThroughputTab = ({
       showAction: true,
       addButton: false,
       deleteButton: false,
-      editButton: !READ_ONLY,
-      saveBtn: !READ_ONLY,
+      editButton: true,
+      saveBtn: true,
       allAction: true,
-      showExport: true,
+      showExport: false,
       ExcelName: EXCEL_NAME,
-      showImport: !READ_ONLY,
+      showImport: false,
       showTitleNameBusiness: true,
       showTitle: true,
       titleName: 'PIMS Throughput',

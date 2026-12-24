@@ -12,7 +12,6 @@ import Configuration from './Configuration'
 import Constants from './Constants'
 import ReportManualEntry from './ReportManualEntry'
 import TabAccessApiService from 'components/aop-phase-two/services/common/tabAccessApiService'
-import PIMSThroughput from './PIMSThroughput'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/vgoht/productionNormsApiService'
@@ -23,6 +22,7 @@ import ShutdownCatChem from './ShutdownCatChem'
 import DataFilter from './DataFilter'
 import EnergyFactor from './EnergyFactor'
 import NormsRationalizationFactor from './NormsRationalizationFactor'
+import { PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()

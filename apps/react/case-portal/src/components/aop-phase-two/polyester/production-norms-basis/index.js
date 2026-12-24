@@ -12,6 +12,7 @@ import ProductionRange from './ProductionRange'
 import ReportManualEntry from './ReportManualEntry/index'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
+import { PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()
@@ -185,6 +186,8 @@ const ProductionNormsBasis = () => {
         )
       case 'Job Work Avg Norms':
         return <JWAvgNorms />
+       case 'PIMS Throughput':
+              return <PIMSThroughput startDate={startDate} endDate={endDate} refreshData={refreshData} />
       default:
         return null
     }

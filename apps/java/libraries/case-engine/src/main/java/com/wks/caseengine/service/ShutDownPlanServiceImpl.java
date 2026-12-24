@@ -2447,6 +2447,13 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	    boolean isPPSEZ= vertical.getName().equalsIgnoreCase("PP") && site.getName().equalsIgnoreCase("SEZ"); 
 		
 		boolean pvcDmd = vertical.getName().equalsIgnoreCase("PVC") && site.getName().equalsIgnoreCase("dmd");
+		boolean pvcHmd = vertical.getName().equalsIgnoreCase("PVC") && site.getName().equalsIgnoreCase("HMD");
+		boolean ppDta = vertical.getName().equalsIgnoreCase("PP") && site.getName().equalsIgnoreCase("DTA");
+		boolean ppSez = vertical.getName().equalsIgnoreCase("PP") && site.getName().equalsIgnoreCase("SEZ");
+		boolean ppHmd = vertical.getName().equalsIgnoreCase("PP") && site.getName().equalsIgnoreCase("HMD");
+
+		boolean lineWiseValidation = pvcDmd || pvcHmd || ppDta || ppSez || ppHmd;
+
 	    List<ShutDownPlanDTO> listOfSite = slowdownPlanService.findSlowdownDetailsByPlantIdAndType(plantFKId, "Slowdown", year);
 	    
 	    List<Object[]> slowdownTimeRanges = new ArrayList<>();
@@ -2512,7 +2519,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                if (dto.getDiscription() != null) {
 	                    String descTrimmed = dto.getDiscription().trim();
 						// for pvcdmd, only check duplicates within same line
-	                    if (pvcDmd) {
+	                    if (lineWiseValidation) {
 	                        String lineKey = (line != null) ? line.trim() : "";
 	                        List<String> lineDescriptions = desPerLine.computeIfAbsent(lineKey, k -> new ArrayList<>());
 	                        if (lineDescriptions.contains(descTrimmed)) {
@@ -2598,7 +2605,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                        if (ldtStart != null && !alreadyFailed) {
 	                            boolean overlapsFile = false;
 								// for pvcdmd, only check overlaps within same line
-	                            if (pvcDmd) {
+	                            if (lineWiseValidation) {
 	                                String lineKey = (line != null) ? line.trim() : "";
 	                                List<LocalDateTime[]> lineTimeRanges = validTimeRangesPerLine.computeIfAbsent(lineKey, k -> new ArrayList<>());
 	                                for (LocalDateTime[] prevPeriod : lineTimeRanges) {
@@ -2656,7 +2663,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                            
 	                            
 	                            if (!alreadyFailed) {
-	                                if (pvcDmd) {
+	                                if (lineWiseValidation) {
 	                                    String lineKey = (line != null) ? line.trim() : "";
 	                                    validTimeRangesPerLine.computeIfAbsent(lineKey, k -> new ArrayList<>()).add(new LocalDateTime[] { ldtStart, ldtEnd });
 	                                } else {
@@ -2714,7 +2721,7 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                
 	                if (dto.getId() == null && !alreadyFailed) { // Only check DB if ID is missing (for new records) and no prior error
 	                    List<Object[]> obj;
-	                    if (pvcDmd && dto.getLineId() != null && !dto.getLineId().isEmpty()) {
+	                    if (lineWiseValidation && dto.getLineId() != null && !dto.getLineId().isEmpty()) {
 	                        obj = shutDownPlanRepository.findDiscriptionByPlantIdAndTypeAndLine("Shutdown",
 	                                plantFKId.toString(), year, dto.getDiscription(), dto.getLineId());
 	                    } else {
@@ -2758,6 +2765,19 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	public List<ShutDownPlanDTO> readLineShutdownPP(InputStream inputStream, UUID plantFKId, String year) {
 	    List<ShutDownPlanDTO> dtoList = new ArrayList<>();
 	    List<String> des = new ArrayList<>();
+	    Map<String, List<String>> desPerLine = new HashMap<>();
+
+		Plants plant = plantsRepository.findById(plantFKId).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+        Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+
+		boolean pvcDmd = vertical.getName().equalsIgnoreCase("PVC") && site.getName().equalsIgnoreCase("dmd");
+		boolean pvcHmd = vertical.getName().equalsIgnoreCase("PVC") && site.getName().equalsIgnoreCase("HMD");
+		boolean ppDta = vertical.getName().equalsIgnoreCase("PP") && site.getName().equalsIgnoreCase("DTA");
+		boolean ppSez = vertical.getName().equalsIgnoreCase("PP") && site.getName().equalsIgnoreCase("SEZ");
+		boolean ppHmd = vertical.getName().equalsIgnoreCase("PP") && site.getName().equalsIgnoreCase("HMD");
+
+		boolean lineWiseValidation = pvcDmd || pvcHmd || ppDta || ppSez || ppHmd;
 	
 	
 	    try (Workbook workbook = new XSSFWorkbook(inputStream)) {
@@ -2797,12 +2817,25 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                }
 
 	                if (dto.getDiscription() != null) {
-	                    if (des.contains(dto.getDiscription().trim())) {
-	                        dto.setSaveStatus("Failed");
-	                        dto.setErrDescription("Description cannot be duplicate within the uploaded file.");
-	                        alreadyFailed = true;
+						String descTrimmed = dto.getDiscription().trim();
+						// for pvcdmd, only check duplicates within same line
+	                    if (lineWiseValidation) {
+	                        String lineKey = (line != null) ? line.trim() : "";
+	                        List<String> lineDescriptions = desPerLine.computeIfAbsent(lineKey, k -> new ArrayList<>());
+	                        if (lineDescriptions.contains(descTrimmed)) {
+	                            dto.setSaveStatus("Failed");
+	                            dto.setErrDescription("Description cannot be duplicate within the uploaded file.");
+	                            alreadyFailed = true;
+	                        }
+	                        lineDescriptions.add(descTrimmed);
+	                    } else {
+	                        if (des.contains(descTrimmed)) {
+	                            dto.setSaveStatus("Failed");
+	                            dto.setErrDescription("Description cannot be duplicate within the uploaded file.");
+	                            alreadyFailed = true;
+	                        }
+	                        des.add(descTrimmed);
 	                    }
-	                    des.add(dto.getDiscription().trim());
 	                } else {
 	                    dto.setSaveStatus("Failed");
 	                    dto.setErrDescription("Description is missing.");
@@ -2838,8 +2871,14 @@ public byte[] shutdownNonProductLineExport(String year, String plantId, String m
 	                dto.setId(idString);
 	                
 	                if (dto.getId() == null && !alreadyFailed) { // Only check DB if ID is missing (for new records) and no prior error
-	                    List<Object[]> obj = shutDownPlanRepository.findDiscriptionByPlantIdAndType("Shutdown",
-	                            plantFKId.toString(), year, dto.getDiscription());
+						List<Object[]> obj;
+	                    if (lineWiseValidation && dto.getLineId() != null && !dto.getLineId().isEmpty()) {
+	                        obj = shutDownPlanRepository.findDiscriptionByPlantIdAndTypeAndLine("Shutdown",
+	                                plantFKId.toString(), year, dto.getDiscription(), dto.getLineId());
+	                    } else {
+	                        obj = shutDownPlanRepository.findDiscriptionByPlantIdAndType("Shutdown",
+	                                plantFKId.toString(), year, dto.getDiscription());
+	                    }
 
 	                    if (obj.size() > 0) {
 	                        dto.setSaveStatus("Failed");

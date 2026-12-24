@@ -13,15 +13,18 @@ import org.springframework.stereotype.Service;
 
 import com.wks.caseengine.crude.repository.NormBasisRepository;
 import com.wks.caseengine.crude.service.NormBasisService;
+import com.wks.caseengine.entity.NormAttributeTransactions;
 import com.wks.caseengine.entity.Plants;
 import com.wks.caseengine.entity.Sites;
 import com.wks.caseengine.entity.Verticals;
 import com.wks.caseengine.exception.RestInvalidArgumentException;
 import com.wks.caseengine.message.vm.AOPMessageVM;
+import com.wks.caseengine.repository.NormAttributeTransactionsRepository;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
 import com.wks.caseengine.utility.AOPCalculationUtility;
+import com.wks.caseengine.utility.Utility;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.ParameterMode;
@@ -32,9 +35,11 @@ import jakarta.persistence.StoredProcedureQuery;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
@@ -79,6 +84,9 @@ public class NormBasisServiceImpl implements NormBasisService {
 
     @Autowired
     private AOPCalculationUtility aopCalculationUtility;
+
+    @Autowired
+    private NormAttributeTransactionsRepository normAttributeTransactionsRepository;
 
 
     @Override
@@ -180,6 +188,28 @@ public class NormBasisServiceImpl implements NormBasisService {
                     .remarks(rs.getString("Remarks"))
                     .type(rs.getString("Type"))
                     .normParameterType(rs.getString("NormParameterType"))
+                    .displayOrder(rs.getString("DisplayOrder"))
+                    .isEditable(rs.getBoolean("IsEditable"))
+                    .config(rs.getString("Config"))
+                    .build();
+            },
+            plantId.toString(), aopYear
+        );
+    }
+
+    private List<NormBasisDTO> fetchPimsThroughputFromProcedure(UUID plantId, String aopYear, String procedureName) {
+        String sql = "EXEC " + procedureName + " @plantId = ?, @aopYear = ?";
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+                String idStr = rs.getString("Id");
+                return NormBasisDTO.builder()
+                    .name(rs.getString("DisplayName"))
+                    .displayName(rs.getString("DisplayName"))
+                    .uom(rs.getString("UOM"))
+                    .attributeValue(rs.getString("AttributeValue"))
+                    .remarks(rs.getString("Remarks"))
+                    .type(rs.getString("Type"))
+                    .normParameterType(rs.getString("NormParameterType"))
+                    .normParameterId(rs.getString("NormParameter_Id") != null ? UUID.fromString(rs.getString("NormParameter_Id")) : null)
                     .displayOrder(rs.getString("DisplayOrder"))
                     .isEditable(rs.getBoolean("IsEditable"))
                     .config(rs.getString("Config"))
@@ -372,34 +402,61 @@ public List<NormBasisDTO> getPIMSThroughput(UUID plantId, String aopYear) {
         procedureName = "[RIL.AOP.Refinery].[dbo].[" + procedureName + "]";
     }
 
-    return fetchNormBasisFromProcedure(plantId, aopYear, procedureName);
+    return fetchPimsThroughputFromProcedure(plantId, aopYear, procedureName);
 }
 
 
 
-@Override
-public void updatePimsThroughput(List<NormBasisDTO> normBasisDTOs, UUID plantId, String aopYear, UUID siteId, String periodFrom, String periodTo) {
-   
-    Plants plant = plantsRepository.findById(plantId).get();
-    Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+    @Override
+	@Transactional
+	public List<NormBasisDTO> updatePimsThroughput(List<NormBasisDTO> normBasisDTOList, UUID plantId, String aopYear) {
+	
+		Plants plant = plantsRepository.findById(plantId).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
 
-    boolean refineryUtility = vertical.getName().equalsIgnoreCase("Refinery Utility");
+		List<NormBasisDTO> failedList = new ArrayList<>();
+	
+		for(NormBasisDTO normBasisDTO : normBasisDTOList) {
+	
+		UUID normParameterFKId = normBasisDTO.getNormParameterId();
+		String attributeValue = normBasisDTO.getAttributeValue();
+		String remark = normBasisDTO.getRemarks();
 
-    List<Object[]> updates = new ArrayList<>();
+        if(normParameterFKId == null) { 
+            throw new RuntimeException("Norm Parameter ID is required");
+        }
+	
+		Optional<NormAttributeTransactions> existingRecord = normAttributeTransactionsRepository
+				.findByNormParameterFKIdAndAOPMonthAndAuditYear(normParameterFKId, 4, aopYear);
+	
+		NormAttributeTransactions normAttributeTransactions;
+	
+		if (existingRecord.isPresent()) {
+			normAttributeTransactions = existingRecord.get();
+			normAttributeTransactions.setModifiedOn(new Date());
+	
+		} else {
+	
+			normAttributeTransactions = new NormAttributeTransactions();
+			normAttributeTransactions.setCreatedOn(new Date());
+			normAttributeTransactions.setNormParameterFKId(normParameterFKId);
+			normAttributeTransactions.setAopMonth(4);
+			normAttributeTransactions.setAuditYear(aopYear);
+		}
+	
+		normAttributeTransactions
+				.setAttributeValue(attributeValue);
+		normAttributeTransactions.setRemarks(remark);
+		normAttributeTransactions.setUserName(Utility.getUserName());
+		normAttributeTransactionsRepository.save(normAttributeTransactions);
+		}
+	
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
 
-    for(NormBasisDTO normBasisDTO : normBasisDTOs) {
-        updates.add(new Object[]{normBasisDTO.getAttributeValue(), normBasisDTO.getRemarks(), normBasisDTO.getId()});
-    }
-
-    if(updates.size() > 0) {
-        String sql = "update NormAttributeTransactions set AttributeValue = ?, Remarks = ? where Id = ?";
-        jdbcTemplate.batchUpdate(sql, updates);
-    }
-
-    String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
-    aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
-
-}
+		return failedList;
+		
+		}
 
 @Override
 public List<PIMSMonthlyThroughputDTO> getPIMSMonthlyThroughput(UUID plantId, String aopYear) {

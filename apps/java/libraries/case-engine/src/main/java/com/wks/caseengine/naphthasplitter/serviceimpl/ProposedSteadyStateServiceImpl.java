@@ -25,6 +25,7 @@ import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.NormAttributeTransactionsRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
 import com.wks.caseengine.repository.SiteRepository;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 @Service
@@ -44,6 +45,9 @@ public class ProposedSteadyStateServiceImpl implements ProposedSteadyStateServic
 
     @Autowired
     private SiteRepository siteRepository;
+    
+    @Autowired
+   	private AOPCalculationUtility aopCalculationUtility;
 
     @Override
     public AOPMessageVM getEnergyFactor(String year, String plantFKId) {
@@ -115,7 +119,8 @@ public class ProposedSteadyStateServiceImpl implements ProposedSteadyStateServic
     public List<EnergyFactorDTO> saveEnergyFactor(String plantId, String aopYear, List<EnergyFactorDTO> dtos) {
 
         List<EnergyFactorDTO> failedList = new ArrayList<>();
-
+        Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+    	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
         for (EnergyFactorDTO dto : dtos) {
             UUID normParameterFKId = UUID.fromString(dto.getNormParameterFKId());
             String attributeValue = dto.getValue();
@@ -154,7 +159,8 @@ public class ProposedSteadyStateServiceImpl implements ProposedSteadyStateServic
             normAttributeTransactionsRepository.save(normAttributeTransactions);
 
         }
-
+        String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+        aopCalculationUtility.enableCalculateButton(plantId, aopYear, dependentScreen);
         return failedList;
     }
 
@@ -186,7 +192,8 @@ public class ProposedSteadyStateServiceImpl implements ProposedSteadyStateServic
             List<NormsRationalizationFactorDTO> dtos) {
 
         List<NormsRationalizationFactorDTO> failedList = new ArrayList<>();
-
+        Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+    	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
         for (NormsRationalizationFactorDTO dto : dtos) {
             UUID normParameterFKId = UUID.fromString(dto.getNormParameterFKId());
             String attributeValue = dto.getValue();
@@ -225,7 +232,8 @@ public class ProposedSteadyStateServiceImpl implements ProposedSteadyStateServic
             normAttributeTransactionsRepository.save(normAttributeTransactions);
 
         }
-
+        String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+        aopCalculationUtility.enableCalculateButton(plantId, aopYear, dependentScreen);
         return failedList;
     }
 
@@ -270,23 +278,59 @@ public class ProposedSteadyStateServiceImpl implements ProposedSteadyStateServic
     @Transactional
     @Override
     public AOPMessageVM saveDataFilter(List<DataFilterDTO> dataFilterDTOList, String year) {
+        AOPMessageVM aopMessageVM = new AOPMessageVM();
+
+        if (dataFilterDTOList == null || dataFilterDTOList.isEmpty()) {
+            aopMessageVM.setCode(400);
+            aopMessageVM.setMessage("Data Filter list is empty or null");
+            return aopMessageVM;
+        }
+
+        UUID plantId = null;
 
         for (DataFilterDTO dataFilterDTO : dataFilterDTOList) {
+            if (dataFilterDTO == null) {
+                continue;
+            }
+
             Double targetValue = dataFilterDTO.getTargetValue();
             Double range = dataFilterDTO.getRange();
             String remarks = dataFilterDTO.getRemarks();
+            UUID normParameterId = dataFilterDTO.getNormParameterId();
 
-            saveDataFilterData(targetValue, 4, year, dataFilterDTO.getNormParameterId(), remarks);
-            saveDataFilterData(range, 5, year, dataFilterDTO.getNormParameterId(), remarks);
+            if (normParameterId != null) {
+                saveDataFilterData(targetValue, 4, year, normParameterId, remarks);
+                saveDataFilterData(range, 5, year, normParameterId, remarks);
+            }
+
+            if (dataFilterDTO.getPlantId() != null) {
+                plantId = dataFilterDTO.getPlantId();
+            }
         }
 
-        AOPMessageVM aopMessageVM = new AOPMessageVM();
+        if (plantId != null && plantsRepository != null && verticalRepository != null && aopCalculationUtility != null) {
+            Plants plant = plantsRepository.findById(plantId).orElse(null);
+            UUID verticalFKId = (plant != null) ? plant.getVerticalFKId() : null;
+
+            Verticals vertical = (verticalFKId != null)
+                    ? verticalRepository.findById(verticalFKId).orElse(null)
+                    : null;
+
+            String verticalName = (vertical != null) ? vertical.getName() : null;
+            String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", verticalName);
+
+            aopCalculationUtility.enableCalculateButton(
+                    plantId.toString(),
+                    year != null ? year : "",
+                    dependentScreen != null ? dependentScreen : ""
+            );
+        }
+
         aopMessageVM.setCode(200);
         aopMessageVM.setMessage("Data Filter Saved Successfully");
         return aopMessageVM;
-
     }
-
+    
     public AOPMessageVM saveDataFilterData(Double attributeValue, Integer month, String year, UUID normParameterFKId,
             String remarks) {
 

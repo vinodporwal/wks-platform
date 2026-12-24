@@ -8,7 +8,6 @@ import { getRoleName } from 'services/role-service'
 import Configuration from './Configuration/index'
 import Constants from './Constants'
 import TabAccessApiService from 'components/aop-phase-two/services/common/tabAccessApiService'
-import PIMSThroughput from './PIMSThroughput'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/pcg/productionNormsApiService'
 import Notification from 'components/aop-phase-two/common/utilities/Notification'
@@ -16,6 +15,7 @@ import ManualEntry from './ManualEntry'
 import TargetGasifierOperation from './TargetGasifierOperation'
 import GasifierOperation from './gasifierOperation'
 import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
+import { PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasisPCG = () => {
   const keycloak = useSession()

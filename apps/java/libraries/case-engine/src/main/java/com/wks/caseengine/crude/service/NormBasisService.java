@@ -17,7 +17,7 @@ public interface NormBasisService {
 
     public List<NormBasisDTO> getPIMSThroughput(UUID plantId, String aopYear);
 
-    public void updatePimsThroughput(List<NormBasisDTO> normBasisDTOs, UUID plantId, String aopYear, UUID siteId, String periodFrom, String periodTo);
+    public List<NormBasisDTO> updatePimsThroughput(List<NormBasisDTO> normBasisDTOs, UUID plantId, String aopYear);
 
     // PIMS Monthly Throughput
 

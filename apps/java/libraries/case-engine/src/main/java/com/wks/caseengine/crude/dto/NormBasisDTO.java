@@ -22,6 +22,7 @@ public class NormBasisDTO {
     private String remarks;
     private String type;
     private String normParameterType;
+    private UUID normParameterId;
     private String displayOrder;
     private boolean isEditable;
 }
