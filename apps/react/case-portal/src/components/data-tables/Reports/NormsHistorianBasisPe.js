@@ -738,13 +738,14 @@ const NormsHistorianBasisPe = () => {
   const vertName =
     dataGridStore?.verticalChange?.selectedVertical ||
     dataGridStore?.verticalObject?.name
-  const isMerox = vertName?.toLowerCase() === 'merox'
+  const lowerVert = vertName?.toLowerCase()
+  const isApiExportVertical = lowerVert === 'merox' || lowerVert === 'pcg'
 
   const isDeveloperRole =
     typeof window !== 'undefined' &&
     localStorage.getItem('developer_role') === 'true'
 
-  if (isDeveloperRole || isMerox) {
+  if (isDeveloperRole || isApiExportVertical) {
     return <NormsHistorianBasisPeApiExport />
   }
 
