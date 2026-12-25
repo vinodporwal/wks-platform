@@ -44,7 +44,7 @@ public interface CaseDefinitionService {
 	
 	List<CaseCauseDescription> getDescriptionsByCategory(Long categoryId);
 
-	List<CaseCauseCategory> getAllCategories(Long faultCategoryId);
+	List<FaultSubCategory> getFaultSubCategories(Long faultCategoryId);
 
 //	CaseDetails saveCaseDetails(CasePayload  casePayload);
 //

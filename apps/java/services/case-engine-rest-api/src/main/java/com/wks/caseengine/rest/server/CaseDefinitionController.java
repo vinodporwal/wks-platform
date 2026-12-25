@@ -37,6 +37,7 @@ import com.wks.caseengine.rest.db2.entity.CaseCauseCategory;
 import com.wks.caseengine.rest.db2.entity.CaseCauseDescription;
 import com.wks.caseengine.rest.db2.entity.CaseStatus;
 import com.wks.caseengine.rest.db2.entity.FaultCategory;
+import com.wks.caseengine.rest.db2.entity.FaultSubCategory;
 import com.wks.caseengine.rest.exception.RestInvalidArgumentException;
 import com.wks.caseengine.rest.exception.RestResourceNotFoundException;
 import com.wks.caseengine.rest.model.FaultEvents;
@@ -72,9 +73,14 @@ public class CaseDefinitionController {
 	}
 	
 	@GetMapping("/categories")
-    public List<CaseCauseCategory> getCategories(@RequestParam(required = false) Long faultCategoryId) {
-        return caseDefinitionService.getAllCategories(faultCategoryId);
-    }
+	public List<CaseCauseCategory> getCategories() {
+		return caseDefinitionService.getAllCategories();
+	}
+	
+	@GetMapping("/fault-sub-category")
+    public ResponseEntity<List<FaultSubCategory>> getFaultSubCategories(@RequestParam Long faultCategoryId) {
+    return ResponseEntity.ok(caseDefinitionService.getFaultSubCategories(faultCategoryId));
+   }
 
     @GetMapping("/descriptions")
     public ResponseEntity<List<CaseCauseDescription>> getDescriptions(@RequestParam Long categoryId) {
