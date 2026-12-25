@@ -115,6 +115,9 @@ public class CaseDefinitionServiceImpl implements CaseDefinitionService {
 
     @Autowired
     private FaultCategoryRepository faultCategoryRepository;
+
+    @Autowired
+    private FaultSubCategoryRepository faultSubCategoryRepository;
     //
     @Autowired
     private CaseStatusRepository caseStatusRepository;
@@ -359,15 +362,10 @@ if (ownerEmail != null && !ownerEmail.isBlank() && !ccList.contains(ownerEmail))
         return caseCauseCategory;
     }
     
-    public List<CaseCauseCategory> getAllCategories(Long faultCategoryId) {
-    if (faultCategoryId != null) {
-        List<CaseCauseCategory> categories = categoryRepository.findByFaultCategoryId(faultCategoryId);
-        if (!categories.isEmpty()) {
-            return categories;
-        }
-    }
-    return categoryRepository.findByFaultCategoryIdIsNull();
-}
+    @Override
+    public List<FaultSubCategory> getFaultSubCategories(Long faultCategoryId) {
+    return faultSubCategoryRepository.findByFaultCategoryId(faultCategoryId);
+  }
     public List<CaseCauseDescription> getDescriptionsByCategory(Long categoryId) {
         List<CaseCauseDescription> caseCauseDescriptions = descriptionRepository.findAllDescriptionByCategoryId(categoryId);
         return caseCauseDescriptions;
