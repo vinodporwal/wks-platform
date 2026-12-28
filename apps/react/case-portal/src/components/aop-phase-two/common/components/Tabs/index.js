@@ -75,6 +75,7 @@ export {
 export const COMMON_TABS_REGISTRY = {
   Configuration,
   Constants,
+  'Constant': Constants,
   'PIMS Throughput': PIMSThroughput,
   'PIMS Monthly Throughput': PIMSMonthlyThroughput,
   'pims-monthly-throughput': PIMSMonthlyThroughput,
