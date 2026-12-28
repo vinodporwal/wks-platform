@@ -116,6 +116,7 @@ const PowerAndSteamLoading = () => {
         minWidth: 180,
         type: 'text',
         editable: false,
+        locked: true,
       },
       {
         field: 'issuingPlantCode',
@@ -124,6 +125,7 @@ const PowerAndSteamLoading = () => {
         minWidth: 120,
         type: 'text',
         editable: false,
+        locked: true,
       },
       {
         field: 'loadingUOM',

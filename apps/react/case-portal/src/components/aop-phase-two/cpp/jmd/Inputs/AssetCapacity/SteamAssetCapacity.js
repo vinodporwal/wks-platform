@@ -130,6 +130,7 @@ const SteamAssetCapacity = ({
         minWidth: 140,
         editable: true,
         type: 'select',
+        keyboardNavigation: true,
         options: [
           { label: 1, value: 1 },
           { label: 0, value: 0 },
