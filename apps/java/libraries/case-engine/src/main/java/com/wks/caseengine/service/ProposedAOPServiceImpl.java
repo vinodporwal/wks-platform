@@ -8,9 +8,12 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.apache.poi.ss.usermodel.Cell;
@@ -236,9 +239,8 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 		try (Workbook workbook = new XSSFWorkbook();
 				ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
 			if (isAfterSave) {
-				// Error-report sheet: write all failed records into a single sheet
-				writeProposedAOPSheet(workbook, "Errors",
-						dtoList != null ? dtoList : Collections.emptyList(), true);
+				// Error report: one sheet per grade, only for grades having failed records
+				writeProposedAOPErrorSheets(workbook, dtoList != null ? dtoList : Collections.emptyList());
 			} else {
 				// Normal export: one sheet per grade
 				Plants plants = plantsRepository.findById(plantId)
@@ -280,6 +282,61 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 		} catch (Exception e) {
 			throw new RuntimeException("Failed to create Proposed AOP Excel workbook", e);
 		}
+	}
+
+	private void writeProposedAOPErrorSheets(Workbook workbook, List<ProposedAOPDTO> failedRecords) {
+		Map<UUID, String> gradeNames = getGradeNamesForRecords(failedRecords);
+
+		// LinkedHashMap keeps the sheets in the order of the imported file
+		Map<String, List<ProposedAOPDTO>> recordsBySheet = new LinkedHashMap<>();
+		// for (ProposedAOPDTO dto : failedRecords) {
+		// 	String sheetName = gradeNames.get(dto.getGradeId());
+		// 	if (sheetName == null) {
+		// 		// Grade id missing or unknown: keep the row under the sheet it came from
+		// 		sheetName = dto.getSourceSheetName() != null ? dto.getSourceSheetName() : "Unknown Grade";
+		// 	}
+		// 	recordsBySheet.computeIfAbsent(sheetName, key -> new ArrayList<>()).add(dto);
+		// }
+
+		for (ProposedAOPDTO dto : failedRecords) {
+			String sheetName = dto.getSourceSheetName() != null ? dto.getSourceSheetName() : "Unknown Grade";
+			recordsBySheet.computeIfAbsent(sheetName, key -> new ArrayList<>()).add(dto);
+		}
+
+		recordsBySheet.forEach((sheetName, records) -> writeProposedAOPSheet(workbook, sheetName, records, true));
+
+		if (workbook.getNumberOfSheets() == 0) {
+			writeProposedAOPSheet(workbook, "No Data", Collections.emptyList(), true);
+		}
+	}
+
+	private Map<UUID, String> getGradeNamesForRecords(List<ProposedAOPDTO> records) {
+		Map<UUID, String> gradeNames = new HashMap<>();
+		Set<String> loadedPlantYears = new HashSet<>();
+
+		for (ProposedAOPDTO dto : records) {
+			UUID plantId = dto.getPlantId();
+			String aopYear = dto.getAopYear();
+			if (plantId == null || aopYear == null || !loadedPlantYears.add(plantId + "_" + aopYear)) {
+				continue;
+			}
+
+			Plants plants = plantsRepository.findById(plantId)
+					.orElseThrow(() -> new RuntimeException("Plant not found"));
+			String verticalName = verticalRepository.findById(plants.getVerticalFKId())
+					.orElseThrow(() -> new RuntimeException("Vertical not found")).getName();
+
+			// Same grade source as the normal export, so the sheet names match
+			List<Map<String, Object>> gradeList = verticalName.equals("PE")
+					? getExportGradeListNOFallBack(aopYear, plantId)
+					: getExportGradeList(aopYear, plantId);
+
+			for (Map<String, Object> grade : gradeList) {
+				gradeNames.put(UUID.fromString(requiredGradeValue(grade, "gradeId").toString()),
+						requiredGradeValue(grade, "displayName", "DisplayName").toString());
+			}
+		}
+		return gradeNames;
 	}
 
 	private List<Map<String, Object>> getExportGradeList(String aopYear, UUID plantId) {
@@ -515,7 +572,10 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 						continue;
 
 					ProposedAOPDTO dto = new ProposedAOPDTO();
+					dto.setSourceSheetName(sheet.getSheetName());
 					try {
+						// Text and ID columns are read before the numeric ones, so a row with
+						// an invalid number still keeps its grade and remarks in the error file
 						Cell particularsCell = row.getCell(0);
 						if (particularsCell != null) {
 							dto.setProductName(particularsCell.toString().trim());
@@ -525,6 +585,25 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 						if (uomCell != null) {
 							dto.setUom(uomCell.toString().trim());
 						}
+
+						Cell remarksCell = row.getCell(5);
+						if (remarksCell != null) {
+							dto.setRemarks(remarksCell.toString().trim());
+						}
+
+						dto.setGradeId(readUuidCell(row.getCell(7)));
+						dto.setNormParameterId(readUuidCell(row.getCell(6)));
+
+						Cell aopYearCell = row.getCell(8);
+						if (aopYearCell != null) {
+							String val = aopYearCell.toString().trim();
+							if (!val.isEmpty())
+								dto.setAopYear(val);
+						}
+
+						dto.setId(readUuidCell(row.getCell(9)));
+						dto.setNormParameterTypeId(readUuidCell(row.getCell(10)));
+						dto.setPlantId(readUuidCell(row.getCell(11)));
 
 						Cell lastFYCell = row.getCell(2);
 						if (lastFYCell != null && lastFYCell.getCellType() != CellType.BLANK) {
@@ -557,53 +636,6 @@ public class ProposedAOPServiceImpl implements ProposedAOPService {
 								if (!val.isEmpty())
 									dto.setProposed(Double.parseDouble(val));
 							}
-						}
-
-						Cell remarksCell = row.getCell(5);
-						if (remarksCell != null) {
-							dto.setRemarks(remarksCell.toString().trim());
-						}
-
-						Cell normParamCell = row.getCell(6);
-						if (normParamCell != null) {
-							String val = normParamCell.toString().trim();
-							if (!val.isEmpty())
-								dto.setNormParameterId(UUID.fromString(val));
-						}
-
-						Cell gradeIdCell = row.getCell(7);
-						if (gradeIdCell != null) {
-							String val = gradeIdCell.toString().trim();
-							if (!val.isEmpty())
-								dto.setGradeId(UUID.fromString(val));
-						}
-
-						Cell aopYearCell = row.getCell(8);
-						if (aopYearCell != null) {
-							String val = aopYearCell.toString().trim();
-							if (!val.isEmpty())
-								dto.setAopYear(val);
-						}
-
-						Cell idCell = row.getCell(9);
-						if (idCell != null) {
-							String val = idCell.toString().trim();
-							if (!val.isEmpty())
-								dto.setId(UUID.fromString(val));
-						}
-
-						Cell normParamTypeIdCell = row.getCell(10);
-						if (normParamTypeIdCell != null) {
-							String val = normParamTypeIdCell.toString().trim();
-							if (!val.isEmpty())
-								dto.setNormParameterTypeId(UUID.fromString(val));
-						}
-
-						Cell plantIdCell = row.getCell(11);
-						if (plantIdCell != null) {
-							String val = plantIdCell.toString().trim();
-							if (!val.isEmpty())
-								dto.setPlantId(UUID.fromString(val));
 						}
 
 					} catch (Exception e) {
