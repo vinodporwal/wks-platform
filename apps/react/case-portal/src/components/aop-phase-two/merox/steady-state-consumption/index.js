@@ -33,6 +33,7 @@ const SteadyStateConsumption = () => {
     severity: 'info',
   })
   const [snackbarOpen, setSnackbarOpen] = useState(false)
+  const [calculationObject, setCalculationObject] = useState([])
 
   const valueFormat = customValueFormatterPhaseTwo(5)
   const headerMap = generateHeaderNames(AOP_YEAR)
@@ -240,6 +241,7 @@ const SteadyStateConsumption = () => {
         id: item?.id || index + 1,
         isEditable: true,
       }))
+      setCalculationObject(response?.data?.aopCalculation || [])
       setRows(formattedData)
       setOriginalRows(formattedData)
     } catch (error) {
@@ -473,6 +475,9 @@ const SteadyStateConsumption = () => {
     showExport: true,
     showImport: true,
     showCalculate: true,
+    calculateDisabled: !(
+      calculationObject && Object.keys(calculationObject).length > 0
+    ),
     ExcelName: `Steady_State_Consumption_${AOP_YEAR}`,
     showTitleNameBusiness: true,
     showTitle: true,

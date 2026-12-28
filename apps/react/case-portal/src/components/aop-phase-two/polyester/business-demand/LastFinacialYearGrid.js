@@ -117,23 +117,25 @@ const LastFinacialYearGrid = () => {
       )
       const data = response?.data || []
       if (data && Array.isArray(data)) {
-        const MONTH_FIELDS = monthsConfig.map((m) => m.field)
-        const formattedData = data.map((item, index) => ({
-          ...item,
-          idFromApi: item.id,
-          id: index,
-          originalRemark: item.remark,
-          inEdit: false,
-          april: item?.apr,
-          june: item?.jun,
-          july: item?.jul,
-          march: item?.mar,
-          Particulars: item.normParameterTypeDisplayName,
-          total: MONTH_FIELDS.reduce(
-            (sum, f) => sum + (Number(item[f]) || 0),
+        const formattedData = data.map((item, index) => {
+          const mapped = {
+            ...item,
+            idFromApi: item.id,
+            id: index,
+            originalRemark: item.remark,
+            inEdit: false,
+            april: item?.apr,
+            june: item?.jun,
+            july: item?.jul,
+            march: item?.mar,
+            Particulars: item.normParameterTypeDisplayName,
+          }
+          mapped.total = MONTH_FIELDS.reduce(
+            (sum, f) => sum + (Number(mapped[f]) || 0),
             0,
-          ),
-        }))
+          )
+          return mapped
+        })
 
         // Vertical totals row (column-wise sum) — always built from raw TPM
         const totals = {

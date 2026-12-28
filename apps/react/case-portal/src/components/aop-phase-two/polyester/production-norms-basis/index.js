@@ -12,7 +12,7 @@ import ProductionRange from './ProductionRange'
 import ReportManualEntry from './ReportManualEntry/index'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
-import { PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
+import { COMMON_TABS_REGISTRY, PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()
@@ -188,8 +188,19 @@ const ProductionNormsBasis = () => {
         return <JWAvgNorms />
        case 'PIMS Throughput':
               return <PIMSThroughput startDate={startDate} endDate={endDate} refreshData={refreshData} />
-      default:
+      default:{
+        const SharedTab = COMMON_TABS_REGISTRY[currentTabName]
+        if (SharedTab) {
+          return (
+            <SharedTab
+              startDate={startDate}
+              endDate={endDate}
+              refreshData={refreshData}
+            />
+          )
+        }
         return null
+      }
     }
   }
 

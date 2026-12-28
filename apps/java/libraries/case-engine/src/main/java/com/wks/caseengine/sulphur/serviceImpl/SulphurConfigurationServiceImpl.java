@@ -20,6 +20,7 @@ import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
 import com.wks.caseengine.sulphur.dto.SulphurConfigurationDTO;
 import com.wks.caseengine.sulphur.service.SulphurConfigurationService;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 @Service 
@@ -39,6 +40,9 @@ public class SulphurConfigurationServiceImpl implements SulphurConfigurationServ
 
     @Autowired
     private NormAttributeTransactionsRepository normAttributeTransactionsRepository;
+
+    @Autowired
+    private AOPCalculationUtility aopCalculationUtility;
 
     @Override
     public AOPMessageVM getConfigurationData(UUID plantId, String aopYear) {
@@ -111,6 +115,9 @@ public class SulphurConfigurationServiceImpl implements SulphurConfigurationServ
 @Override
 public List<SulphurConfigurationDTO> saveConfigurationData(List<SulphurConfigurationDTO> configurationDTOList, String plantId, String year) { 
 
+    Plants plants = plantsRepository.findById(UUID.fromString(plantId)).get();
+    String verticalName = verticalRepository.findById(plants.getVerticalFKId()).get().getName();
+
     List<SulphurConfigurationDTO> failedList = new ArrayList<>();
 
     for(SulphurConfigurationDTO configurationDTO : configurationDTOList) { 
@@ -134,6 +141,9 @@ public List<SulphurConfigurationDTO> saveConfigurationData(List<SulphurConfigura
           }
 
     }
+
+    String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", verticalName);
+    aopCalculationUtility.enableCalculateButton(plantId.toString(), year, dependentScreen);
 
     return failedList;
 
