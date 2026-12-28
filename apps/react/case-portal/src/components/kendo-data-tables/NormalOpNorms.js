@@ -147,7 +147,10 @@ const NormalOpNormsScreen = () => {
       (isPEPP ||
         isPET ||
         IS_ELASTOMER_HMD_SBR ||
-        IS_ELASTOMER_JMD_HIIR) &&
+        IS_ELASTOMER_JMD_HIIR ||
+        IS_PVC_VMD ||
+        IS_PVC_DMD ||
+        IS_PVC_HMD) &&
       !gradeId
     )
       return
@@ -155,17 +158,7 @@ const NormalOpNormsScreen = () => {
     let response
 
     try {
-    if(IS_PVC_VMD ||
-        IS_PVC_DMD ||
-        IS_PVC_HMD){
-        response =
-          await NormalOperationNormsApiService.getSteadyStateConsumptionGradeWise(
-            keycloak,
-            gradeId,
-            PLANT_ID,
-            AOP_YEAR,
-          )
-    }else {
+      {
         response =
           await NormalOperationNormsApiService.getNormalOperationNormsData(
             keycloak,
@@ -592,16 +585,7 @@ const NormalOpNormsScreen = () => {
       }))
 
       if (payload.length > 0) {
-        const response = (IS_PVC_VMD ||
-        IS_PVC_DMD ||
-        IS_PVC_HMD) ?
-          await NormalOperationNormsApiService.saveSteadyStateConsumptionGradeWise(
-            PLANT_ID,
-            payload,
-            keycloak,
-            gradeId,
-            AOP_YEAR,
-          ) :
+        const response =
           await NormalOperationNormsApiService.saveNormalOperationNormsData(
             PLANT_ID,
             payload,
@@ -864,7 +848,10 @@ const NormalOpNormsScreen = () => {
         isPEPP ||
         isPET ||
         IS_ELASTOMER_HMD_SBR ||
-        IS_ELASTOMER_JMD_HIIR
+        IS_ELASTOMER_JMD_HIIR ||
+        IS_PVC_VMD ||
+        IS_PVC_DMD ||
+        IS_PVC_HMD
       ) {
         await NormalOperationNormsApiService.getNormalOpsNormsExcelpe(
           keycloak,
@@ -872,15 +859,6 @@ const NormalOpNormsScreen = () => {
           AOP_YEAR,
           EXCEL_EXPORT_TITLE,
           SCREEN_NAME,
-        )
-      } else if (IS_PVC_VMD ||
-        IS_PVC_DMD ||
-        IS_PVC_HMD){
-        await NormalOperationNormsApiService.exportSteadyStateConsumptionGradeWise(
-          keycloak,
-          PLANT_ID,
-          AOP_YEAR,
-          `${EXCEL_EXPORT_TITLE}_${SCREEN_NAME}`,
         )
       } else {
         await NormalOperationNormsApiService.getNormalOpsNormsExcel(
@@ -923,16 +901,6 @@ const NormalOpNormsScreen = () => {
             AOP_YEAR,
             gradeId,
           )
-      } else if (IS_PVC_VMD ||
-        IS_PVC_DMD ||
-        IS_PVC_HMD){
-        response = await NormalOperationNormsApiService.importSteadyStateConsumptionGradeWise(
-          rawFile,
-          keycloak,
-          PLANT_ID,
-          AOP_YEAR,
-          gradeId,
-        )
       } else {
         response = await NormalOperationNormsApiService.saveNormalOpsNormsExcel(
           rawFile,
