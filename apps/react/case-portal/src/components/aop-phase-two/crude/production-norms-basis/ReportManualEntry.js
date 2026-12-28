@@ -4,12 +4,13 @@ import { generateHeaderNames } from 'components/aop-phase-two/common/utilities/g
 import { useSelector } from 'react-redux'
 import { ProductionTabApiService } from 'components/aop-phase-two/services/common/productionTabApiService'
 import { useSession } from 'SessionStoreContext'
-import ValueFormatterPhaseTwo from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
+import { customValueFormatterPhaseTwo } from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
+import { formatDateForAPI } from 'components/aop-phase-two/common/utilities/helper'
 
-const ReportManualEntry = () => {
+const ReportManualEntry = ({startDate, endDate, refreshData}) => {
   const keycloak = useSession()
 
   const [modifiedCells, setModifiedCells] = useState({})
@@ -28,7 +29,7 @@ const ReportManualEntry = () => {
   const prevYearFormatted = `${start - 1}-${(start - 1 + 1).toString().slice(-2)}`
 
   const headerMap = generateHeaderNames(prevYearFormatted)
-  const valueFormat = ValueFormatterPhaseTwo()
+  const valueFormat = customValueFormatterPhaseTwo(5)
   const [rows, setRows] = useState([])
   const [originalRows, setOriginalRows] = useState([])
   const [remarkDialogOpen, setRemarkDialogOpen] = useState(false)
@@ -49,7 +50,7 @@ const ReportManualEntry = () => {
       field: 'UOM',
       title: 'UOM',
       widthT: 80,
-      minWidth: 60,
+      minWidth: 100,
       type: 'text',
       editable: false,
     },
@@ -58,7 +59,7 @@ const ReportManualEntry = () => {
       title: headerMap[4],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -69,7 +70,7 @@ const ReportManualEntry = () => {
       title: headerMap[5],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -80,7 +81,7 @@ const ReportManualEntry = () => {
       title: headerMap[6],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -91,7 +92,7 @@ const ReportManualEntry = () => {
       title: headerMap[7],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -102,7 +103,7 @@ const ReportManualEntry = () => {
       title: headerMap[8],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -113,7 +114,7 @@ const ReportManualEntry = () => {
       title: headerMap[9],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -124,7 +125,7 @@ const ReportManualEntry = () => {
       title: headerMap[10],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -135,7 +136,7 @@ const ReportManualEntry = () => {
       title: headerMap[11],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -146,7 +147,7 @@ const ReportManualEntry = () => {
       title: headerMap[12],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -157,7 +158,7 @@ const ReportManualEntry = () => {
       title: headerMap[1],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -168,7 +169,7 @@ const ReportManualEntry = () => {
       title: headerMap[2],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -179,7 +180,7 @@ const ReportManualEntry = () => {
       title: headerMap[3],
       editable: true,
       widthT: 100,
-      minWidth: 80,
+      minWidth: 100,
       align: 'left',
       headerAlign: 'left',
       type: 'number1',
@@ -303,13 +304,16 @@ const ReportManualEntry = () => {
 
     const payload = modifiedData
     try {
-      console.log('Saving report manual entry data:', payload)
-
+      const periodFrom = formatDateForAPI(startDate)
+      const periodTo = formatDateForAPI(endDate)
       const response =
         await ProductionTabApiService.saveReportManualEntryData(
           keycloak,
           AOP_YEAR,
+          PLANT_ID,
           payload,
+          periodFrom,
+          periodTo
         )
 
       setModifiedCells({})
@@ -335,12 +339,16 @@ const ReportManualEntry = () => {
 
     setLoading(true)
     try {
+      const periodFrom = formatDateForAPI(startDate)
+      const periodTo = formatDateForAPI(endDate)
       const response =
         await ProductionTabApiService.importReportManualEntryExcel(
           file,
           keycloak,
           PLANT_ID,
           AOP_YEAR,
+          periodFrom,
+          periodTo
         )
 
       if (response?.code === 200) {
