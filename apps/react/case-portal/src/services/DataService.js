@@ -616,6 +616,7 @@ async function getProductionVolDataBasisPe(
   mode,
   PLANT_ID,
   AOP_YEAR,
+  cacheExport = false,
 ) {
   let url = `${Config.CaseEngineUrl}/task/data-set-norms-historian?plantId=${PLANT_ID}&year=${AOP_YEAR}&type=${reportType}`
 
@@ -629,6 +630,10 @@ async function getProductionVolDataBasisPe(
 
   if (mode !== undefined) {
     url += `&mode=${mode}`
+  }
+
+  if (cacheExport === true) {
+    url += `&cacheExport=true`
   }
 
   const headers = {
@@ -654,6 +659,7 @@ async function exportNormsHistorianExcel(
   PLANT_ID,
   AOP_YEAR,
   fileName,
+  exportId = null,
 ) {
   let url = `${Config.CaseEngineUrl}/task/data-set-norms-historian-export?plantId=${encodeURIComponent(PLANT_ID)}&year=${encodeURIComponent(AOP_YEAR)}&type=${encodeURIComponent(reportType)}`
 
@@ -663,6 +669,10 @@ async function exportNormsHistorianExcel(
 
   if (periodTo !== undefined && periodTo !== null) {
     url += `&periodTo=${encodeURIComponent(periodTo)}`
+  }
+
+  if (exportId) {
+    url += `&exportId=${encodeURIComponent(exportId)}`
   }
 
   const headers = {

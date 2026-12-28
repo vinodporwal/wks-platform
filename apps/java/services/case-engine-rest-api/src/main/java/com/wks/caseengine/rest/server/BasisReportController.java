@@ -3,9 +3,13 @@ package com.wks.caseengine.rest.server;
 
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,8 +33,14 @@ public class BasisReportController {
 	private BasisReportService basisReportService;
 	
 	@GetMapping(value="/data-set-norms-historian")
-	public ResponseEntity<AOPMessageVM> getNormhistorian(@RequestParam String plantId,@RequestParam String year,@RequestParam(value="periodFrom", required=false) String periodFrom,@RequestParam(value="periodTo", required=false) String periodTo,@RequestParam(value="type", required=false) String type){
-		AOPMessageVM response=basisReportService.getNormhistorian(plantId,year,periodFrom,periodTo,type);
+	public ResponseEntity<AOPMessageVM> getNormhistorian(
+			@RequestParam String plantId,
+			@RequestParam String year,
+			@RequestParam(value="periodFrom", required=false) String periodFrom,
+			@RequestParam(value="periodTo", required=false) String periodTo,
+			@RequestParam(value="type", required=false) String type,
+			@RequestParam(value="cacheExport", required=false, defaultValue="false") boolean cacheExport){
+		AOPMessageVM response=basisReportService.getNormhistorian(plantId,year,periodFrom,periodTo,type,cacheExport);
 		return ResponseEntity.status(response.getCode()).body(response);
 	}
 
@@ -48,12 +58,17 @@ public class BasisReportController {
 	
 	
 	@GetMapping(value = "/data-set-norms-historian-export")
-	public ResponseEntity<byte[]> exportNormhistorian(
-			@RequestParam String plantId,@RequestParam String year,@RequestParam(value="periodFrom", required=false) String periodFrom,@RequestParam(value="periodTo", required=false) String periodTo,@RequestParam(value="type", required=false) String type
+	public ResponseEntity<Resource> exportNormhistorian(
+			@RequestParam String plantId,
+			@RequestParam String year,
+			@RequestParam(value="periodFrom", required=false) String periodFrom,
+			@RequestParam(value="periodTo", required=false) String periodTo,
+			@RequestParam(value="type", required=false) String type,
+			@RequestParam(value="exportId", required=false) String exportId
 	        ) {
 	    try {
-			
-	        byte[] excelBytes = basisReportService.exportNormhistorian(plantId,year,periodFrom,periodTo,type); //excelService.generateFlexibleExcel(data, plantId, year);//productionVolumeDataReportExportService.getReportForPlantProductionPlanData(plantId, year, reportType);
+	        Path excelFile = basisReportService.exportNormhistorianFile(plantId, year, periodFrom, periodTo, type, exportId);
+	        Resource resource = new FileSystemResource(excelFile);
 
 	        HttpHeaders headers = new HttpHeaders();
 	        headers.setContentType(MediaType.parseMediaType(
@@ -61,9 +76,9 @@ public class BasisReportController {
 	        headers.setContentDisposition(ContentDisposition.builder("attachment")
 	                .filename("Norm_Historian.xlsx")
 	                .build());
-	        headers.setContentLength(excelBytes.length);
+	        headers.setContentLength(Files.size(excelFile));
 
-	        return new ResponseEntity<>(excelBytes, headers, HttpStatus.OK);
+	        return new ResponseEntity<>(resource, headers, HttpStatus.OK);
 	    } catch (Exception e) {
 	        return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
 	    }
