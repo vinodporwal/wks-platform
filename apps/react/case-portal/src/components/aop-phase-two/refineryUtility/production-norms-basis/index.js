@@ -11,6 +11,7 @@ import TabAccessApiService from 'components/aop-phase-two/services/common/tabAcc
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/merox/productionNormsApiService'
 import Notification from 'components/aop-phase-two/common/utilities/Notification'
 import Constants from './Constants'
+import PIMSThroughput from './PIMSThroughput'
 import PIMSMontlyThroughput from 'components/aop-phase-two/crude/production-norms-basis/PIMSMontlyThroughput'
 import JWAvgNorms from 'components/aop-phase-two/crude/production-norms-basis/JWAvgNorms'
 import ProductionDemands from './ProductionDemand'
@@ -25,7 +26,6 @@ import ResinConsumption from './ResinConsumption'
 import AntiScalant from './AntiScalant'
 import AntiFoam from './AntiFoam'
 import ResignRequired from './ResignRequired'
-import { PIMSThroughput } from 'components/aop-phase-two/common/components/Tabs/index'
 
 const ProductionNormsBasis = () => {
   const keycloak = useSession()

@@ -395,10 +395,6 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 				saveConfigurationData(dto.getNormParameterFKId(), year, String.valueOf(dto.getMay()), dto.getRemarks(), 5);
 				saveConfigurationData(dto.getNormParameterFKId(), year, String.valueOf(dto.getJun()), dto.getRemarks(), 6);
 			}
-			Plants plant = plantsRepository.findById((plantFKId)).get();
-	    	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
-	    	String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
-	        aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);
 		return failedRecords;
 	}
 	
@@ -417,11 +413,7 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 				saveConfigurationData(dto.getNormParameterFKId(), year, String.valueOf(dto.getMay()), dto.getRemarks(), 5);
 				
 			}
-			Plants plant = plantsRepository.findById(plantFKId).get();
-			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
-			String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
-			aopCalculationUtility.enableCalculateButton(plantFKId.toString(), year, dependentScreen);	
-		    
+
 		return failedRecords;
 	}
 
@@ -3131,10 +3123,7 @@ public class VgohtNormBasisServiceImpl implements VgohtNormBasisService {
 			}
 		}
 
-			Plants plant = plantsRepository.findById(UUID.fromString(plantFKId)).get();
-	    	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
-	    	String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
-	        aopCalculationUtility.enableCalculateButton(plantFKId, year, dependentScreen);
+
 		return failedList;
 			
 		} catch (Exception ex) {

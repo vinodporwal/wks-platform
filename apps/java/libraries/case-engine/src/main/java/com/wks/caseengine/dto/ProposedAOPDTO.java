@@ -2,8 +2,6 @@ package com.wks.caseengine.dto;
 
 import java.util.UUID;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -33,8 +31,4 @@ public class ProposedAOPDTO {
     private Boolean isEditable;
     private String saveStatus;
     private String errDescription;
-
-    /** Worksheet an imported row was read from; used only to build the import error file. */
-    @JsonIgnore
-    private String sourceSheetName;
 }
