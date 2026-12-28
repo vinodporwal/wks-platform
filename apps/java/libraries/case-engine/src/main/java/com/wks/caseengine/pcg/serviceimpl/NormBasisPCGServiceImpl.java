@@ -145,6 +145,10 @@ public class NormBasisPCGServiceImpl implements NormBasisPCGService {
 
 	@Transactional
 	public AOPMessageVM saveNormBasis(List<NormBasisPCGDTO> normBasisDTOList, String aopYear, String plantId) {
+
+		Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 		if (normBasisDTOList == null || normBasisDTOList.isEmpty()) {
 			return null;
 		}
@@ -160,6 +164,9 @@ public class NormBasisPCGServiceImpl implements NormBasisPCGService {
 			saveOrUpdateTransaction(paramId, 5, aopYear, dto.getRange(), remarks);
 			saveOrUpdateTransaction(paramId, 6, aopYear, dto.getSelection(), remarks);
 		}
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
+
 		AOPMessageVM aopMessageVM = new AOPMessageVM();
 		aopMessageVM.setCode(200);
 		aopMessageVM.setData(aopMessageVM);
@@ -391,6 +398,14 @@ public class NormBasisPCGServiceImpl implements NormBasisPCGService {
 	normAttributeTransactions.setUserName(Utility.getUserName());
 	transactionsRepository.save(normAttributeTransactions);
 
+	UUID plantId = targetGasifierFilterDTO.getPlantId();
+	if(plantId != null) { 
+		Plants plant = plantsRepository.findById(plantId).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantId.toString(), year, dependentScreen);
+	}
+
 	AOPMessageVM aopMessageVM = new AOPMessageVM();
 	aopMessageVM.setCode(200);
 	aopMessageVM.setMessage("Target Gasifier Filters Saved Successfully");
@@ -441,6 +456,15 @@ public class NormBasisPCGServiceImpl implements NormBasisPCGService {
         saveTargetActualDafThroughtFilterData(targetValue, 4, year, targetActualDafThroughtFilterDTO.getNormParameterId(), remarks);
         saveTargetActualDafThroughtFilterData(range, 5, year, targetActualDafThroughtFilterDTO.getNormParameterId(), remarks);
       }
+
+	  UUID plantId = targetActualDafThroughtFilterDTOList.get(0).getPlantId();
+		if(plantId != null) { 
+			Plants plant = plantsRepository.findById(plantId).get();
+			Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+			String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+			aopCalculationUtility.enableCalculateButton(plantId.toString(), year, dependentScreen);
+		}
+
 
 	AOPMessageVM aopMessageVM = new AOPMessageVM();
 	aopMessageVM.setCode(200);
@@ -610,6 +634,9 @@ public AOPMessageVM saveTargetActualDafThroughtFilterData(Double attributeValue,
 			throw new IllegalArgumentException("Plant ID and AOP Year are required");
 		}
 
+		Plants plant = plantsRepository.findById(UUID.fromString(plantId)).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
 		for (TCGTransactionDTO tcgTransactionDTO : tcgTransactionDTOList) {
 			
 			if(tcgTransactionDTO.getNormparameterFkId() == null || tcgTransactionDTO.getNormparameterFkId().isEmpty()) { 
@@ -620,6 +647,10 @@ public AOPMessageVM saveTargetActualDafThroughtFilterData(Double attributeValue,
 				saveTCGTransactionDataInDB(tcgTransactionDTO, month, aopYear);
 			}
 		}
+
+
+		String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+		aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
 
 		AOPMessageVM aopMessageVM = new AOPMessageVM();
 		aopMessageVM.setCode(200);
