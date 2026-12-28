@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react'
 import { Box } from '@mui/material'
 import { generateHeaderNames } from 'components/aop-phase-two/common/utilities/generateHeaders'
 import { useSelector } from 'react-redux'
-import { ProductionNormsApiService } from 'components/aop-phase-two/services/vgoht/productionNormsApiService'
+import { ProductionTabApiService } from 'components/aop-phase-two/services/common/productionTabApiService'
 import { useSession } from 'SessionStoreContext'
 import ValueFormatterPhaseTwo from 'components/aop-phase-two/common/ValueFormatterPhaseTwo'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
 import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
-import { configurationAndReportManualEntryResponse } from '../dummyData'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 
 const ReportManualEntry = () => {
@@ -205,22 +204,19 @@ const ReportManualEntry = () => {
   const fetchReportManualEntryData = async () => {
     setLoading(true)
     try {
-      // const res = await ProductionNormsApiService.getReportManualEntryData(
-      //   keycloak,
-      //   PLANT_ID,
-      //   AOP_YEAR,
-      // )
-      const res = configurationAndReportManualEntryResponse.data
+      const res = await ProductionTabApiService.getReportManualEntryData(
+        keycloak,
+        PLANT_ID,
+        AOP_YEAR,
+      )
 
-      if (res?.length === 0) {
+      const list = Array.isArray(res) ? res : res?.data || []
+      if (list?.length === 0) {
         setRows([])
-        setSnackbarOpen(true)
-        setSnackbarData({ message: 'No data found', severity: 'info' })
         return
       }
 
-      console.log('Report Manual Entry data:', res)
-      const formattedData = res?.map((item, index) => ({
+      const formattedData = list?.map((item, index) => ({
         ...item,
         remarks: item.remarks || '',
         id: item?.id || index + 1,
@@ -229,8 +225,6 @@ const ReportManualEntry = () => {
       setOriginalRows(formattedData)
     } catch (error) {
       console.error('Error fetching report manual entry data:', error)
-      setSnackbarOpen(true)
-      setSnackbarData({ message: 'Error fetching data', severity: 'error' })
     } finally {
       setLoading(false)
     }
@@ -312,7 +306,7 @@ const ReportManualEntry = () => {
       console.log('Saving report manual entry data:', payload)
 
       const response =
-        await ProductionNormsApiService.saveReportManualEntryData(
+        await ProductionTabApiService.saveReportManualEntryData(
           keycloak,
           AOP_YEAR,
           payload,
@@ -342,7 +336,7 @@ const ReportManualEntry = () => {
     setLoading(true)
     try {
       const response =
-        await ProductionNormsApiService.importReportManualEntryExcel(
+        await ProductionTabApiService.importReportManualEntryExcel(
           file,
           keycloak,
           PLANT_ID,
@@ -419,7 +413,7 @@ const ReportManualEntry = () => {
     })
 
     try {
-      await ProductionNormsApiService.exportReportManualEntryExcel(
+      await ProductionTabApiService.exportReportManualEntryExcel(
         keycloak,
         PLANT_ID,
         AOP_YEAR,

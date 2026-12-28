@@ -33,9 +33,9 @@ export const REPORT_MANUAL_ENTRY_VARIANTS = [
   {
     key: 'polyester',
     match: {
-      vertical: ['polyester', 'filament (pfy)', 'staple (psf)'],
+      vertical: ['filament (pfy)', 'staple (psf)', 'py-pet'],
     },
-    Component: PolyesterReportManualEntry,
+    Component: CrudeReportManualEntry,
     config: {},
   },
   {
