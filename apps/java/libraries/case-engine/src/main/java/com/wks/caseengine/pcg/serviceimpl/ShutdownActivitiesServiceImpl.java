@@ -48,6 +48,7 @@ import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.SlowdownPlanRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
 import com.wks.caseengine.service.ShutDownPlanService;
+import com.wks.caseengine.utility.AOPCalculationUtility;
 import com.wks.caseengine.utility.Utility;
 
 @Service
@@ -82,6 +83,9 @@ public class ShutdownActivitiesServiceImpl implements ShutdownActivitiesService 
     
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private AOPCalculationUtility aopCalculationUtility;
 
     @Override
     public List<GasifierDropdownDTO> getGasifierDropdown(UUID plantId, String aopYear) {
@@ -676,6 +680,10 @@ public class ShutdownActivitiesServiceImpl implements ShutdownActivitiesService 
 	
         List<ShutdownSNGTransactionDTO> failedList = new ArrayList<>();
 
+        Plants plants = plantsRepository.findById(plantId).get();
+        String verticalName = verticalRepository.findById(plants.getVerticalFKId()).get().getName();    
+      
+
 
 			UUID plantMaintenanceId = shutDownPlanService.findIdByPlantIdAndMaintenanceTypeName(plantId, "Shutdown");
 			if (plantMaintenanceId == null) {
@@ -755,6 +763,9 @@ public class ShutdownActivitiesServiceImpl implements ShutdownActivitiesService 
 					failedList.add(shutdownSNGTransactionDTO);
 				}
 			}
+
+             String dependentScreen = aopCalculationUtility.resolveDependentScreen("shutdown-transactions", verticalName);
+	        aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
 	
 		return failedList;
 	}

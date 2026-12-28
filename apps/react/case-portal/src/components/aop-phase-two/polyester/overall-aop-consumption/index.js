@@ -143,20 +143,18 @@ const OverallAopConsumption = () => {
       //   minWidth: 160,
       // },
     ]
-    if (isFilament || isStaple) {
-      defaultColumns.push({
-        field: 'ytd',
-        title: 'WtAvg (YTD)',
-        editable: false,
-        type: 'number1',
-        hidden: false,
-        format: valueFormat,
-        minWidth: 150,
-      })
-    }
+    defaultColumns.push({
+      field: 'ytd',
+      title: 'WtAvg (YTD)',
+      editable: false,
+      type: 'number1',
+      hidden: false,
+      format: valueFormat,
+      minWidth: 150,
+    })
 
     return defaultColumns
-  }, [isFilament, isStaple])
+  }, [])
 
 
   const fetchGradeDropdowns = async () => {
