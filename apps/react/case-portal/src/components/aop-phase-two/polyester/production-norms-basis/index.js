@@ -188,7 +188,7 @@ const ProductionNormsBasis = () => {
         return <JWAvgNorms />
        case 'PIMS Throughput':
               return <PIMSThroughput startDate={startDate} endDate={endDate} refreshData={refreshData} />
-      default:
+      default:{
         const SharedTab = COMMON_TABS_REGISTRY[currentTabName]
         if (SharedTab) {
           return (
@@ -200,6 +200,7 @@ const ProductionNormsBasis = () => {
           )
         }
         return null
+      }
     }
   }
 
