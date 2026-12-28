@@ -50,6 +50,10 @@ export const OutputApiService = {
   // Used in: Outputs/fuel-consumption/index.js (Fuel Consumption output report)
   getFuelConsumption,
   exportFuelConsumptionExcel,
+
+  // Used in: Outputs/intersite-steam/index.js (Intersite Steam output grid)
+  getIntersiteSteamTransferMonthly,
+  exportIntersiteSteamTransferMonthlyExcel,
 }
 
 // ===================== GENERIC HELPERS ===================== //
@@ -1016,6 +1020,78 @@ async function exportFuelConsumptionExcel(
     return { success: true, message: 'Excel exported successfully' }
   } catch (e) {
     console.error('Error exporting fuel consumption Excel:', e)
+    return Promise.reject(e)
+  }
+}
+
+// ===================== || INTERSITE STEAM OUTPUT APIs || ===================== //
+// GET /task/jmd/intersite-steam-transfer-monthly?aopYear=...
+// Calls SP CPP_JMD_GetIntersiteSteamTransferMonthly on dbo.CPPInterSiteSteamTransferMonthly.
+// Returns all intersite steam transfer rows for the financial year.
+// Each row contains: fromPlantName, fromPlantCode, toPlantName, toPlantCode,
+// steamGrade, uom, and 12 monthly pairs (aprMt/aprTph → marMt/marTph).
+async function getIntersiteSteamTransferMonthly(keycloak, aopYear) {
+  const url = `${Config.CaseEngineUrl}/task/jmd/intersite-steam-transfer-monthly?aopYear=${aopYear}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.error('Error fetching intersite steam transfer monthly data:', e)
+    return await Promise.reject(e)
+  }
+}
+
+// GET /task/jmd/intersite-steam-transfer-monthly/export?aopYear=...
+async function exportIntersiteSteamTransferMonthlyExcel(
+  keycloak,
+  aopYear,
+  EXCEL_NAME,
+) {
+  const url = `${Config.CaseEngineUrl}/task/jmd/intersite-steam-transfer-monthly/export?aopYear=${aopYear}`
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(
+        `Failed to export Excel: ${resp.status} ${resp.statusText}`,
+      )
+    }
+    const blob = await resp.blob()
+    const urlBlob = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = urlBlob
+
+    // Extract filename from Content-Disposition header if available
+    const contentDisposition = resp.headers.get('content-disposition')
+    let downloadFileName = EXCEL_NAME
+    if (contentDisposition) {
+      const filenameMatch = contentDisposition.match(/filename="?([^";\n]+)"?/i)
+      if (filenameMatch && filenameMatch[1]) {
+        downloadFileName = filenameMatch[1]
+      }
+    }
+
+    a.download = downloadFileName
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(urlBlob)
+
+    return { success: true, message: 'Excel exported successfully' }
+  } catch (e) {
+    console.error('Error exporting intersite steam transfer monthly Excel:', e)
     return Promise.reject(e)
   }
 }

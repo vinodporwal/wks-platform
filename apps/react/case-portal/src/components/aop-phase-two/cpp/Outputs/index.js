@@ -18,6 +18,7 @@ import MonthlyAssetDispatch from './monthly-asset-dispatch/index'
 import FuelAllocation from './fuel-allocation'
 import FuelConsumption from './fuel-consumption'
 import KPIData from './KPI'
+import IntersiteSteam from './intersite-steam'
 
 const Outputs = () => {
   const dataGridStore = useSelector((state) => state.dataGridStore)
@@ -65,6 +66,8 @@ const Outputs = () => {
         return <FuelConsumption />
       case 'KPI':
         return <KPIData />
+      case 'Intersite Steam':
+        return <IntersiteSteam />
 
       default:
         return null

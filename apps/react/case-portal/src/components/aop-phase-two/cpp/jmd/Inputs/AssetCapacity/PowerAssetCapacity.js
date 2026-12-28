@@ -134,6 +134,7 @@ const PowerAssetCapacity = ({
           { label: 1, value: 1 },
           { label: 0, value: 0 },
         ],
+        keyboardNavigation: true,
         // wholeNumberOnly: true,
         // errorMessage: 'Enter 0 (False) or 1 (True) only.',
         // minValue: 0,
