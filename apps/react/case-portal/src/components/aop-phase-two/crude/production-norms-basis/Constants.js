@@ -104,9 +104,9 @@ const Constants = ({ startDate, endDate, refreshData }) => {
 
       const formattedData = result?.map((item, index) => ({
         ...item,
-        remarks: item.remarks || '',
+        remarks: item?.remarks || '',
         id: item?.id || index + 1,
-        type: item?.type || item?.Type
+        type: item?.type || item?.Type || ''
       }))
       setRows(formattedData)
       setOriginalRows(formattedData)

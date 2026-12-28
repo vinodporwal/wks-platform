@@ -114,7 +114,7 @@ const ConstantsTab = ({
     ...item,
     remarks: item.remarks || '',
     id: item?.id || index + 1,
-    type: item?.type || item?.Type,
+    type: item?.type || item?.Type || '',
   })
 
   useEffect(() => {
@@ -261,11 +261,11 @@ const ConstantsTab = ({
       await apiService.saveConstantsData(
         keycloak,
         AOP_YEAR,
-        payload,
         PLANT_ID,
         SITE_ID,
         periodFrom,
         periodTo,
+        payload,
       )
 
       setModifiedCells({})
