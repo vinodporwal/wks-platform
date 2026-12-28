@@ -31,7 +31,6 @@ const OverallAopConsumption = () => {
     severity: 'info',
   })
   const [snackbarOpen, setSnackbarOpen] = useState(false)
-  const [calculationObject, setCalculationObject] = useState([])
 
   const { isReleaseDisabled, handleRelease, ReleaseDialogComponent } =
     useReleaseAOP({
@@ -241,7 +240,6 @@ const OverallAopConsumption = () => {
             isEditable: false,
           }
         }) || []
-      setCalculationObject(response?.data?.aopCalculation || [])
       setRows(data)
     } catch (error) {
       console.error('Error fetching overall AOP consumption data:', error)
@@ -297,9 +295,6 @@ const OverallAopConsumption = () => {
     allAction: true,
     downloadExcelBtnFromUI: true,
     showCalculate: true,
-    calculateDisabled: !(
-      calculationObject && Object.keys(calculationObject).length > 0
-    ),
     showReleaseBtn: true,
     isReleaseDisabled: isReleaseDisabled,
     ExcelName: EXCEL_EXPORT_TITLE,

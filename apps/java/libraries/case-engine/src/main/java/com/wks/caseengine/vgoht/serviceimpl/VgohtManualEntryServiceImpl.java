@@ -15,7 +15,6 @@ import java.util.UUID;
 import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +26,6 @@ import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.repository.PlantsRepository;
 import com.wks.caseengine.repository.SiteRepository;
 import com.wks.caseengine.repository.VerticalsRepository;
-import com.wks.caseengine.utility.AOPCalculationUtility;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -49,12 +47,6 @@ public class VgohtManualEntryServiceImpl implements VgohtManualEntryService {
 
     @org.springframework.beans.factory.annotation.Autowired
     private VerticalsRepository verticalsRepository;
-    
-    @Autowired
-   	private AOPCalculationUtility aopCalculationUtility;
-    
-    @Autowired
-    private VerticalsRepository verticalRepository;
 
     private static final Set<String> NON_MONTH_COLUMNS = new HashSet<>(Arrays.asList("Particulars", "UOM", "Remarks"));
 
@@ -267,10 +259,7 @@ public class VgohtManualEntryServiceImpl implements VgohtManualEntryService {
             aopMessageVM.setMessage("Failed to save data: " + e.getMessage());
             aopMessageVM.setData(null);
         }
-        Plants plant = plantsRepository.findById((plantId)).get();
-    	Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
-        String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
-        aopCalculationUtility.enableCalculateButton(plantId.toString(), aopYear, dependentScreen);
+
         return aopMessageVM;
     }
 
