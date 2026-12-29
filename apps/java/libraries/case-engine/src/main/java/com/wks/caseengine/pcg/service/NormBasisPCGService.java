@@ -1,6 +1,7 @@
 package com.wks.caseengine.pcg.service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.web.multipart.MultipartFile;
@@ -8,6 +9,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.wks.caseengine.dto.NormBasisPCGDTO;
 import com.wks.caseengine.message.vm.AOPMessageVM;
 import com.wks.caseengine.pcg.dto.GasifierDropdownAopBasisDTO;
+import com.wks.caseengine.pcg.dto.GasifierO2DafFilterDTO;
 import com.wks.caseengine.pcg.dto.OtherMonthlyInputs;
 import com.wks.caseengine.pcg.dto.TCGTransactionDTO;
 import com.wks.caseengine.pcg.dto.TCGTransactionDropDownDTO;
@@ -37,6 +39,10 @@ public interface NormBasisPCGService {
     public AOPMessageVM getTCGTransactionDropDownParameterWiseData(String plantId, String aopYear);
 
     public AOPMessageVM saveTargetActualDafThroughtFilter(List<TargetActualDafThroughtFilterDTO> targetActualDafThroughtFilterDTOList, String year);
+
+    public Map<String, Object> getGasifierO2DafFilter(UUID plantId, String aopYear);
+
+    public AOPMessageVM saveGasifierO2DafFilter(List<GasifierO2DafFilterDTO> gasifierO2DafFilterDTOList, String year);
 
     public AOPMessageVM saveTCGTransactionData(List<TCGTransactionDTO> tcgTransactionDTOList, String plantId, String aopYear);
 

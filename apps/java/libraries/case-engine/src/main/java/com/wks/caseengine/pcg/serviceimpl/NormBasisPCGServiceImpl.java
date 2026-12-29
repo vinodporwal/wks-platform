@@ -42,6 +42,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Optional;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.ParameterMode;
@@ -50,6 +51,7 @@ import jakarta.persistence.Query;
 import jakarta.persistence.StoredProcedureQuery;
 import com.wks.caseengine.dto.NormBasisPCGDTO;
 import com.wks.caseengine.pcg.dto.GasifierDropdownAopBasisDTO;
+import com.wks.caseengine.pcg.dto.GasifierO2DafFilterDTO;
 import com.wks.caseengine.pcg.dto.OtherMonthlyInputs;
 import com.wks.caseengine.pcg.dto.TCGTransactionDTO;
 import com.wks.caseengine.pcg.dto.TCGTransactionDropDownDTO;
@@ -502,6 +504,165 @@ public AOPMessageVM saveTargetActualDafThroughtFilterData(Double attributeValue,
 	aopMessageVM.setCode(200);
 	aopMessageVM.setMessage("Target Actual DAF Throught Filter Data Saved Successfully");
 	return aopMessageVM;
+	}
+
+	@Override
+	public Map<String, Object> getGasifierO2DafFilter(UUID plantId, String aopYear) {
+		Plants plants = plantsRepository.findById(plantId)
+				.orElseThrow(() -> new RuntimeException("Plant not found"));
+		String verticalName = verticalRepository.findById(plants.getVerticalFKId())
+				.orElseThrow(() -> new RuntimeException("Vertical not found")).getName();
+		String siteName = siteRepository.findById(plants.getSiteFkId())
+				.orElseThrow(() -> new RuntimeException("Site not found")).getName();
+
+		String procedureName = verticalName + "_" + siteName + "_GetGasifierO2DAFFilters";
+		String sql = "EXEC " + "[" + procedureName + "]" + " @plantId = ?, @aopYear = ?, @type = ?";
+
+		List<Map<String, Object>> columns = new ArrayList<>();
+		final String[] gridTitleHolder = { "O2/DAF Filter" };
+		java.util.Set<String> numberFields = new java.util.HashSet<>();
+		java.util.Set<String> idFields = new java.util.HashSet<>();
+		java.util.Set<String> remarkFields = new java.util.HashSet<>();
+
+		jdbcTemplate.query(sql, rs -> {
+			String gridTitle = null;
+			try { gridTitle = rs.getString("gridTitle"); } catch (Exception ignored) {}
+			if (gridTitle != null && !gridTitle.isBlank()) {
+				gridTitleHolder[0] = gridTitle;
+			}
+
+			String field = rs.getString("field");
+			String title = rs.getString("title");
+			String type = rs.getString("type");
+			Boolean editable = rs.getObject("editable") != null && rs.getBoolean("editable");
+			Boolean hidden = rs.getObject("hidden") != null && rs.getBoolean("hidden");
+			Integer widthT = rs.getObject("widthT") != null ? rs.getInt("widthT") : null;
+			Integer minWidth = rs.getObject("minWidth") != null ? rs.getInt("minWidth") : null;
+			String format = rs.getString("format");
+			String role = rs.getString("role");
+			Integer aopMonth = rs.getObject("aopMonth") != null ? rs.getInt("aopMonth") : null;
+
+			Map<String, Object> colMeta = new LinkedHashMap<>();
+			colMeta.put("field", field);
+			colMeta.put("title", title != null ? title : field);
+			colMeta.put("type", type != null ? type : "text");
+			colMeta.put("editable", editable);
+			colMeta.put("hidden", hidden);
+			if (widthT != null) colMeta.put("widthT", widthT);
+			if (minWidth != null) colMeta.put("minWidth", minWidth);
+			if (format != null) colMeta.put("format", format);
+			if (role != null) colMeta.put("role", role);
+			if (aopMonth != null) colMeta.put("aopMonth", aopMonth);
+
+			if ("number".equalsIgnoreCase(type)) numberFields.add(field);
+			if ("id".equalsIgnoreCase(role)) idFields.add(field);
+			if ("remark".equalsIgnoreCase(role)) remarkFields.add(field);
+
+			columns.add(colMeta);
+		}, plantId.toString(), aopYear, "metadata");
+
+		List<Map<String, Object>> rows = new ArrayList<>();
+		jdbcTemplate.query(sql, rs -> {
+			java.sql.ResultSetMetaData metaData = rs.getMetaData();
+			int colCount = metaData.getColumnCount();
+			Map<String, Object> rowMap = new LinkedHashMap<>();
+
+			for (int i = 1; i <= colCount; i++) {
+				String colLabel = metaData.getColumnLabel(i);
+				Object val = rs.getObject(i);
+
+				if (remarkFields.contains(colLabel) || "remarks".equalsIgnoreCase(colLabel)) {
+					rowMap.put(colLabel, val != null ? val.toString() : "");
+				} else if (idFields.contains(colLabel) || "GasifierOperationId".equalsIgnoreCase(colLabel)) {
+					rowMap.put(colLabel, val != null ? val.toString() : null);
+				} else if (numberFields.contains(colLabel)) {
+					if (val != null) {
+						try {
+							val = Double.valueOf(val.toString());
+						} catch (NumberFormatException ignored) {
+							// keep original value if not numeric
+						}
+					}
+					rowMap.put(colLabel, val);
+				} else if ("isActive".equalsIgnoreCase(colLabel) || "isEditable".equalsIgnoreCase(colLabel)) {
+					boolean flag = val instanceof Boolean ? (Boolean) val
+							: (val instanceof Number ? ((Number) val).intValue() != 0 : Boolean.parseBoolean(String.valueOf(val)));
+					rowMap.put("isActive".equalsIgnoreCase(colLabel) ? "isActive" : "isEditable", val != null ? flag : true);
+				} else {
+					rowMap.put(colLabel, val);
+				}
+			}
+
+			rowMap.put("aopYear", aopYear);
+			rowMap.put("plantId", plantId.toString());
+			rows.add(rowMap);
+		}, plantId.toString(), aopYear, "data");
+
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("gridTitle", gridTitleHolder[0]);
+		result.put("columns", columns);
+		result.put("rows", rows);
+		return result;
+	}
+
+	@Transactional
+	@Override
+	public AOPMessageVM saveGasifierO2DafFilter(List<GasifierO2DafFilterDTO> gasifierO2DafFilterDTOList, String year) {
+		if (gasifierO2DafFilterDTOList == null || gasifierO2DafFilterDTOList.isEmpty()) {
+			AOPMessageVM aopMessageVM = new AOPMessageVM();
+			aopMessageVM.setCode(400);
+			aopMessageVM.setMessage("No data provided to save");
+			return aopMessageVM;
+		}
+
+		for (GasifierO2DafFilterDTO dto : gasifierO2DafFilterDTOList) {
+			UUID normParameterFKId = dto.getGasifierOperationId();
+			if (normParameterFKId == null) {
+				throw new IllegalArgumentException("Missing GasifierOperationId for row: " + dto.getGOperation());
+			}
+
+			saveGasifierO2DafFilterData(dto.getO2Daf(), 4, year, normParameterFKId, dto.getRemarks());
+			saveGasifierO2DafFilterData(dto.getRange(), 5, year, normParameterFKId, dto.getRemarks());
+		}
+
+		UUID plantId = gasifierO2DafFilterDTOList.get(0).getPlantId();
+		if (plantId != null) {
+			Plants plant = plantsRepository.findById(plantId).orElse(null);
+			if (plant != null) {
+				Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).orElse(null);
+				if (vertical != null) {
+					String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+					aopCalculationUtility.enableCalculateButton(plantId.toString(), year, dependentScreen);
+				}
+			}
+		}
+
+		AOPMessageVM aopMessageVM = new AOPMessageVM();
+		aopMessageVM.setCode(200);
+		aopMessageVM.setMessage("Gasifier O2/DAF Filter Saved Successfully");
+		return aopMessageVM;
+	}
+
+	private void saveGasifierO2DafFilterData(Double attributeValue, Integer month, String year, UUID normParameterFKId, String remarks) {
+		Optional<NormAttributeTransactions> existingRecord = transactionsRepository
+				.findByNormParameterFKIdAndAopMonthAndAuditYear(normParameterFKId, month, year);
+
+		NormAttributeTransactions normAttributeTransactions;
+		if (existingRecord.isPresent()) {
+			normAttributeTransactions = existingRecord.get();
+			normAttributeTransactions.setModifiedOn(new Date());
+		} else {
+			normAttributeTransactions = new NormAttributeTransactions();
+			normAttributeTransactions.setCreatedOn(new Date());
+			normAttributeTransactions.setNormParameterFKId(normParameterFKId);
+			normAttributeTransactions.setAopMonth(month);
+			normAttributeTransactions.setAuditYear(year);
+		}
+
+		normAttributeTransactions.setAttributeValue(attributeValue != null ? attributeValue.toString() : "0.0");
+		normAttributeTransactions.setRemarks(remarks != null ? remarks : "");
+		normAttributeTransactions.setUserName(Utility.getUserName());
+		transactionsRepository.save(normAttributeTransactions);
 	}
 
 	@Override
