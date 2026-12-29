@@ -7,6 +7,7 @@ import AdvanceKendoTable from '../../common/AdvanceKendoTable/index'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import { generateExcelName } from '../../common/utilities/excelNameUtil'
 import { downloadBase64Excel } from '../../common/utilities/downloadBase64Excel'
+import { callNormsHistorianAfterChange } from '../../common/utilities/normsHistorianUtil'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/pcg/productionNormsApiService'
 import { validateRowDataWithRemarks } from 'components/aop-phase-two/common/commonUtilityFunctions'
 
@@ -255,6 +256,14 @@ const GasifierO2DafFilter = ({ onSaveSuccess }) => {
         })
         setSnackbarOpen(true)
         setModifiedCells({})
+
+        await callNormsHistorianAfterChange({
+          keycloak,
+          plantId: PLANT_ID,
+          aopYear: AOP_YEAR,
+          verticalName: VERTICAL_NAME,
+          plantName: PLANT_NAME,
+        })
 
         await Promise.all([
           fetchData(),
