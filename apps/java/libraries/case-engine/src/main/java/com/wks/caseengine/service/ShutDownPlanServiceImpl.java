@@ -4,6 +4,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.sql.CallableStatement;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -41,6 +43,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import java.time.Duration;
 import com.wks.caseengine.dto.MonthWiseDataDTO;
@@ -150,10 +153,19 @@ public class ShutDownPlanServiceImpl implements ShutDownPlanService {
 	}
 
 	@Override
+	@Transactional
 	public List<ShutDownPlanDTO> findMaintenanceDetailsByPlantIdAndType(UUID plantId, String maintenanceTypeName,
 			String year) {
 		List<ShutDownPlanDTO> dtoList = new ArrayList<>();
+		Plants plant = plantsRepository.findById(plantId).get();
+		Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
+		boolean meg = vertical.getName().equalsIgnoreCase("MEG");
+		
 		try {
+			
+
 			List<Object[]> listOfSite = shutDownPlanRepository
 					.findMaintenanceDetailsByPlantIdAndType(maintenanceTypeName, plantId.toString(), year);
 			for (Object[] result : listOfSite) {
@@ -185,11 +197,45 @@ public class ShutDownPlanServiceImpl implements ShutDownPlanService {
 				dto.setShutdownRate(result[10] != null ? result[10].toString() : null);
 				dtoList.add(dto);
 			}
+           // SP call to cleanup shutdown consumption data as per months available in shutdown activity.
+			if (meg) {
+				String spName = vertical.getName() + "_" + site.getName() + "_CleanupShutdownNorms";
+				executeShutdownCleanupSP(spName, plantId.toString(), year);
+			}
+
+
 			return dtoList;
 		} catch (IllegalArgumentException e) {
 			throw new RestInvalidArgumentException("Invalid UUID format for Plant ID", e);
 		} catch (Exception ex) {
 			throw new RuntimeException("Failed to fetch data", ex);
+		}
+	}
+
+	
+	private void executeShutdownCleanupSP(String spName, String plantId, String year) throws SQLException {
+		Connection connection = DataSourceUtils.getConnection(dataSource);
+		try {
+
+			// check if the procedure exists
+			try (PreparedStatement statement = connection.prepareStatement("SELECT OBJECT_ID(?, 'P')")) {
+				statement.setString(1, spName);
+				try (ResultSet resultSet = statement.executeQuery()) {
+					if (!resultSet.next() || resultSet.getObject(1) == null) {
+						return;
+					}
+				}
+			}
+			
+			// execute the procedure
+			try (CallableStatement statement = connection
+					.prepareCall("{call " + spName + "(?, ?)}")) {
+				statement.setString(1, plantId);
+				statement.setString(2, year);
+				statement.execute();
+			}
+		} finally {
+			DataSourceUtils.releaseConnection(connection, dataSource);
 		}
 	}
 
