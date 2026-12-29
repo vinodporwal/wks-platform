@@ -946,8 +946,8 @@ async function getSelectedPlantOwner(keycloak, plantId) {
   }
 }
 
-async function saveSelectedPlantOwner(keycloak, plantId, payload) {
-  const url = `${Config.CaseEngineUrl}/task/selected-plant-owner?plantFKId=${plantId}`
+async function saveSelectedPlantOwner(keycloak, plantId, payload, year) {
+  const url = `${Config.CaseEngineUrl}/task/selected-plant-owner?plantFKId=${plantId}&year=${year}`
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
