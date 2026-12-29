@@ -1529,6 +1529,7 @@ return {
           <p><strong>${getLabel('caseTitle')}</strong>: ${containerData.caseTitle}</p>
           <p><strong>${getLabel('caseAssignedTo')}</strong>: ${containerData.caseAssignedTo}</p>
           <p><strong>${getLabel('faultCategory')}</strong>: ${getFaultCategoryLabel(containerData.faultCategory)}</p>
+          <p><strong>${getLabel('faultSubCategory') || 'Fault Sub Category'}</strong>: ${containerData.faultSubCategory ? (document.querySelector('.formio-component-faultSubCategory .choices__item--selectable')?.textContent?.replace(/Remove item/gi, '').trim() || containerData.faultSubCategory) : ''}</p>
           <p class="print-field--full"><strong>${getLabel('caseDescription')}</strong>: ${containerData.caseDescription}</p>
         </div>
       </section>
