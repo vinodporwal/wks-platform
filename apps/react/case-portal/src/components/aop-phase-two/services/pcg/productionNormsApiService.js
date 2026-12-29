@@ -48,6 +48,10 @@ export const ProductionNormsApiService = {
   getTargetActualDafThroughtFilter,
   saveTargetActualDafThroughtFilter,
 
+  // Gasifier O2/DAF Filter APIs
+  getGasifierO2DafFilter,
+  saveGasifierO2DafFilter,
+
   // Configuration Execution & Norms Historian APIs
   getConfigurationExecutionDetails,
   getProductionVolDataBasisPe,
@@ -809,6 +813,56 @@ async function saveTargetActualDafThroughtFilter(keycloak, year, payload) {
     return json(keycloak, resp)
   } catch (e) {
     console.error('Error in saveTargetActualDafThroughtFilter:', e)
+    return Promise.reject(e)
+  }
+}
+
+/**
+ * Get Gasifier O2/DAF Filter
+ * GET /task/gasifier-o2-daf-filter?plantId=&aopYear=
+ */
+async function getGasifierO2DafFilter(keycloak, plantId, aopYear) {
+  const url = `${Config.CaseEngineUrl}/task/gasifier-o2-daf-filter?plantId=${plantId}&aopYear=${aopYear}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.error('Error in getGasifierO2DafFilter:', e)
+    return Promise.reject(e)
+  }
+}
+
+/**
+ * Save Gasifier O2/DAF Filter
+ * POST /task/gasifier-o2-daf-filter?year=
+ */
+async function saveGasifierO2DafFilter(keycloak, year, payload) {
+  const url = `${Config.CaseEngineUrl}/task/gasifier-o2-daf-filter?year=${year}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.error('Error in saveGasifierO2DafFilter:', e)
     return Promise.reject(e)
   }
 }
