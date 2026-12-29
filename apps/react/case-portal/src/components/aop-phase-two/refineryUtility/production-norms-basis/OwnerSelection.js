@@ -155,6 +155,7 @@ const OwnerSelection = () => {
         keycloak,
         PLANT_ID,
         payload,
+        AOP_YEAR
       )
 
       if (response && response.code === 200) {
