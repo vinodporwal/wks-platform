@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.wks.caseengine.pcg.service.NormBasisPCGService;
 import com.wks.caseengine.pcg.dto.GasifierDropdownAopBasisDTO;
+import com.wks.caseengine.pcg.dto.GasifierO2DafFilterDTO;
 import com.wks.caseengine.pcg.dto.OtherMonthlyInputs;
 import com.wks.caseengine.pcg.dto.TCGTransactionDTO;
 import com.wks.caseengine.pcg.dto.TargetActualDafThroughtFilterDTO;
@@ -24,6 +25,7 @@ import com.wks.caseengine.message.vm.AOPMessageVM;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import com.wks.caseengine.dto.NormBasisPCGDTO;
 
@@ -118,6 +120,33 @@ public class NormBasisPCGController {
     @PostMapping("/gasifier-target-actual-daf-throughput")
     public ResponseEntity<AOPMessageVM> saveTargetActualDafThroughtFilter(@RequestBody List<TargetActualDafThroughtFilterDTO> targetActualDafThroughtFilterDTOList, @RequestParam String year) {
         AOPMessageVM aopMessageVM = normBasisService.saveTargetActualDafThroughtFilter(targetActualDafThroughtFilterDTOList, year);
+        return ResponseEntity.ok(aopMessageVM);
+    }
+
+    @GetMapping("/gasifier-o2-daf-filter")
+    public ResponseEntity<AOPMessageVM> getGasifierO2DafFilter(
+            @RequestParam String plantId,
+            @RequestParam String aopYear) {
+
+        if (plantId == null || plantId.isEmpty() || aopYear == null || aopYear.isEmpty()) {
+            throw new IllegalArgumentException("Plant ID and AOP Year are required");
+        }
+
+        Map<String, Object> result = normBasisService.getGasifierO2DafFilter(
+                UUID.fromString(plantId), aopYear);
+
+        AOPMessageVM aopMessageVM = new AOPMessageVM();
+        aopMessageVM.setCode(200);
+        aopMessageVM.setData(result);
+        aopMessageVM.setMessage("Gasifier O2/DAF Filter Fetched Successfully");
+        return ResponseEntity.ok(aopMessageVM);
+    }
+
+    @PostMapping("/gasifier-o2-daf-filter")
+    public ResponseEntity<AOPMessageVM> saveGasifierO2DafFilter(
+            @RequestBody List<GasifierO2DafFilterDTO> gasifierO2DafFilterDTOList,
+            @RequestParam String year) {
+        AOPMessageVM aopMessageVM = normBasisService.saveGasifierO2DafFilter(gasifierO2DafFilterDTOList, year);
         return ResponseEntity.ok(aopMessageVM);
     }
 
