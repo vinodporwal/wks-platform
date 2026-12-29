@@ -5,6 +5,7 @@ import { useSession } from 'SessionStoreContext'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import AdvanceKendoTable from 'components/aop-phase-two/common/AdvanceKendoTable/index'
 import TargetActualDafThroughput from './targetActualDafThroughput'
+import GasifierO2DafFilter from './GasifierO2DafFilter'
 import { ProductionNormsApiService } from 'components/aop-phase-two/services/pcg/productionNormsApiService'
 
 const GasifierOperation = () => {
@@ -33,9 +34,9 @@ const GasifierOperation = () => {
       {
         field: 'displayName',
         title: 'G Operation',
-        width: 400,
-        widthT: 400,
-        minWidth: 350,
+        width: 200,
+        widthT: 200,
+        minWidth: 200,
         type: 'text',
         editable: false,
       },
@@ -154,6 +155,11 @@ const GasifierOperation = () => {
       <LoaderBackdrop open={!!loading} />
       <Box>
         <TargetActualDafThroughput onSaveSuccess={fetchData} />
+      </Box>
+
+      {/* O2/DAF Filter Grid */}
+      <Box sx={{ mt: 3 }}>
+        <GasifierO2DafFilter onSaveSuccess={fetchData} />
       </Box>
 
       {/* Target Actual DAF Throughput Grid */}

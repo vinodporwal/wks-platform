@@ -40,6 +40,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -70,6 +71,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.sql.CallableStatement;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -1004,6 +1007,7 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
     }
 
 	@Override
+	@Transactional
 	public List<AOPMCCalculatedDataDTO> editAOPMCCalculatedData(List<AOPMCCalculatedDataDTO> aOPMCCalculatedDataDTOList,
 			boolean isFromExcel, String year, String plantId) {
 		Plants plant = plantsRepository.findById(UUID.fromString(plantId))
@@ -1012,6 +1016,9 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
 				.orElseThrow(() -> new IllegalArgumentException("Invalid vertical ID"));
 		Sites site = siteRepository.findById(plant.getSiteFkId())
                 .orElseThrow(() -> new IllegalArgumentException("Invalid site ID"));
+
+		boolean ptaDmd = vertical.getName().equalsIgnoreCase("PTA") && site.getName().equalsIgnoreCase("DMD");
+
 		try {
 			boolean outerChanged = false;
 			// String finYear = "";
@@ -1155,6 +1162,12 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
 
 			}
 
+			// SP call logic for PTA DMD 
+			if(ptaDmd) {
+				String procedureName = vertical.getName() + "_" + site.getName() + "_CalculatePTARate";
+				executePtaRateSP(procedureName, plantId, year);	    
+			}
+
 			List<ScreenMapping> screenMappingList = screenMappingRepository
 					.findByDependentScreen("production-volume-data");
 			for (ScreenMapping screenMapping : screenMappingList) {
@@ -1175,6 +1188,50 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
 		} catch (Exception ex) {
 			ex.printStackTrace();
 			throw new RuntimeException("Failed to edit data", ex);
+		}
+	}
+
+	private void executePtaRateSP(String procedureName, String plantId, String year) throws SQLException { 
+
+		String callSql = "{call " + procedureName + "(?, ?)}";
+
+		try (Connection connection = dataSource.getConnection()) {
+
+			//skip silently when SP is missing
+			if (!isStoredProcedureExists(connection, procedureName)) {
+				return;
+			}
+
+			try (CallableStatement stmt = connection.prepareCall(callSql)) {
+
+				stmt.setString(1, plantId); // @plantId
+				stmt.setString(2, year); // @FinYear
+
+				// execute() works whether or not the SP returns a result set
+				boolean isResultSet = stmt.execute();
+
+				// Drain all results so that errors raised later in the SP are not missed
+				while (isResultSet || stmt.getUpdateCount() != -1) {
+					isResultSet = stmt.getMoreResults();
+				}
+
+				if (!connection.getAutoCommit()) {
+					connection.commit();
+				}
+			}
+		}
+	}
+
+	private boolean isStoredProcedureExists(Connection connection, String procedureName) throws SQLException {
+
+		String checkSql = "SELECT CASE WHEN OBJECT_ID(?, 'P') IS NOT NULL THEN 1 ELSE 0 END";
+
+		try (PreparedStatement stmt = connection.prepareStatement(checkSql)) {
+			stmt.setString(1, procedureName);
+
+			try (ResultSet rs = stmt.executeQuery()) {
+				return rs.next() && rs.getInt(1) == 1;
+			}
 		}
 	}
 	
