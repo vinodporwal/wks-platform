@@ -913,4 +913,162 @@ private boolean isValueChanged(String oldVal, String newVal) {
         return !oldVal.trim().equalsIgnoreCase(newVal.trim());
     }
 }
+
+@Override
+    public List<NormBasisDTO> getConfigurationData(UUID plantId, String year) {
+        
+        Plants plant = plantsRepository.findById(plantId).get();
+		Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+		Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+
+        String procedureName = vertical.getName()+"_"+"GetConfiguration_Constant";
+  
+        List<NormBasisDTO> normBasisDTOs = fetchConfigurationDataFromProcedure(plantId, year, procedureName);
+
+            String startYear = String.valueOf(Integer.parseInt(year.substring(0, 4))  );
+            String normCycleStarts = startYear + "-" + "04" + "-" + "01"; 
+                
+            String normsPreparationTime = null;
+
+            boolean foundNormsPreparationTime = false;
+            boolean foundNormsCycleStart = false;
+            boolean foundDaysRemainingTime = false;
+
+                for(NormBasisDTO normBasisDTO : normBasisDTOs) {  
+
+                    if(normBasisDTO.getDisplayName().equals("Norms Preparation Date")) {  
+                        normsPreparationTime = normBasisDTO.getAttributeValue();
+                        foundNormsPreparationTime = true;
+                    }
+
+                    if (normBasisDTO.getDisplayName().equals("Norms Cycle Start")) {
+                        normBasisDTO.setAttributeValue(normCycleStarts);  
+                        foundNormsCycleStart = true;
+                    }
+
+                }
+
+            for(NormBasisDTO normBasisDTO : normBasisDTOs) {  
+             
+            if(normBasisDTO.getDisplayName().equals("Days remaining time from norms preparation time to AOP next cycle start")) {   
+
+         LocalDate normsPreparationTimeDate =
+        LocalDate.parse(normsPreparationTime.substring(0,10));
+
+         LocalDate normCycleStartsDate =
+        LocalDate.parse(normCycleStarts.substring(0,10));
+                 long daysBetween = ChronoUnit.DAYS.between(normsPreparationTimeDate, normCycleStartsDate);
+
+                 normBasisDTO.setAttributeValue(String.valueOf(daysBetween));
+
+                 foundDaysRemainingTime = true;
+            }
+        }
+
+         if(!(foundNormsPreparationTime && foundNormsCycleStart && foundDaysRemainingTime)) {  
+
+            throw new RuntimeException("Norms Preparation Time or Norms Cycle Start or Days remaining time from norms preparation time to AOP next cycle start are not found");
+         }
+          return normBasisDTOs;
+
+    }
+
+    private List<NormBasisDTO> fetchConfigurationDataFromProcedure(UUID plantId, String year, String procedureName) {
+        String sql = "EXEC " + procedureName + " @plantId = ?, @aopYear = ?";
+        return jdbcTemplate.query(sql, (rs, rowNum) -> {
+                String idStr = rs.getString("Id");
+                return NormBasisDTO.builder()
+                    .id(idStr != null ? UUID.fromString(idStr) : null)
+                    .name(rs.getString("DisplayName"))
+                    .displayName(rs.getString("DisplayName"))
+                    .uom(rs.getString("UOM"))
+                    .attributeValue(rs.getString("AttributeValue"))
+                    .remarks(rs.getString("Remarks"))
+                    .type(rs.getString("Type"))
+                    .normParameterType(rs.getString("NormParameterType"))
+                    .normParameterId(rs.getString("NormParameterId") != null ? UUID.fromString(rs.getString("NormParameterId")) : null)
+                    .displayOrder(rs.getString("DisplayOrder"))
+                    .isEditable(rs.getBoolean("IsEditable"))
+                    .config(rs.getString("Config"))
+                    .build();
+            },
+            plantId.toString(), year
+        );
+    }
+
+    @Override
+	@Transactional
+	public AOPMessageVM saveConfigurationData(List<NormBasisDTO> normBasisDTOList, UUID plantId, String year, UUID siteId, String periodFrom, String periodTo) {
+	
+        Plants plant = plantsRepository.findById(plantId).get();
+        Verticals vertical = verticalRepository.findById(plant.getVerticalFKId()).get();
+        Sites site = siteRepository.findById(plant.getSiteFkId()).get();
+
+        boolean crude = vertical.getName().equalsIgnoreCase("CRUDE");
+	
+		for(NormBasisDTO normBasisDTO : normBasisDTOList) {
+	
+		UUID normParameterFKId = normBasisDTO.getNormParameterId();
+		String attributeValue = normBasisDTO.getAttributeValue();
+		String remark = normBasisDTO.getRemarks();
+
+        if(normParameterFKId == null) { 
+            throw new IllegalArgumentException("Norm Parameter ID is required");
+        }
+	
+		Optional<NormAttributeTransactions> existingRecord = normAttributeTransactionsRepository
+				.findByNormParameterFKIdAndAOPMonthAndAuditYear(normParameterFKId, 4, year);
+	
+		NormAttributeTransactions normAttributeTransactions;
+	
+		if (existingRecord.isPresent()) {
+			normAttributeTransactions = existingRecord.get();
+			normAttributeTransactions.setModifiedOn(new Date());
+	
+		} else {
+	
+			normAttributeTransactions = new NormAttributeTransactions();
+			normAttributeTransactions.setCreatedOn(new Date());
+			normAttributeTransactions.setNormParameterFKId(normParameterFKId);
+			normAttributeTransactions.setAopMonth(4);
+			normAttributeTransactions.setAuditYear(year);
+		}
+	
+		normAttributeTransactions
+				.setAttributeValue(attributeValue);
+		normAttributeTransactions.setRemarks(remark);
+		normAttributeTransactions.setUserName(Utility.getUserName());
+		normAttributeTransactionsRepository.save(normAttributeTransactions);
+		}
+
+         // call the norm calculation procedure
+         String procedureName = null;
+         if(crude) {  
+             procedureName = vertical.getName()+"_"+site.getName() +"_LoadConfiguration";
+         }
+         else {
+             procedureName = vertical.getName()+"_"+site.getName()+"_"+  plant.getName() +"_"+"NormCalculation";
+         }
+     
+      String errorMessage = executeNormCalculationProcedure(plantId, year, siteId, periodFrom, periodTo, procedureName );
+     
+      AOPMessageVM aopMessageVM = new AOPMessageVM();
+     
+      if(errorMessage != null ) { 
+     
+         aopMessageVM.setCode(422);
+         aopMessageVM.setMessage(errorMessage);
+         return aopMessageVM;
+     
+      }
+     
+       String dependentScreen = aopCalculationUtility.resolveDependentScreen("configuration", vertical.getName());
+       aopCalculationUtility.enableCalculateButton(plantId.toString(), year, dependentScreen);
+     
+       aopMessageVM.setCode(200);
+       aopMessageVM.setMessage("Norm Calculations Executed Successfully");
+       return aopMessageVM;
+   
+		}
+
 }

@@ -231,6 +231,20 @@ public class AverageAssetLoadingServiceImpl implements AverageAssetLoadingServic
         dto.setFebLoading(getBigDecimalOrNull(rs, "Feb_Loading"));
         dto.setMarLoading(getBigDecimalOrNull(rs, "Mar_Loading"));
 
+        // Free Steam Factor (GT assets only)
+        dto.setAprFreeSteamFactor(getBigDecimalOrNull(rs, "Apr_FreeSteamFactor"));
+        dto.setMayFreeSteamFactor(getBigDecimalOrNull(rs, "May_FreeSteamFactor"));
+        dto.setJunFreeSteamFactor(getBigDecimalOrNull(rs, "Jun_FreeSteamFactor"));
+        dto.setJulFreeSteamFactor(getBigDecimalOrNull(rs, "Jul_FreeSteamFactor"));
+        dto.setAugFreeSteamFactor(getBigDecimalOrNull(rs, "Aug_FreeSteamFactor"));
+        dto.setSepFreeSteamFactor(getBigDecimalOrNull(rs, "Sep_FreeSteamFactor"));
+        dto.setOctFreeSteamFactor(getBigDecimalOrNull(rs, "Oct_FreeSteamFactor"));
+        dto.setNovFreeSteamFactor(getBigDecimalOrNull(rs, "Nov_FreeSteamFactor"));
+        dto.setDecFreeSteamFactor(getBigDecimalOrNull(rs, "Dec_FreeSteamFactor"));
+        dto.setJanFreeSteamFactor(getBigDecimalOrNull(rs, "Jan_FreeSteamFactor"));
+        dto.setFebFreeSteamFactor(getBigDecimalOrNull(rs, "Feb_FreeSteamFactor"));
+        dto.setMarFreeSteamFactor(getBigDecimalOrNull(rs, "Mar_FreeSteamFactor"));
+
         return dto;
     }
 
@@ -257,6 +271,10 @@ public class AverageAssetLoadingServiceImpl implements AverageAssetLoadingServic
         CellStyle headerStyle = ExcelStyles.createHeaderStyle(workbook);
         CellStyle subHeaderStyle = ExcelStyles.createHeaderStyle(workbook);
         CellStyle dataStyle = ExcelStyles.createDataStyle(workbook);
+        // Applied only to cells that actually contain a number (inside setBigDecimalCell),
+        // so text columns and any future ID/code columns keep the plain data style.
+        // "################" after the decimal shows all significant decimals as stored (no rounding).
+        CellStyle numberStyle = ExcelStyles.createNumericStyle(workbook, "#,##0.################");
 
         String startYearSuffix = aopYear.length() >= 4 ? aopYear.substring(2, 4) : "";
         String endYearSuffix = aopYear.length() >= 7 ? aopYear.substring(5, 7) : "";
@@ -270,7 +288,7 @@ public class AverageAssetLoadingServiceImpl implements AverageAssetLoadingServic
         };
 
         // Sub-column labels for each month
-        String[] subCols = {"Gen.Qty", "Op. Hours", "Part Loading", "Avg. Loading", "Heat Rate"};
+        String[] subCols = {"Gen.Qty", "Op. Hours", "Part Loading", "Avg. Loading", "Heat Rate", "Free Steam Factor"};
 
         String[] baseHeaders = {
             "CPP Plant", "Asset Name", "Asset Type", "Gen. Utility", "UOM"
@@ -290,9 +308,9 @@ public class AverageAssetLoadingServiceImpl implements AverageAssetLoadingServic
             Cell cell = headerRow1.createCell(col);
             cell.setCellValue(month);
             cell.setCellStyle(headerStyle);
-            // Span 5 sub-columns via merge
-            sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(0, 0, col, col + 4));
-            col += 5;
+            // Span 6 sub-columns via merge
+            sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(0, 0, col, col + 5));
+            col += 6;
         }
 
         // ── Row 1: sub-column headers ──
@@ -329,88 +347,100 @@ public class AverageAssetLoadingServiceImpl implements AverageAssetLoadingServic
             setStringCell(row.createCell(col++), dto.getUom(), dataStyle);
 
             // April
-            setBigDecimalCell(row.createCell(col++), dto.getAprGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getAprOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getAprLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getAprAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getAprHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAprGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAprOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAprLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAprAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAprHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAprFreeSteamFactor(), dataStyle, numberStyle);
 
             // May
-            setBigDecimalCell(row.createCell(col++), dto.getMayGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getMayOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getMayLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getMayAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getMayHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMayGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMayOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMayLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMayAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMayHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMayFreeSteamFactor(), dataStyle, numberStyle);
 
             // June
-            setBigDecimalCell(row.createCell(col++), dto.getJunGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJunOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJunLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJunAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJunHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJunGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJunOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJunLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJunAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJunHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJunFreeSteamFactor(), dataStyle, numberStyle);
 
             // July
-            setBigDecimalCell(row.createCell(col++), dto.getJulGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJulOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJulLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJulAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJulHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJulGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJulOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJulLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJulAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJulHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJulFreeSteamFactor(), dataStyle, numberStyle);
 
             // August
-            setBigDecimalCell(row.createCell(col++), dto.getAugGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getAugOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getAugLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getAugAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getAugHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAugGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAugOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAugLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAugAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAugHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getAugFreeSteamFactor(), dataStyle, numberStyle);
 
             // September
-            setBigDecimalCell(row.createCell(col++), dto.getSepGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getSepOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getSepLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getSepAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getSepHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getSepGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getSepOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getSepLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getSepAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getSepHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getSepFreeSteamFactor(), dataStyle, numberStyle);
 
             // October
-            setBigDecimalCell(row.createCell(col++), dto.getOctGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getOctOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getOctLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getOctAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getOctHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getOctGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getOctOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getOctLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getOctAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getOctHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getOctFreeSteamFactor(), dataStyle, numberStyle);
 
             // November
-            setBigDecimalCell(row.createCell(col++), dto.getNovGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getNovOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getNovLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getNovAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getNovHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getNovGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getNovOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getNovLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getNovAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getNovHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getNovFreeSteamFactor(), dataStyle, numberStyle);
 
             // December
-            setBigDecimalCell(row.createCell(col++), dto.getDecGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getDecOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getDecLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getDecAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getDecHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getDecGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getDecOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getDecLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getDecAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getDecHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getDecFreeSteamFactor(), dataStyle, numberStyle);
 
             // January
-            setBigDecimalCell(row.createCell(col++), dto.getJanGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJanOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJanLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJanAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getJanHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJanGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJanOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJanLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJanAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJanHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getJanFreeSteamFactor(), dataStyle, numberStyle);
 
             // February
-            setBigDecimalCell(row.createCell(col++), dto.getFebGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getFebOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getFebLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getFebAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getFebHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getFebGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getFebOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getFebLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getFebAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getFebHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getFebFreeSteamFactor(), dataStyle, numberStyle);
 
             // March
-            setBigDecimalCell(row.createCell(col++), dto.getMarGenQty(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getMarOpHours(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getMarLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getMarAvgLoading(), dataStyle);
-            setBigDecimalCell(row.createCell(col++), dto.getMarHeatRate(), dataStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMarGenQty(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMarOpHours(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMarLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMarAvgLoading(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMarHeatRate(), dataStyle, numberStyle);
+            setBigDecimalCell(row.createCell(col++), dto.getMarFreeSteamFactor(), dataStyle, numberStyle);
         }
 
         for (int i = 0; i < totalColumns; i++) {
@@ -432,7 +462,16 @@ public class AverageAssetLoadingServiceImpl implements AverageAssetLoadingServic
     }
 
     private void setBigDecimalCell(Cell cell, BigDecimal value, CellStyle style) {
-        cell.setCellStyle(style);
+        setBigDecimalCell(cell, value, style, style);
+    }
+
+    /**
+     * Writes a numeric cell. When {@code value} is non-null the numeric style
+     * (thousands separator, full decimals) is applied; null/blank cells keep the
+     * plain data style so non-numeric columns are never affected.
+     */
+    private void setBigDecimalCell(Cell cell, BigDecimal value, CellStyle style, CellStyle numericStyle) {
+        cell.setCellStyle(value != null ? numericStyle : style);
         if (value != null) {
             cell.setCellValue(value.doubleValue());
         }

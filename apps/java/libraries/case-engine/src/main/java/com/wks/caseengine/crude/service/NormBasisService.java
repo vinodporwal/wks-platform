@@ -31,4 +31,8 @@ public interface NormBasisService {
 
     public AOPMessageVM LoadButtonNormCalculation(UUID plantId, String aopYear, UUID siteId, String periodFrom, String periodTo);
 
+    public List<NormBasisDTO> getConfigurationData(UUID plantId, String year);
+    
+    public AOPMessageVM saveConfigurationData(List<NormBasisDTO> normBasisDTOList, UUID plantId, String year, UUID siteId, String periodFrom, String periodTo);
+
 }
