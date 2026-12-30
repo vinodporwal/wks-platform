@@ -15,7 +15,8 @@ import lombok.Data;
  *   cppPlantId, cppPlantName, generatingPlantName,
  *   assetId, assetName, assetType, assetCategory,
  *   utilityName, uom, materialName, issuingPlantName, issuingUom,
- *   {Mon}_GenQty, {Mon}_OpHours, {Mon}_Loading, {Mon}_HeatRate, {Mon}_AvgLoading  (for each of 12 months Apr→Mar)
+ *   {Mon}_GenQty, {Mon}_OpHours, {Mon}_Loading, {Mon}_HeatRate, {Mon}_AvgLoading,
+ *   {Mon}_FreeSteamFactor  (for each of 12 months Apr→Mar)
  * </pre>
  */
 @Data
@@ -132,4 +133,18 @@ public class AverageAssetLoadingDTO {
     private BigDecimal janLoading;
     private BigDecimal febLoading;
     private BigDecimal marLoading;
+
+    // ── Free Steam Factor (interpolated, GT assets only, per month) ────────────
+    private BigDecimal aprFreeSteamFactor;
+    private BigDecimal mayFreeSteamFactor;
+    private BigDecimal junFreeSteamFactor;
+    private BigDecimal julFreeSteamFactor;
+    private BigDecimal augFreeSteamFactor;
+    private BigDecimal sepFreeSteamFactor;
+    private BigDecimal octFreeSteamFactor;
+    private BigDecimal novFreeSteamFactor;
+    private BigDecimal decFreeSteamFactor;
+    private BigDecimal janFreeSteamFactor;
+    private BigDecimal febFreeSteamFactor;
+    private BigDecimal marFreeSteamFactor;
 }

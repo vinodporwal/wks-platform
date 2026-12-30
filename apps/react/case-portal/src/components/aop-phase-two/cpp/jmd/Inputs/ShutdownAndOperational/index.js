@@ -52,9 +52,9 @@ const ShutdownAndOperational = () => {
 
   return (
     <Box>
-      <Stack sx={{ mb: 2 }}>
+      {/* <Stack sx={{ mb: 2 }}>
         <HoursGrid onHoursRowsChange={setHoursRows} />
-      </Stack>
+      </Stack> */}
       <Stack sx={{ mb: 2 }}>
         <PowerGrid
           hoursRows={hoursRows}
