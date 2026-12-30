@@ -26,7 +26,7 @@ const MONTH_FIELDS = [
   'march',
 ]
 
-const CrackerC2OptimizingVariables = () => {
+const CrackerC2OptimizingVariables = ({ refreshData }) => {
   const keycloak = useSession()
   const dataGridStore = useSelector((state) => state.dataGridStore)
   const {
@@ -231,6 +231,16 @@ const CrackerC2OptimizingVariables = () => {
     }
     init()
   }, [fetchDropdownOptions, fetchData])
+
+  useEffect(() => {
+    const init = async () => {
+      const opts = await fetchDropdownOptions()
+      await fetchData(opts)
+    }
+    if(refreshData){
+      init()
+    }
+  }, [refreshData])
 
   // Save handler
   const saveData = async (editedRows) => {
