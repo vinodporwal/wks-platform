@@ -109,6 +109,7 @@ const CrackerConfig = () => {
   const [spyroOutputProductRows, setSpyroOutputProductRows] = useState([])
   const [otherSpyroOutputRows, setOtherSpyroOutputRows] = useState([])
   const [optimizing, setOptimizing] = useState([])
+  const [isCrackerC2OptimizingLoad, setIsCrackerC2OptimizingLoad] = useState(false)
 
   const FORMATE_VALUE = ValueFormatterProduction()
 
@@ -836,7 +837,7 @@ const CrackerConfig = () => {
 
   const saveSpyroOutputExcelFile = async (rawFile) => {
     setLoading(true)
-
+    setIsCrackerC2OptimizingLoad(false)
     try {
       let mode = selectMode || '' // Optional
       if (IS_CRACKER_HMD || IS_CRACKER_C2) {
@@ -900,6 +901,7 @@ const CrackerConfig = () => {
         } else {
           fetchCrackerRows(currentTabDisplay, selectMode)
         }
+        setIsCrackerC2OptimizingLoad(true)
       } else if (response?.code === 400 && response?.data) {
         const byteCharacters = atob(response.data)
         const byteNumbers = Array.from(byteCharacters, (char) =>
@@ -930,6 +932,7 @@ const CrackerConfig = () => {
         } else {
           fetchCrackerRows(currentTabDisplay, selectMode)
         }
+        setIsCrackerC2OptimizingLoad(true)
       } else {
         setSnackbarOpen(true)
         setSnackbarData({
@@ -957,6 +960,7 @@ const CrackerConfig = () => {
 
   const handleCalculate = useCallback(async () => {
     setLoading(true)
+    setIsCrackerC2OptimizingLoad(false)
     try {
       let mode = selectMode || currentTabDisplay || 'Spyro Matbal'
       const type = currentTabDisplay || 'Spyro Matbal'
@@ -978,6 +982,7 @@ const CrackerConfig = () => {
         })
         setSnackbarOpen(true)
         fetchCrackerRows(currentTabDisplay, selectMode)
+        setIsCrackerC2OptimizingLoad(true)
       } else {
         setSnackbarData({
           message: response?.message || 'Error calculating data!',
@@ -1097,6 +1102,7 @@ const CrackerConfig = () => {
     },
     isOldYear,
   )
+
 
   return (
     <Box>
@@ -1238,7 +1244,7 @@ const CrackerConfig = () => {
                       downloadExcelForConfiguration
                     }
                   />
-                  {IS_CRACKER_C2 && <CrackerC2OptimizingVariables />}
+                  {IS_CRACKER_C2 && <CrackerC2OptimizingVariables refreshData={isCrackerC2OptimizingLoad} />}
                 </Box>
               )
             default:
