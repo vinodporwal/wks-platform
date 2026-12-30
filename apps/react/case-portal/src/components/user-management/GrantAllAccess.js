@@ -1,126 +1,31 @@
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
-import SearchIcon from '@mui/icons-material/Search'
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
-import {
-  Autocomplete,
-  Avatar,
-  Box,
-  Button,
-  Chip,
-  CircularProgress,
-  InputAdornment,
-  Paper,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
+import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import LoaderBackdrop from 'components/Utilities/LoaderBackdrop'
 import Notification from 'components/Utilities/Notification'
 import Config from 'consts/index'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { DataService } from 'services/DataService'
-
-const extractScreens = (nodes) => {
-  const result = []
-
-  const recurse = (list) => {
-    if (!Array.isArray(list)) return
-    for (const node of list) {
-      if (node.type === 'item' && node.url) {
-        result.push({
-          id: node.id,
-          title: node.title,
-          url: node.url,
-          icon: node.icon || '',
-        })
-      }
-      if (Array.isArray(node.children)) {
-        recurse(node.children)
-      }
-    }
-  }
-
-  recurse(nodes)
-  return result
-}
-
-const collectPlantIdsForVerticals = (selectedVerticalIds, plantSiteData) => {
-  const plantIds = new Set()
-  selectedVerticalIds.forEach((verticalId) => {
-    const vertical = plantSiteData.find((v) => v.id === verticalId)
-    const sites = vertical?.sites || []
-    sites.forEach((siteObj) => {
-      const plants = siteObj.plants || []
-      plants.forEach((plantObj) => {
-        if (plantObj?.id) {
-          plantIds.add(plantObj.id)
-        }
-      })
-    })
-  })
-  return Array.from(plantIds)
-}
-
-const fetchPlantScreensMap = async ({
-  plantIds,
-  existingScreensByPlant = {},
-  keycloak,
-  aopYear,
-  concurrency = 8,
-}) => {
-  const missingPlantIds = Array.from(new Set(plantIds)).filter(
-    (pid) => pid && !existingScreensByPlant[pid],
-  )
-  if (missingPlantIds.length === 0) {
-    return {}
-  }
-
-  const fetched = {}
-  let nextIndex = 0
-  const workerCount = Math.min(concurrency, missingPlantIds.length)
-
-  const worker = async () => {
-    while (nextIndex < missingPlantIds.length) {
-      const pid = missingPlantIds[nextIndex++]
-      const response = await DataService.getPlantScreenMapping(
-        keycloak,
-        pid,
-        aopYear,
-      )
-      const groups = response?.data || []
-      fetched[pid] = Array.from(
-        new Set(extractScreens(groups).map((s) => s.title)),
-      )
-    }
-  }
-
-  await Promise.all(Array.from({ length: workerCount }, () => worker()))
-  return fetched
-}
-
-const getInitials = (user) => {
-  const first = user?.firstName?.[0] || ''
-  const last = user?.lastName?.[0] || ''
-  if (first || last) return `${first}${last}`.toUpperCase()
-  return (user?.username?.slice(0, 2) || 'U').toUpperCase()
-}
-
-const getUserSubtitle = (user) => {
-  const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(' ')
-  if (fullName && user?.email) return `${fullName} • ${user.email}`
-  return fullName || user?.email || ''
-}
+import Step1UsersAndVerticals from './grant-all-access/Step1UsersAndVerticals'
+import Step2AccessConfig from './grant-all-access/Step2AccessConfig'
+import {
+  buildGrantAccessPayload,
+  collectPlantIdsForVerticals,
+  fetchPlantScreensMap,
+  verticalHasValidCustomSelection,
+} from './grant-all-access/grantAccessUtils'
 
 const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
   const dataGridStore = useSelector((state) => state.dataGridStore)
   const aopYear =
     dataGridStore?.year?.selectedYear || localStorage.getItem('year') || ''
 
+  const [activePage, setActivePage] = useState(1)
   const [selectedUsers, setSelectedUsers] = useState([])
   const [inputValue, setInputValue] = useState('')
   const [searchOptions, setSearchOptions] = useState([])
@@ -129,7 +34,22 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
 
   const [selectedVerticals, setSelectedVerticals] = useState([])
   const [verticalFilter, setVerticalFilter] = useState('')
+
+  const [customModeByVertical, setCustomModeByVertical] = useState({})
+  const [siteSelections, setSiteSelections] = useState({})
+  const [plantSelections, setPlantSelections] = useState({})
+  const [screenSelections, setScreenSelections] = useState({})
+
+  const [expandedSites, setExpandedSites] = useState({})
+  const [expandedPlants, setExpandedPlants] = useState({})
+  const [collapsedGroups, setCollapsedGroups] = useState({})
+  const [siteFilters, setSiteFilters] = useState({})
+  const [plantFilters, setPlantFilters] = useState({})
+  const [screenFilters, setScreenFilters] = useState({})
+
   const [screensByPlant, setScreensByPlant] = useState({})
+  const [loadingPlantIds, setLoadingPlantIds] = useState({})
+  const [resolvedYear, setResolvedYear] = useState(aopYear)
   const [saving, setSaving] = useState(false)
   const [snackbarOpen, setSnackbarOpen] = useState(false)
   const [snackbarData, setSnackbarData] = useState({
@@ -155,6 +75,12 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
   useEffect(() => {
     return () => cancelPendingUserSearch()
   }, [])
+
+  useEffect(() => {
+    if (aopYear) {
+      setResolvedYear(aopYear)
+    }
+  }, [aopYear])
 
   const verticalMetaMap = useMemo(() => {
     const map = {}
@@ -182,22 +108,148 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
     )
   }, [plantSiteData, verticalFilter])
 
-  const selectedSummary = useMemo(() => {
-    let siteCount = 0
-    let plantCount = 0
-    selectedVerticals.forEach((verticalId) => {
-      const meta = verticalMetaMap[verticalId]
-      if (meta) {
-        siteCount += meta.siteCount
-        plantCount += meta.plantCount
-      }
-    })
-    return { siteCount, plantCount }
-  }, [selectedVerticals, verticalMetaMap])
-
   const allVerticalsSelected =
     plantSiteData.length > 0 &&
     selectedVerticals.length === plantSiteData.length
+
+  useEffect(() => {
+    if (allVerticalsSelected && activePage === 2) {
+      setActivePage(1)
+    }
+  }, [allVerticalsSelected, activePage])
+
+  const expandedCustomPlantIds = useMemo(() => {
+    if (allVerticalsSelected) return []
+    const ids = new Set()
+    Object.entries(expandedPlants).forEach(([key, isExpanded]) => {
+      if (!isExpanded) return
+      const [vId, , pId] = key.split('::')
+      if (selectedVerticals.includes(vId) && customModeByVertical[vId] && pId) {
+        ids.add(pId)
+      }
+    })
+    return Array.from(ids)
+  }, [
+    allVerticalsSelected,
+    expandedPlants,
+    selectedVerticals,
+    customModeByVertical,
+  ])
+
+  const ensurePlantScreensLoaded = async (plantIds) => {
+    if (!keycloak || plantIds.length === 0) return null
+    let effectiveYear = aopYear || resolvedYear
+    if (!effectiveYear) {
+      const years = await DataService.getAopyears(keycloak)
+      effectiveYear =
+        years?.find((item) => item.currentYear == 1)?.AOPYear || ''
+      if (effectiveYear) {
+        setResolvedYear(effectiveYear)
+      }
+    }
+    if (!effectiveYear) return null
+
+    const cachedForYear = screensByPlant[effectiveYear] || {}
+    const missingIds = plantIds.filter((pid) => pid && !cachedForYear[pid])
+    if (missingIds.length === 0) {
+      return { effectiveYear, map: cachedForYear }
+    }
+
+    setLoadingPlantIds((prev) => {
+      const next = { ...prev }
+      missingIds.forEach((pid) => {
+        next[pid] = true
+      })
+      return next
+    })
+
+    try {
+      const newlyFetched = await fetchPlantScreensMap({
+        plantIds: missingIds,
+        existingScreensByPlant: cachedForYear,
+        keycloak,
+        aopYear: effectiveYear,
+      })
+      const merged = { ...cachedForYear, ...newlyFetched }
+      if (Object.keys(newlyFetched).length > 0) {
+        setScreensByPlant((prev) => ({
+          ...prev,
+          [effectiveYear]: {
+            ...(prev[effectiveYear] || {}),
+            ...newlyFetched,
+          },
+        }))
+      }
+      return { effectiveYear, map: merged }
+    } finally {
+      setLoadingPlantIds((prev) => {
+        const next = { ...prev }
+        missingIds.forEach((pid) => {
+          delete next[pid]
+        })
+        return next
+      })
+    }
+  }
+
+  useEffect(() => {
+    if (expandedCustomPlantIds.length === 0) return
+    ensurePlantScreensLoaded(expandedCustomPlantIds).catch((err) => {
+      console.error('Failed to fetch plant screens:', err)
+    })
+  }, [expandedCustomPlantIds])
+
+  const effectiveYearForView = aopYear || resolvedYear
+
+  const allSelectedVerticalsValid = useMemo(() => {
+    if (selectedVerticals.length === 0) return false
+    if (allVerticalsSelected) return true
+    return selectedVerticals.every(
+      (vId) =>
+        !customModeByVertical[vId] ||
+        verticalHasValidCustomSelection({
+          verticalId: vId,
+          siteSelections,
+          plantSelections,
+          screenSelections,
+        }),
+    )
+  }, [
+    selectedVerticals,
+    allVerticalsSelected,
+    customModeByVertical,
+    siteSelections,
+    plantSelections,
+    screenSelections,
+  ])
+
+  const selectedSummary = useMemo(() => {
+    let siteCount = 0
+    let plantCount = 0
+    selectedVerticals.forEach((vId) => {
+      if (allVerticalsSelected || !customModeByVertical[vId]) {
+        const meta = verticalMetaMap[vId]
+        if (meta) {
+          siteCount += meta.siteCount
+          plantCount += meta.plantCount
+        }
+      } else {
+        const vSites = siteSelections[vId] || []
+        siteCount += vSites.length
+        vSites.forEach((sId) => {
+          plantCount += (plantSelections[vId]?.[sId] || []).length
+        })
+      }
+    })
+    return { siteCount, plantCount }
+  }, [
+    selectedVerticals,
+    allVerticalsSelected,
+    customModeByVertical,
+    verticalMetaMap,
+    siteSelections,
+    plantSelections,
+  ])
 
   const handleSearchChange = (value) => {
     latestSearchQueryRef.current = value
@@ -265,14 +317,191 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
     )
   }
 
+  const setVerticalMode = (vertical, mode) => {
+    if (!mode) return
+    setCustomModeByVertical((prev) => ({
+      ...prev,
+      [vertical.id]: mode === 'custom',
+    }))
+  }
+
+  const toggleSiteInVertical = (verticalId, siteObj) => {
+    const siteId = siteObj.id
+    const currentSites = siteSelections[verticalId] || []
+    const isRemoving = currentSites.includes(siteId)
+
+    setSiteSelections((prev) => ({
+      ...prev,
+      [verticalId]: isRemoving
+        ? (prev[verticalId] || []).filter((id) => id !== siteId)
+        : [...(prev[verticalId] || []), siteId],
+    }))
+
+    const siteKey = `${verticalId}::${siteId}`
+    if (!isRemoving) {
+      setExpandedSites((prev) => ({ ...prev, [siteKey]: true }))
+      const plants = siteObj.plants || []
+      if (plants.length === 1) {
+        const pId = plants[0].id
+        setPlantSelections((prev) => ({
+          ...prev,
+          [verticalId]: {
+            ...(prev[verticalId] || {}),
+            [siteId]: [pId],
+          },
+        }))
+        setExpandedPlants((prev) => ({
+          ...prev,
+          [`${verticalId}::${siteId}::${pId}`]: true,
+        }))
+      }
+    } else {
+      setExpandedSites((prev) => ({ ...prev, [siteKey]: false }))
+    }
+  }
+
+  const handleToggleAllSitesInVertical = (vertical) => {
+    const validSites = (vertical?.sites || []).filter(
+      (s) => (s.plants || []).length > 0,
+    )
+    const currentSites = siteSelections[vertical.id] || []
+    const allSelected =
+      validSites.length > 0 && currentSites.length === validSites.length
+
+    setSiteSelections((prev) => ({
+      ...prev,
+      [vertical.id]: allSelected ? [] : validSites.map((s) => s.id),
+    }))
+  }
+
+  const togglePlantInSite = (verticalId, siteId, plantId) => {
+    const currentPlants = plantSelections[verticalId]?.[siteId] || []
+    const isRemoving = currentPlants.includes(plantId)
+
+    setPlantSelections((prev) => ({
+      ...prev,
+      [verticalId]: {
+        ...(prev[verticalId] || {}),
+        [siteId]: isRemoving
+          ? currentPlants.filter((id) => id !== plantId)
+          : [...currentPlants, plantId],
+      },
+    }))
+
+    const plantKey = `${verticalId}::${siteId}::${plantId}`
+    setExpandedPlants((prev) => ({ ...prev, [plantKey]: !isRemoving }))
+  }
+
+  const handleToggleAllPlantsInSite = (verticalId, siteObj) => {
+    const plants = siteObj.plants || []
+    const currentPlants = plantSelections[verticalId]?.[siteObj.id] || []
+    const allSelected =
+      plants.length > 0 && currentPlants.length === plants.length
+
+    setPlantSelections((prev) => ({
+      ...prev,
+      [verticalId]: {
+        ...(prev[verticalId] || {}),
+        [siteObj.id]: allSelected ? [] : plants.map((p) => p.id),
+      },
+    }))
+  }
+
+  const toggleScreenInPlant = (verticalId, siteId, plantId, screenKey) => {
+    const currentScreens =
+      screenSelections[verticalId]?.[siteId]?.[plantId] || []
+    const isRemoving = currentScreens.includes(screenKey)
+
+    setScreenSelections((prev) => ({
+      ...prev,
+      [verticalId]: {
+        ...(prev[verticalId] || {}),
+        [siteId]: {
+          ...(prev[verticalId]?.[siteId] || {}),
+          [plantId]: isRemoving
+            ? currentScreens.filter((s) => s !== screenKey)
+            : [...currentScreens, screenKey],
+        },
+      },
+    }))
+  }
+
+  const toggleGroupScreensInPlant = (
+    verticalId,
+    siteId,
+    plantId,
+    groupScreens,
+  ) => {
+    const currentScreens =
+      screenSelections[verticalId]?.[siteId]?.[plantId] || []
+    const currentSet = new Set(currentScreens)
+    const allInGroupSelected =
+      groupScreens.length > 0 && groupScreens.every((s) => currentSet.has(s))
+
+    let nextScreens
+    if (allInGroupSelected) {
+      const groupSet = new Set(groupScreens)
+      nextScreens = currentScreens.filter((s) => !groupSet.has(s))
+    } else {
+      groupScreens.forEach((s) => currentSet.add(s))
+      nextScreens = Array.from(currentSet)
+    }
+
+    setScreenSelections((prev) => ({
+      ...prev,
+      [verticalId]: {
+        ...(prev[verticalId] || {}),
+        [siteId]: {
+          ...(prev[verticalId]?.[siteId] || {}),
+          [plantId]: nextScreens,
+        },
+      },
+    }))
+  }
+
+  const handleSelectAllScreensForPlant = async (
+    verticalId,
+    siteId,
+    plantId,
+  ) => {
+    const result = await ensurePlantScreensLoaded([plantId])
+    const allFlat = result?.map?.[plantId]?.flat || []
+    const currentScreens =
+      screenSelections[verticalId]?.[siteId]?.[plantId] || []
+    const allSelected =
+      allFlat.length > 0 && currentScreens.length === allFlat.length
+
+    setScreenSelections((prev) => ({
+      ...prev,
+      [verticalId]: {
+        ...(prev[verticalId] || {}),
+        [siteId]: {
+          ...(prev[verticalId]?.[siteId] || {}),
+          [plantId]: allSelected ? [] : [...allFlat],
+        },
+      },
+    }))
+  }
+
   const handleReset = () => {
     cancelPendingUserSearch()
+    setActivePage(1)
     setSelectedUsers([])
     setInputValue('')
     setSearchOptions([])
     setSearchLoading(false)
     setSelectedVerticals([])
     setVerticalFilter('')
+    setCustomModeByVertical({})
+    setSiteSelections({})
+    setPlantSelections({})
+    setScreenSelections({})
+    setExpandedSites({})
+    setExpandedPlants({})
+    setCollapsedGroups({})
+    setSiteFilters({})
+    setPlantFilters({})
+    setScreenFilters({})
   }
 
   const handleSave = async () => {
@@ -285,9 +514,19 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
       return
     }
 
+    if (!allSelectedVerticalsValid) {
+      setSnackbarData({
+        message:
+          'Please select at least one site, plant, and screen for each customized vertical.',
+        severity: 'warning',
+      })
+      setSnackbarOpen(true)
+      return
+    }
+
     setSaving(true)
     try {
-      let effectiveYear = aopYear
+      let effectiveYear = aopYear || resolvedYear
       if (!effectiveYear) {
         const years = await DataService.getAopyears(keycloak)
         effectiveYear =
@@ -298,64 +537,50 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
         throw new Error('AOP Year is not available')
       }
 
-      const plantIds = collectPlantIdsForVerticals(
-        selectedVerticals,
-        plantSiteData,
-      )
-      const cachedForYear = screensByPlant[effectiveYear] || {}
-      const newlyFetched = await fetchPlantScreensMap({
-        plantIds,
-        existingScreensByPlant: cachedForYear,
-        keycloak,
-        aopYear: effectiveYear,
-      })
+      const fullAccessVerticalIds = allVerticalsSelected
+        ? selectedVerticals
+        : selectedVerticals.filter((vId) => !customModeByVertical[vId])
 
-      const mergedScreensByPlant = {
-        ...cachedForYear,
-        ...newlyFetched,
-      }
+      let mergedScreensByPlant = screensByPlant[effectiveYear] || {}
 
-      if (Object.keys(newlyFetched).length > 0) {
-        setScreensByPlant((prev) => ({
-          ...prev,
-          [effectiveYear]: {
-            ...(prev[effectiveYear] || {}),
+      if (fullAccessVerticalIds.length > 0) {
+        const plantIds = collectPlantIdsForVerticals(
+          fullAccessVerticalIds,
+          plantSiteData,
+        )
+        const newlyFetched = await fetchPlantScreensMap({
+          plantIds,
+          existingScreensByPlant: mergedScreensByPlant,
+          keycloak,
+          aopYear: effectiveYear,
+        })
+
+        if (Object.keys(newlyFetched).length > 0) {
+          mergedScreensByPlant = {
+            ...mergedScreensByPlant,
             ...newlyFetched,
-          },
-        }))
+          }
+          setScreensByPlant((prev) => ({
+            ...prev,
+            [effectiveYear]: {
+              ...(prev[effectiveYear] || {}),
+              ...newlyFetched,
+            },
+          }))
+        }
       }
 
-      const userIds = Array.from(
-        new Set(selectedUsers.map((user) => user.id).filter(Boolean)),
-      )
-
-      const payload = {
-        role: 'cts_head',
-        userIds,
-        attributes: {
-          plants: selectedVerticals.map((verticalId) => {
-            const vertical = plantSiteData.find((v) => v.id === verticalId)
-            const sites = (vertical?.sites || [])
-              .map((siteObj) => {
-                const plants = (siteObj.plants || []).map((plantObj) => ({
-                  plantId: plantObj.id,
-                  screens: mergedScreensByPlant[plantObj.id] || [],
-                  permission: [],
-                }))
-                return {
-                  siteId: siteObj.id,
-                  plants,
-                }
-              })
-              .filter((s) => s.plants.length > 0)
-
-            return {
-              verticalId,
-              sites,
-            }
-          }),
-        },
-      }
+      const payload = buildGrantAccessPayload({
+        selectedUsers,
+        selectedVerticals,
+        allVerticalsSelected,
+        customModeByVertical,
+        plantSiteData,
+        mergedScreensByPlant,
+        siteSelections,
+        plantSelections,
+        screenSelections,
+      })
 
       const res = await DataService.updateUserPlants(keycloak, payload)
       if (res?.status !== 200) {
@@ -380,11 +605,19 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
     }
   }
 
+  const selectedVerticalObjects = useMemo(
+    () =>
+      selectedVerticals
+        .map((vId) => plantSiteData.find((v) => v.id === vId))
+        .filter(Boolean),
+    [selectedVerticals, plantSiteData],
+  )
+
   return (
     <Paper
       elevation={0}
       sx={{
-        borderRadius: '14px',
+        borderRadius: '12px',
         border: '1px solid #e2e8f0',
         bgcolor: '#ffffff',
         boxShadow: '0 4px 20px rgba(15, 23, 42, 0.04)',
@@ -393,26 +626,26 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
     >
       <LoaderBackdrop open={saving} />
 
-      {/* Header */}
+      {/* Header with 2-Page Indicator */}
       <Box
         sx={{
-          px: 3,
-          py: 2,
+          px: 2,
+          py: 1.25,
           background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
           borderBottom: '1px solid #e2e8f0',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 2,
+          gap: 1,
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
           <Box
             sx={{
-              width: 40,
-              height: 40,
-              borderRadius: '10px',
+              width: 32,
+              height: 32,
+              borderRadius: '8px',
               bgcolor: '#dbeafe',
               color: '#2563eb',
               display: 'flex',
@@ -420,551 +653,148 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
               justifyContent: 'center',
             }}
           >
-            <AdminPanelSettingsOutlinedIcon fontSize='small' />
+            <AdminPanelSettingsOutlinedIcon sx={{ fontSize: 18 }} />
           </Box>
           <Box>
             <Typography
               sx={{
                 fontWeight: 700,
-                fontSize: '1rem',
+                fontSize: '0.92rem',
                 color: '#0f172a',
-                lineHeight: 1.25,
+                lineHeight: 1.2,
               }}
             >
               Grant All Access
             </Typography>
-            <Typography
-              sx={{ fontSize: '0.78rem', color: '#64748b', mt: 0.25 }}
-            >
-              Assign all sites, plants, and mapped plant screens for selected
-              verticals in one click.
+            <Typography sx={{ fontSize: '0.72rem', color: '#64748b' }}>
+              {activePage === 1
+                ? 'Page 1 of 2: Select Users & Verticals'
+                : 'Page 2 of 2: Configure Sites, Plants & Screens'}
             </Typography>
           </Box>
         </Box>
 
-        <Stack direction='row' spacing={1} flexWrap='wrap' useFlexGap>
+        <Stack direction='row' spacing={0.75} flexWrap='wrap' useFlexGap>
           <Chip
             size='small'
-            label={`${selectedUsers.length} User${selectedUsers.length === 1 ? '' : 's'}`}
+            label='1. Users & Verticals'
+            onClick={() => setActivePage(1)}
             sx={{
-              fontWeight: 600,
-              fontSize: '0.75rem',
-              bgcolor: selectedUsers.length > 0 ? '#dbeafe' : '#f1f5f9',
-              color: selectedUsers.length > 0 ? '#1d4ed8' : '#64748b',
+              height: 22,
+              fontWeight: 700,
+              fontSize: '0.71rem',
+              cursor: 'pointer',
+              bgcolor: activePage === 1 ? '#2563eb' : '#e2e8f0',
+              color: activePage === 1 ? '#ffffff' : '#475569',
             }}
           />
-          <Chip
-            size='small'
-            label={`${selectedVerticals.length} Vertical${selectedVerticals.length === 1 ? '' : 's'}`}
-            sx={{
-              fontWeight: 600,
-              fontSize: '0.75rem',
-              bgcolor: selectedVerticals.length > 0 ? '#dbeafe' : '#f1f5f9',
-              color: selectedVerticals.length > 0 ? '#1d4ed8' : '#64748b',
-            }}
-          />
-          {selectedSummary.plantCount > 0 && (
+          {!allVerticalsSelected && (
             <Chip
               size='small'
-              label={`${selectedSummary.siteCount} Sites • ${selectedSummary.plantCount} Plants`}
+              label='2. Sites, Plants & Screens'
+              onClick={() => {
+                if (selectedUsers.length > 0 && selectedVerticals.length > 0) {
+                  setActivePage(2)
+                }
+              }}
               sx={{
-                fontWeight: 600,
-                fontSize: '0.75rem',
-                bgcolor: '#ecfdf5',
-                color: '#047857',
+                height: 22,
+                fontWeight: 700,
+                fontSize: '0.71rem',
+                cursor:
+                  selectedUsers.length > 0 && selectedVerticals.length > 0
+                    ? 'pointer'
+                    : 'default',
+                bgcolor: activePage === 2 ? '#2563eb' : '#e2e8f0',
+                color: activePage === 2 ? '#ffffff' : '#475569',
               }}
             />
           )}
         </Stack>
       </Box>
 
-      {/* Main 2-step body */}
-      <Box
-        sx={{
-          p: 3,
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: '1fr 1.25fr' },
-          gap: 2.5,
-          alignItems: 'stretch',
-        }}
-      >
-        {/* Step 1: Select Users */}
-        <Box
-          sx={{
-            p: 2.25,
-            borderRadius: '12px',
-            border: '1px solid #e2e8f0',
-            bgcolor: '#fafbfc',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.75,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Box
-                sx={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: '50%',
-                  bgcolor: '#2563eb',
-                  color: '#ffffff',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                1
-              </Box>
-              <Typography
-                sx={{ fontWeight: 700, fontSize: '0.9rem', color: '#1e293b' }}
-              >
-                Select Users
-              </Typography>
-            </Box>
+      {/* Page 1: Users & Verticals */}
+      {activePage === 1 && (
+        <Step1UsersAndVerticals
+          selectedUsers={selectedUsers}
+          setSelectedUsers={setSelectedUsers}
+          inputValue={inputValue}
+          setInputValue={setInputValue}
+          searchOptions={searchOptions}
+          setSearchOptions={setSearchOptions}
+          searchLoading={searchLoading}
+          setSearchLoading={setSearchLoading}
+          open={open}
+          setOpen={setOpen}
+          handleSearchChange={handleSearchChange}
+          cancelPendingUserSearch={cancelPendingUserSearch}
+          plantSiteData={plantSiteData}
+          filteredVerticals={filteredVerticals}
+          selectedVerticals={selectedVerticals}
+          verticalFilter={verticalFilter}
+          setVerticalFilter={setVerticalFilter}
+          verticalMetaMap={verticalMetaMap}
+          allVerticalsSelected={allVerticalsSelected}
+          toggleVertical={toggleVertical}
+          handleToggleAllVerticals={handleToggleAllVerticals}
+        />
+      )}
 
-            {selectedUsers.length > 0 && (
-              <Button
-                size='small'
-                onClick={() => setSelectedUsers([])}
-                sx={{
-                  textTransform: 'none',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  color: '#64748b',
-                  minWidth: 'auto',
-                  px: 1,
-                }}
-              >
-                Clear
-              </Button>
-            )}
-          </Box>
-
-          <Autocomplete
-            multiple
-            disableCloseOnSelect
-            open={open}
-            onOpen={() => setOpen(true)}
-            onClose={() => setOpen(false)}
-            options={searchOptions}
-            getOptionLabel={(opt) => opt?.username || ''}
-            isOptionEqualToValue={(option, value) => option?.id === value?.id}
-            filterOptions={(options) => {
-              const selectedIds = new Set(selectedUsers.map((u) => u.id))
-              return options.filter((opt) => !selectedIds.has(opt.id))
-            }}
-            value={selectedUsers}
-            inputValue={inputValue}
-            onInputChange={(e, newVal, reason) => {
-              if (reason === 'input') {
-                setInputValue(newVal)
-                handleSearchChange(newVal)
-              } else if (reason === 'clear') {
-                cancelPendingUserSearch()
-                setInputValue('')
-                setSearchOptions([])
-                setSearchLoading(false)
-              }
-            }}
-            onChange={(e, newSel) => {
-              cancelPendingUserSearch()
-              setSelectedUsers(newSel)
-              setInputValue('')
-              setSearchLoading(false)
-            }}
-            loading={searchLoading}
-            noOptionsText={
-              inputValue.trim().length <= 2
-                ? 'Type at least 3 characters to search'
-                : 'No users found'
-            }
-            renderTags={() => null}
-            renderOption={(props, option) => {
-              const subtitle = getUserSubtitle(option)
-              return (
-                <li key={option.id} {...props}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 1.25,
-                      py: 0.25,
-                    }}
-                  >
-                    <Avatar
-                      sx={{
-                        width: 28,
-                        height: 28,
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        bgcolor: '#eff6ff',
-                        color: '#2563eb',
-                      }}
-                    >
-                      {getInitials(option)}
-                    </Avatar>
-                    <Box>
-                      <Typography
-                        sx={{
-                          fontSize: '0.84rem',
-                          fontWeight: 600,
-                          color: '#0f172a',
-                          lineHeight: 1.2,
-                        }}
-                      >
-                        {option.username}
-                      </Typography>
-                      {subtitle && (
-                        <Typography
-                          sx={{ fontSize: '0.72rem', color: '#64748b' }}
-                        >
-                          {subtitle}
-                        </Typography>
-                      )}
-                    </Box>
-                  </Box>
-                </li>
-              )
-            }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                size='small'
-                placeholder='Search by username, name, or email...'
-                variant='outlined'
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '10px',
-                    bgcolor: '#ffffff',
-                    fontSize: '0.85rem',
-                  },
-                }}
-                InputProps={{
-                  ...params.InputProps,
-                  startAdornment: (
-                    <InputAdornment position='start' sx={{ ml: 0.5 }}>
-                      <SearchIcon sx={{ fontSize: 18, color: '#94a3b8' }} />
-                    </InputAdornment>
-                  ),
-                  endAdornment: (
-                    <>
-                      {searchLoading && (
-                        <CircularProgress color='primary' size={16} />
-                      )}
-                      {params.InputProps.endAdornment}
-                    </>
-                  ),
-                }}
-              />
-            )}
-          />
-
-          {/* Selected users tray */}
-          <Box
-            sx={{
-              flex: 1,
-              minHeight: 150,
-              maxHeight: 240,
-              overflowY: 'auto',
-              p: 1.5,
-              borderRadius: '10px',
-              border: '1px dashed #cbd5e1',
-              bgcolor: '#ffffff',
-            }}
-          >
-            {selectedUsers.length === 0 ? (
-              <Box
-                sx={{
-                  height: '100%',
-                  minHeight: 120,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  textAlign: 'center',
-                  px: 2,
-                }}
-              >
-                <Typography sx={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                  No users selected yet. Search above to add one or more users.
-                </Typography>
-              </Box>
-            ) : (
-              <Stack direction='row' flexWrap='wrap' gap={1}>
-                {selectedUsers.map((user) => (
-                  <Chip
-                    key={user.id}
-                    avatar={
-                      <Avatar
-                        sx={{
-                          bgcolor: '#2563eb !important',
-                          color: '#ffffff !important',
-                          fontSize: '0.68rem !important',
-                          fontWeight: 700,
-                        }}
-                      >
-                        {getInitials(user)}
-                      </Avatar>
-                    }
-                    label={user.username}
-                    onDelete={() =>
-                      setSelectedUsers((prev) =>
-                        prev.filter((u) => u.id !== user.id),
-                      )
-                    }
-                    sx={{
-                      borderRadius: '8px',
-                      bgcolor: '#eff6ff',
-                      color: '#1e3a8a',
-                      fontWeight: 600,
-                      fontSize: '0.78rem',
-                      border: '1px solid #bfdbfe',
-                      '& .MuiChip-deleteIcon': {
-                        color: '#60a5fa',
-                        '&:hover': { color: '#1d4ed8' },
-                      },
-                    }}
-                  />
-                ))}
-              </Stack>
-            )}
-          </Box>
-        </Box>
-
-        {/* Step 2: Select Verticals */}
-        <Box
-          sx={{
-            p: 2.25,
-            borderRadius: '12px',
-            border: '1px solid #e2e8f0',
-            bgcolor: '#fafbfc',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.75,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1,
-            }}
-          >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Box
-                sx={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: '50%',
-                  bgcolor: '#2563eb',
-                  color: '#ffffff',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                2
-              </Box>
-              <Typography
-                sx={{ fontWeight: 700, fontSize: '0.9rem', color: '#1e293b' }}
-              >
-                Select Verticals
-              </Typography>
-            </Box>
-
-            <Button
-              size='small'
-              variant={allVerticalsSelected ? 'outlined' : 'text'}
-              disabled={plantSiteData.length === 0}
-              onClick={handleToggleAllVerticals}
-              sx={{
-                textTransform: 'none',
-                fontSize: '0.76rem',
-                fontWeight: 600,
-                borderRadius: '8px',
-                px: 1.25,
-                py: 0.4,
-              }}
-            >
-              {allVerticalsSelected ? 'Clear All' : 'Select All'}
-            </Button>
-          </Box>
-
-          {plantSiteData.length > 6 && (
-            <TextField
-              size='small'
-              value={verticalFilter}
-              onChange={(e) => setVerticalFilter(e.target.value)}
-              placeholder='Filter verticals...'
-              sx={{
-                '& .MuiOutlinedInput-root': {
-                  borderRadius: '10px',
-                  bgcolor: '#ffffff',
-                  fontSize: '0.84rem',
-                },
-              }}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position='start'>
-                    <SearchIcon sx={{ fontSize: 17, color: '#94a3b8' }} />
-                  </InputAdornment>
-                ),
-              }}
-            />
-          )}
-
-          <Box
-            sx={{
-              flex: 1,
-              minHeight: 150,
-              maxHeight: 240,
-              overflowY: 'auto',
-              pr: 0.5,
-            }}
-          >
-            {plantSiteData.length === 0 ? (
-              <Box
-                sx={{
-                  height: 150,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 1,
-                }}
-              >
-                <CircularProgress size={18} />
-                <Typography sx={{ fontSize: '0.82rem', color: '#64748b' }}>
-                  Loading verticals...
-                </Typography>
-              </Box>
-            ) : filteredVerticals.length === 0 ? (
-              <Box
-                sx={{
-                  height: 150,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Typography sx={{ fontSize: '0.82rem', color: '#94a3b8' }}>
-                  No matching verticals found.
-                </Typography>
-              </Box>
-            ) : (
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-                  gap: 1.25,
-                }}
-              >
-                {filteredVerticals.map((vertical) => {
-                  const isSelected = selectedVerticals.includes(vertical.id)
-                  const meta = verticalMetaMap[vertical.id] || {
-                    siteCount: 0,
-                    plantCount: 0,
-                  }
-
-                  return (
-                    <Box
-                      key={vertical.id}
-                      onClick={() => toggleVertical(vertical.id)}
-                      role='button'
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          toggleVertical(vertical.id)
-                        }
-                      }}
-                      sx={{
-                        p: 1.35,
-                        borderRadius: '10px',
-                        border: '1px solid',
-                        borderColor: isSelected ? '#2563eb' : '#e2e8f0',
-                        bgcolor: isSelected ? '#eff6ff' : '#ffffff',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: 1.1,
-                        transition: 'all 150ms ease',
-                        userSelect: 'none',
-                        '&:hover': {
-                          borderColor: isSelected ? '#1d4ed8' : '#94a3b8',
-                          bgcolor: isSelected ? '#eff6ff' : '#f8fafc',
-                        },
-                      }}
-                    >
-                      {isSelected ? (
-                        <CheckCircleIcon
-                          sx={{ fontSize: 19, color: '#2563eb', mt: 0.15 }}
-                        />
-                      ) : (
-                        <RadioButtonUncheckedIcon
-                          sx={{ fontSize: 19, color: '#cbd5e1', mt: 0.15 }}
-                        />
-                      )}
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography
-                          sx={{
-                            fontSize: '0.84rem',
-                            fontWeight: 600,
-                            color: isSelected ? '#1e3a8a' : '#1e293b',
-                            lineHeight: 1.25,
-                            wordBreak: 'break-word',
-                          }}
-                        >
-                          {vertical.displayName}
-                        </Typography>
-                        <Typography
-                          sx={{
-                            fontSize: '0.72rem',
-                            color: isSelected ? '#3b82f6' : '#64748b',
-                            mt: 0.25,
-                          }}
-                        >
-                          {`${meta.siteCount} Site${meta.siteCount === 1 ? '' : 's'} • ${meta.plantCount} Plant${meta.plantCount === 1 ? '' : 's'}`}
-                        </Typography>
-                      </Box>
-                    </Box>
-                  )
-                })}
-              </Box>
-            )}
-          </Box>
-        </Box>
-      </Box>
+      {/* Page 2: Vertical > Site > Plant > Screen Groups > Screens */}
+      {activePage === 2 && !allVerticalsSelected && (
+        <Step2AccessConfig
+          selectedUsers={selectedUsers}
+          selectedVerticalObjects={selectedVerticalObjects}
+          verticalMetaMap={verticalMetaMap}
+          customModeByVertical={customModeByVertical}
+          setVerticalMode={setVerticalMode}
+          siteSelections={siteSelections}
+          plantSelections={plantSelections}
+          screenSelections={screenSelections}
+          expandedSites={expandedSites}
+          setExpandedSites={setExpandedSites}
+          expandedPlants={expandedPlants}
+          setExpandedPlants={setExpandedPlants}
+          collapsedGroups={collapsedGroups}
+          setCollapsedGroups={setCollapsedGroups}
+          siteFilters={siteFilters}
+          setSiteFilters={setSiteFilters}
+          plantFilters={plantFilters}
+          setPlantFilters={setPlantFilters}
+          screenFilters={screenFilters}
+          setScreenFilters={setScreenFilters}
+          screensByPlant={screensByPlant}
+          loadingPlantIds={loadingPlantIds}
+          effectiveYearForView={effectiveYearForView}
+          toggleSiteInVertical={toggleSiteInVertical}
+          handleToggleAllSitesInVertical={handleToggleAllSitesInVertical}
+          togglePlantInSite={togglePlantInSite}
+          handleToggleAllPlantsInSite={handleToggleAllPlantsInSite}
+          toggleScreenInPlant={toggleScreenInPlant}
+          toggleGroupScreensInPlant={toggleGroupScreensInPlant}
+          handleSelectAllScreensForPlant={handleSelectAllScreensForPlant}
+        />
+      )}
 
       {/* Scope preview bar */}
-      {selectedUsers.length > 0 && selectedVerticals.length > 0 && (
+      {selectedUsers.length > 0 && allSelectedVerticalsValid && (
         <Box
           sx={{
-            mx: 3,
-            mb: 2.5,
-            px: 2,
-            py: 1.25,
-            borderRadius: '10px',
+            mx: 2,
+            mb: 1.5,
+            px: 1.5,
+            py: 0.85,
+            borderRadius: '8px',
             bgcolor: '#f0fdf4',
             border: '1px solid #bbf7d0',
             display: 'flex',
             alignItems: 'center',
-            gap: 1.25,
+            gap: 1,
           }}
         >
-          <VerifiedUserOutlinedIcon sx={{ fontSize: 19, color: '#16a34a' }} />
+          <VerifiedUserOutlinedIcon sx={{ fontSize: 17, color: '#16a34a' }} />
           <Typography
-            sx={{ fontSize: '0.81rem', color: '#166534', fontWeight: 500 }}
+            sx={{ fontSize: '0.76rem', color: '#166534', fontWeight: 500 }}
           >
             Ready to grant access for{' '}
             <strong>
@@ -978,8 +808,7 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
             ({selectedSummary.siteCount} site
             {selectedSummary.siteCount === 1 ? '' : 's'},{' '}
             {selectedSummary.plantCount} plant
-            {selectedSummary.plantCount === 1 ? '' : 's'}, and all mapped plant
-            screens).
+            {selectedSummary.plantCount === 1 ? '' : 's'}).
           </Typography>
         </Box>
       )}
@@ -987,62 +816,105 @@ const GrantAllAccess = ({ keycloak, plantSiteData = [] }) => {
       {/* Footer */}
       <Box
         sx={{
-          px: 3,
-          py: 1.75,
+          px: 2,
+          py: 1.25,
           bgcolor: '#f8fafc',
           borderTop: '1px solid #e2e8f0',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'flex-end',
-          gap: 1.5,
+          justifyContent: 'space-between',
+          gap: 1,
         }}
       >
-        <Button
-          variant='outlined'
-          startIcon={<RestartAltIcon sx={{ fontSize: 17 }} />}
-          onClick={handleReset}
-          disabled={
-            saving || (!selectedUsers.length && !selectedVerticals.length)
-          }
-          sx={{
-            textTransform: 'none',
-            borderRadius: '8px',
-            borderColor: '#cbd5e1',
-            color: '#475569',
-            fontWeight: 600,
-            fontSize: '0.82rem',
-            px: 2,
-            '&:hover': {
-              borderColor: '#94a3b8',
-              bgcolor: '#f1f5f9',
-            },
-          }}
-        >
-          Reset
-        </Button>
-        <Button
-          variant='contained'
-          startIcon={<SaveOutlinedIcon sx={{ fontSize: 17 }} />}
-          onClick={handleSave}
-          disabled={
-            saving || !selectedUsers.length || !selectedVerticals.length
-          }
-          sx={{
-            textTransform: 'none',
-            borderRadius: '8px',
-            bgcolor: '#2563eb',
-            fontWeight: 600,
-            fontSize: '0.82rem',
-            px: 2.75,
-            boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)',
-            '&:hover': {
-              bgcolor: '#1d4ed8',
-              boxShadow: '0 4px 10px rgba(37, 99, 235, 0.3)',
-            },
-          }}
-        >
-          Save
-        </Button>
+        <Box>
+          {activePage === 2 && (
+            <Button
+              variant='outlined'
+              size='small'
+              startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
+              onClick={() => setActivePage(1)}
+              disabled={saving}
+              sx={{
+                textTransform: 'none',
+                borderRadius: '8px',
+                borderColor: '#cbd5e1',
+                color: '#475569',
+                fontWeight: 600,
+                fontSize: '0.78rem',
+                px: 1.75,
+              }}
+            >
+              Back
+            </Button>
+          )}
+        </Box>
+
+        <Stack direction='row' spacing={1}>
+          <Button
+            variant='outlined'
+            size='small'
+            startIcon={<RestartAltIcon sx={{ fontSize: 16 }} />}
+            onClick={handleReset}
+            disabled={
+              saving || (!selectedUsers.length && !selectedVerticals.length)
+            }
+            sx={{
+              textTransform: 'none',
+              borderRadius: '8px',
+              borderColor: '#cbd5e1',
+              color: '#475569',
+              fontWeight: 600,
+              fontSize: '0.78rem',
+              px: 1.75,
+            }}
+          >
+            Reset
+          </Button>
+
+          {activePage === 1 && !allVerticalsSelected ? (
+            <Button
+              variant='contained'
+              size='small'
+              endIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
+              onClick={() => setActivePage(2)}
+              disabled={!selectedUsers.length || !selectedVerticals.length}
+              sx={{
+                textTransform: 'none',
+                borderRadius: '8px',
+                bgcolor: '#2563eb',
+                fontWeight: 600,
+                fontSize: '0.78rem',
+                px: 2.25,
+                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)',
+                '&:hover': { bgcolor: '#1d4ed8' },
+              }}
+            >
+              Next: Configure Access
+            </Button>
+          ) : (
+            <Button
+              variant='contained'
+              size='small'
+              startIcon={<SaveOutlinedIcon sx={{ fontSize: 16 }} />}
+              onClick={handleSave}
+              disabled={
+                saving || !selectedUsers.length || !selectedVerticals.length
+              }
+              sx={{
+                textTransform: 'none',
+                borderRadius: '8px',
+                bgcolor: '#2563eb',
+                fontWeight: 600,
+                fontSize: '0.78rem',
+                px: 2.25,
+                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.25)',
+                '&:hover': { bgcolor: '#1d4ed8' },
+              }}
+            >
+              Save
+            </Button>
+          )}
+        </Stack>
       </Box>
 
       <Notification
