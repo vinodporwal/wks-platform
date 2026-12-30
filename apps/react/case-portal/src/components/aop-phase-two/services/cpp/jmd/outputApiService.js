@@ -54,6 +54,10 @@ export const OutputApiService = {
   // Used in: Outputs/intersite-steam/index.js (Intersite Steam output grid)
   getIntersiteSteamTransferMonthly,
   exportIntersiteSteamTransferMonthlyExcel,
+
+  // Used in: Outputs/steam-bifurcation/index.js (Steam Bifurcation output grid)
+  getSteamBifurcation,
+  exportSteamBifurcationExcel,
 }
 
 // ===================== GENERIC HELPERS ===================== //
@@ -1092,6 +1096,83 @@ async function exportIntersiteSteamTransferMonthlyExcel(
     return { success: true, message: 'Excel exported successfully' }
   } catch (e) {
     console.error('Error exporting intersite steam transfer monthly Excel:', e)
+    return Promise.reject(e)
+  }
+}
+
+// ===================== || STEAM BIFURCATION OUTPUT APIs || ===================== //
+// GET /task/jmd/steam-bifurcation?plantIds=...&aopYear=...
+// Calls SP CPP_GetSteamBifurcation.
+// Returns steam bifurcation rows for the given plant(s).
+// Each row contains: cppPlantName, cppPlantDisplayName, plantCode,
+// assetId, assetName, assetType, steamType,
+// linkedPowerAssetId, linkedPowerAssetName, linkedPowerAssetCode,
+// and 12 monthly groups of {Mon}FreeSteamMT, {Mon}FiredSteamMT, {Mon}TotalGenerationMT (apr → mar).
+async function getSteamBifurcation(keycloak, plantIds, aopYear) {
+  const queryParams = buildPlantIdsParam(plantIds)
+  const url = `${Config.CaseEngineUrl}/task/jmd/steam-bifurcation?plantIds=${queryParams}&aopYear=${aopYear}`
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(`HTTP error! Status: ${resp.status}`)
+    }
+    return json(keycloak, resp)
+  } catch (e) {
+    console.error('Error fetching steam bifurcation data:', e)
+    return await Promise.reject(e)
+  }
+}
+
+// GET /task/jmd/steam-bifurcation/export?plantIds=...&aopYear=...
+async function exportSteamBifurcationExcel(
+  keycloak,
+  plantIds,
+  aopYear,
+  EXCEL_NAME,
+) {
+  const queryParams = buildPlantIdsParam(plantIds)
+  const url = `${Config.CaseEngineUrl}/task/jmd/steam-bifurcation/export?plantIds=${queryParams}&aopYear=${aopYear}`
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    Authorization: `Bearer ${keycloak.token}`,
+  }
+  try {
+    const resp = await fetch(url, { method: 'GET', headers })
+    if (!resp.ok) {
+      throw new Error(
+        `Failed to export Excel: ${resp.status} ${resp.statusText}`,
+      )
+    }
+    const blob = await resp.blob()
+    const urlBlob = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = urlBlob
+
+    // Extract filename from Content-Disposition header if available
+    const contentDisposition = resp.headers.get('content-disposition')
+    let downloadFileName = EXCEL_NAME
+    if (contentDisposition) {
+      const filenameMatch = contentDisposition.match(/filename="?([^";\n]+)"?/i)
+      if (filenameMatch && filenameMatch[1]) {
+        downloadFileName = filenameMatch[1]
+      }
+    }
+
+    a.download = downloadFileName
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(urlBlob)
+
+    return { success: true, message: 'Excel exported successfully' }
+  } catch (e) {
+    console.error('Error exporting steam bifurcation Excel:', e)
     return Promise.reject(e)
   }
 }

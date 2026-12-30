@@ -19,6 +19,7 @@ import FuelAllocation from './fuel-allocation'
 import FuelConsumption from './fuel-consumption'
 import KPIData from './KPI'
 import IntersiteSteam from './intersite-steam'
+import SteamBifurcation from './steam-bifurcation'
 
 const Outputs = () => {
   const dataGridStore = useSelector((state) => state.dataGridStore)
@@ -68,6 +69,8 @@ const Outputs = () => {
         return <KPIData />
       case 'Intersite Steam':
         return <IntersiteSteam />
+      case 'Steam Bifurcation':
+        return <SteamBifurcation />
 
       default:
         return null
