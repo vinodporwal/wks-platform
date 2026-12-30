@@ -47,5 +47,23 @@ public class NormBasisController {
         return ResponseEntity.ok(aopMessageVM);
     }
 
+    @GetMapping("/configuration")
+    public ResponseEntity<List<NormBasisDTO>> getConfigurationData(@RequestParam String plantId, @RequestParam String aopYear) {
+
+        if (plantId == null || plantId.isEmpty() || aopYear == null || aopYear.isEmpty()) {
+           throw new IllegalArgumentException("Plant ID and AOP Year are required");
+        }
+
+        List<NormBasisDTO> normBasisDTOs = normBasisService.getConfigurationData(UUID.fromString(plantId), aopYear);
+        return ResponseEntity.ok(normBasisDTOs);
+    }
+
+    @PostMapping("/configuration")
+    public ResponseEntity<AOPMessageVM> saveConfigurationData(@RequestBody List<NormBasisDTO> normBasisDTOs, @RequestParam String plantId, @RequestParam String aopYear, @RequestParam String siteId, @RequestParam String periodFrom, @RequestParam String periodTo) {
+        AOPMessageVM aopMessageVM = normBasisService.saveConfigurationData(normBasisDTOs, UUID.fromString(plantId), aopYear, UUID.fromString(siteId), periodFrom, periodTo);
+        return ResponseEntity.ok(aopMessageVM);
+    }
+
+
 
 }
