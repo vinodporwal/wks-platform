@@ -40,6 +40,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -1146,6 +1147,8 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
 				    aOPMCCalculatedDataDTO.setErrDescription("Please add/update remark");
 				    aOPMCCalculatedDataDTO.setSaveStatus("Failed");
 				    failedList.add(aOPMCCalculatedDataDTO);
+					// The entity was already modified above; detach it so the rejected values are never flushed
+					entityManager.detach(aOPMCCalculatedData);
 					continue;
 				}
             // update even if only remark is chnged	
@@ -1165,6 +1168,8 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
 			// SP call logic for PTA DMD 
 			if(ptaDmd) {
 				String procedureName = vertical.getName() + "_" + site.getName() + "_CalculatePTARate";
+				// Plain JDBC calls do not trigger Hibernate auto-flush, so send pending changes first
+				aOPMCCalculatedDataRepository.flush();
 				executePtaRateSP(procedureName, plantId, year);	    
 			}
 
@@ -1195,7 +1200,10 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
 
 		String callSql = "{call " + procedureName + "(?, ?)}";
 
-		try (Connection connection = dataSource.getConnection()) {
+		// Joins the current Spring transaction's connection (if any), so the SP sees the
+		// uncommitted updates and is not blocked by their row locks
+		Connection connection = DataSourceUtils.getConnection(dataSource);
+		try {
 
 			//skip silently when SP is missing
 			if (!isStoredProcedureExists(connection, procedureName)) {
@@ -1214,11 +1222,10 @@ public class AOPMCCalculatedDataServiceImpl implements AOPMCCalculatedDataServic
 				while (isResultSet || stmt.getUpdateCount() != -1) {
 					isResultSet = stmt.getMoreResults();
 				}
-
-				if (!connection.getAutoCommit()) {
-					connection.commit();
-				}
+				// No manual commit: Spring commits or rolls back the surrounding transaction
 			}
+		} finally {
+			DataSourceUtils.releaseConnection(connection, dataSource);
 		}
 	}
 
