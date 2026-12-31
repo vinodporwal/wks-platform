@@ -638,7 +638,6 @@ const SignOffReport = () => {
           setGrids([])
           setSnackbarData({
             message:
-              response?.message ||
               (isCalculate
                 ? 'Failed to calculate Sign Off Report. Please try again.'
                 : 'Failed to fetch Sign Off Report. Please try again.'),
@@ -652,7 +651,6 @@ const SignOffReport = () => {
           setGrids([])
           setSnackbarData({
             message:
-              response?.message ||
               'No records returned for the selected criteria.',
             severity: 'info',
           })
@@ -710,7 +708,6 @@ const SignOffReport = () => {
         if (!ok) {
           setSnackbarData({
             message:
-              response?.message ||
               (isCalculate
                 ? 'Failed to calculate Sign Off Report. Please try again.'
                 : 'Failed to fetch Sign Off Report. Please try again.'),
@@ -723,7 +720,7 @@ const SignOffReport = () => {
         const backendGrid = backendGrids[gridIndex]
         if (!backendGrid) {
           setSnackbarData({
-            message: response?.message || 'No records returned for this grid.',
+            message: 'No records returned for this grid.',
             severity: 'info',
           })
           setSnackbarOpen(true)
@@ -865,8 +862,7 @@ const SignOffReport = () => {
 
         if (statusCode === 200) {
           setSnackbarData({
-            message:
-              response?.message || 'Sign off report remarks saved successfully',
+            message: 'Sign off report remarks saved successfully',
             severity: 'success',
           })
           setSnackbarOpen(true)
@@ -878,8 +874,7 @@ const SignOffReport = () => {
           await fetchSignOffReport()
         } else {
           setSnackbarData({
-            message:
-              response?.message || 'Failed to save Sign Off Report remarks.',
+            message: 'Failed to save Sign Off Report remarks.',
             severity: 'error',
           })
           setSnackbarOpen(true)
@@ -888,8 +883,6 @@ const SignOffReport = () => {
         console.error('Error saving Sign Off Report remarks:', error)
         setSnackbarData({
           message:
-            error?.response?.data?.message ||
-            error?.message ||
             'Error saving Sign Off Report remarks. Please try again.',
           severity: 'error',
         })

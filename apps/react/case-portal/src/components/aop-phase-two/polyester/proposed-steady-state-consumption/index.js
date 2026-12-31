@@ -364,7 +364,7 @@ const ProposedSteadyStateConsumption = () => {
       editable: gradeName === 'All Grade' ? false : true,
       minWidth: 200,
     },
-  ],[gradeName])
+  ],[gradeName, previousFYFormatted, AOP_YEAR])
 
   const handleCalculate = async () => {
     setLoading(true)
