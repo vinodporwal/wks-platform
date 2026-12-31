@@ -802,23 +802,25 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                     // import power records have recordType = 'IMPORT_POWER'.
                     // This prevents cross-flow reuse (e.g. import power overwriting
                     // a manual record's recordType or vice versa).
-                    String recordTypeFilter;
-                    Object recordTypeParam;
+                    String existingMasterSql = "SELECT TOP 1 ID FROM CPP_SR_Mapping_Master WITH(NOLOCK) " +
+                            "WHERE Utility_NormParameter_FK_Id = ? AND Generation_NormParameter_FK_Id = ? ";
+                    List<String> existingMaster;
                     if (dto.getRecordType() != null) {
-                        recordTypeFilter = "AND recordType = ?";
-                        recordTypeParam = dto.getRecordType();
+                        // recordType = ?  → bind the recordType value as the 3rd parameter
+                        existingMaster = db1JdbcTemplate.queryForList(
+                                existingMasterSql + "AND recordType = ?",
+                                String.class,
+                                resolvedSenderUtilityId.toString(),
+                                resolvedReceiverUtilityId.toString(),
+                                dto.getRecordType());
                     } else {
-                        recordTypeFilter = "AND recordType IS NULL";
-                        recordTypeParam = null;
+                        // recordType IS NULL  → no placeholder, do NOT bind a 3rd parameter
+                        existingMaster = db1JdbcTemplate.queryForList(
+                                existingMasterSql + "AND recordType IS NULL",
+                                String.class,
+                                resolvedSenderUtilityId.toString(),
+                                resolvedReceiverUtilityId.toString());
                     }
-                    List<String> existingMaster = db1JdbcTemplate.queryForList(
-                            "SELECT TOP 1 ID FROM CPP_SR_Mapping_Master WITH(NOLOCK) " +
-                            "WHERE Utility_NormParameter_FK_Id = ? AND Generation_NormParameter_FK_Id = ? " +
-                            recordTypeFilter,
-                            String.class,
-                            resolvedSenderUtilityId.toString(),
-                            resolvedReceiverUtilityId.toString(),
-                            recordTypeParam);
                     if (!existingMaster.isEmpty()) {
                         srMappingId = UUID.fromString(existingMaster.get(0));
                         existingMasterFound = true;
@@ -1409,7 +1411,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
      *   Plant_FK_Id          ← dto.receiverPlantId
      *   UtilityName          ← dto.receiverUtilityName
      *   UtilityId            ← resolvedReceiverUtilityId
-     *   UtilityUOM           ← dto.receiverUtilityUOM
+     *   UtilityUOM           ← dto.receiverUtilityUOM  ("KWH" when recordType = 'IMPORT_POWER')
      *   AccountName          ← "Utilities"  (hardcoded)
      *   MaterialName         ← dto.senderUtilityName
      *   IssuingPlantName     ← dto.senderPlantName
@@ -1417,7 +1419,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
      *   NormParameter_FK_Id  ← resolvedSenderUtilityId
      *   // [PENDING-DB] Utility_NormParameter_FK_Id ← resolvedReceiverUtilityId
      *   IsActive             ← 1
-     *   IssuingUOM           ← dto.senderUtilityUOM
+     *   IssuingUOM           ← dto.senderUtilityUOM  ("KWH" when recordType = 'IMPORT_POWER')
      *   DisplayOrder         ← 1
      *   MaterialId           ← dto.senderUtilityCode
      *   Remarks              ← dto.remarks
@@ -1479,6 +1481,10 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
 
             // ── Step 2: No orphan found — INSERT a new NormsHeader row ───────────────────────
             UUID newId = UUID.randomUUID();
+            // Import-power sources always issue power in KWH regardless of the material's UOM.
+            String issuingUom = "IMPORT_POWER".equals(dto.getRecordType()) ? "KWH" : dto.getSenderUtilityUOM();
+            // Import-power sources always receive power in KWH regardless of the utility norm's UOM.
+            String utilityUom  = "IMPORT_POWER".equals(dto.getRecordType()) ? "KWH" : dto.getReceiverUtilityUOM();
             String insertSql = "INSERT INTO NormsHeader " +
                     "(Id, Plant_FK_Id, UtilityName, UtilityId, UtilityUOM, AccountName, " +
                     " MaterialName, IssuingPlantName, IssuingPlant_FK_Id, NormParameter_FK_Id, " +
@@ -1492,7 +1498,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                     dto.getReceiverPlantId()       != null ? dto.getReceiverPlantId().toString()    : null,  // Plant_FK_Id
                     dto.getReceiverUtilityName(),                                                             // UtilityName
                     dto.getReceiverUtilityCode(),                                                             // UtilityId
-                    dto.getReceiverUtilityUOM(),                                                              // UtilityUOM
+                    utilityUom,                                                                             // UtilityUOM
                     "Utilities",                                                                              // AccountName
                     dto.getSenderUtilityName(),                                                               // MaterialName
                     dto.getSenderPlantName(),                                                                 // IssuingPlantName
@@ -1500,7 +1506,7 @@ public class CPPSRMappingServiceImpl implements CPPSRMappingService {
                     resolvedSenderUtilityId          != null ? resolvedSenderUtilityId.toString()          : null,  // NormParameter_FK_Id (sender)
                     // [PENDING-DB] 
                     resolvedReceiverUtilityId != null ? resolvedReceiverUtilityId.toString() : null,  // Utility_NormParameter_FK_Id (receiver)
-                    dto.getSenderUtilityUOM(),                                                                // IssuingUOM
+                    issuingUom,                                                                            // IssuingUOM
                     dto.getSenderUtilityCode(),                                                               // MaterialId
                     dto.getRemarks(),                                                                         // Remarks
                     dto.getSenderPlantCode(),                                                                 // plantCode
